@@ -1,0 +1,492 @@
+package user
+
+import (
+	"context"
+	"strconv"
+
+	"github.com/gogf/gf/v2/database/gdb"
+	"github.com/gogf/gf/v2/frame/g"
+
+	v1 "github.com/happyqu/gfcraft/api/admin/system/v1"
+	"github.com/happyqu/gfcraft/internal/dao"
+	"github.com/happyqu/gfcraft/internal/model/do"
+	"github.com/happyqu/gfcraft/internal/model/entity"
+	"github.com/happyqu/gfcraft/internal/module/system/service/admin/access"
+	"github.com/happyqu/gfcraft/internal/module/system/service/admin/password"
+	coreCasbin "github.com/happyqu/gfcraft/internal/service/casbin"
+	"github.com/happyqu/gfcraft/utils/exception"
+)
+
+// List 获取用户列表。
+func List(ctx context.Context, req *v1.UserListReq) (res *v1.UserListRes, err error) {
+	res = &v1.UserListRes{}
+	admin := coreCasbin.AdminScope()
+
+	model := dao.SysUser.Ctx(ctx)
+
+	if req.Username != "" {
+		model = model.WhereLike(dao.SysUser.Columns().Username, "%"+req.Username+"%")
+	}
+	if req.Status != nil {
+		model = model.Where(dao.SysUser.Columns().Status, *req.Status)
+	}
+
+	res.Total, err = model.Count()
+	if err != nil {
+		return nil, err
+	}
+
+	var users []*entity.SysUser
+	err = model.Page(req.Page, req.PageSize).
+		Order(dao.SysUser.Columns().Id + " DESC").
+		Scan(&users)
+	if err != nil {
+		return nil, err
+	}
+
+	var userList []g.Map
+	for _, user := range users {
+		user.Password = ""
+
+		roleCodes, err := coreCasbin.Roles(ctx, admin.Subject(user.Id))
+		if err != nil {
+			return nil, err
+		}
+
+		var roleIds []int
+		roleArray, err := dao.SysUserRole.Ctx(ctx).
+			Where(dao.SysUserRole.Columns().UserId, user.Id).
+			Array(dao.SysUserRole.Columns().RoleId)
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range roleArray {
+			roleIds = append(roleIds, v.Int())
+		}
+
+		userList = append(userList, g.Map{
+			"user":      user,
+			"roleCodes": roleCodes,
+			"roleIds":   roleIds,
+		})
+	}
+
+	res.List = userList
+	return res, nil
+}
+
+// Create 创建用户。
+func Create(ctx context.Context, req *v1.UserCreateReq) (res *v1.UserCreateRes, err error) {
+	if !coreCasbin.InTransaction(ctx) {
+		return coreCasbin.TransactionResult(ctx, func(ctx context.Context) (*v1.UserCreateRes, error) { return Create(ctx, req) })
+	}
+	res = &v1.UserCreateRes{}
+	admin := coreCasbin.AdminScope()
+	roleIds := uniqueRoleIds(req.RoleIds)
+	if len(roleIds) != len(req.RoleIds) {
+		return nil, exception.Error("存在无效或重复角色")
+	}
+	if err = access.CheckRoles(ctx, roleIds); err != nil {
+		return nil, err
+	}
+
+	count, err := dao.SysUser.Ctx(ctx).Where(dao.SysUser.Columns().Username, req.Username).Count()
+	if err != nil {
+		return nil, err
+	}
+	if count > 0 {
+		return nil, exception.Error("用户名已存在")
+	}
+
+	hashedPassword, err := password.Hash(ctx, req.Password)
+	if err != nil {
+		return nil, err
+	}
+
+	err = coreCasbin.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		result, err := dao.SysUser.Ctx(ctx).Data(do.SysUser{
+			Username: req.Username,
+			Password: hashedPassword,
+			Nickname: req.Nickname,
+			Avatar:   req.Avatar,
+			Email:    req.Email,
+			Phone:    req.Phone,
+			Status:   req.Status,
+		}).Insert()
+		if err != nil {
+			return err
+		}
+
+		userId, err := result.LastInsertId()
+		if err != nil {
+			return err
+		}
+		res.Id = int(userId)
+
+		if len(roleIds) > 0 {
+			var roles []*entity.SysRole
+			err = dao.SysRole.Ctx(ctx).
+				WhereIn(dao.SysRole.Columns().Id, roleIds).
+				Scan(&roles)
+			if err != nil {
+				return err
+			}
+
+			var roleCodes []string
+			for _, role := range roles {
+				roleCodes = append(roleCodes, role.Code)
+			}
+			if err = admin.SetRoles(ctx, admin.Subject(res.Id), roleCodes...); err != nil {
+				return err
+			}
+		}
+
+		if len(roleIds) > 0 {
+			for _, roleId := range roleIds {
+				_, err = dao.SysUserRole.Ctx(ctx).Data(do.SysUserRole{
+					UserId: res.Id,
+					RoleId: roleId,
+				}).Insert()
+				if err != nil {
+					return err
+				}
+			}
+		}
+
+		return nil
+	})
+
+	return res, err
+}
+
+// Update 更新用户。
+func Update(ctx context.Context, req *v1.UserUpdateReq) (res *v1.UserUpdateRes, err error) {
+	if !coreCasbin.InTransaction(ctx) {
+		return coreCasbin.TransactionResult(ctx, func(ctx context.Context) (*v1.UserUpdateRes, error) { return Update(ctx, req) })
+	}
+	res = &v1.UserUpdateRes{}
+	admin := coreCasbin.AdminScope()
+	roleIds := uniqueRoleIds(req.RoleIds)
+	if len(roleIds) != len(req.RoleIds) {
+		return nil, exception.Error("存在无效或重复角色")
+	}
+	if err = access.CheckRoles(ctx, roleIds, req.Id); err != nil {
+		return nil, err
+	}
+	if err = access.CheckUser(ctx, req.Id); err != nil {
+		return nil, err
+	}
+	actorID, err := access.CurrentUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if actorID == req.Id && req.Status != 1 {
+		return nil, exception.Error("不能禁用当前登录账号")
+	}
+
+	err = coreCasbin.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		_, err := dao.SysUser.Ctx(ctx).
+			Where(dao.SysUser.Columns().Id, req.Id).
+			Data(do.SysUser{
+				Nickname: req.Nickname,
+				Avatar:   req.Avatar,
+				Email:    req.Email,
+				Phone:    req.Phone,
+				Status:   req.Status,
+			}).Update()
+		if err != nil {
+			return err
+		}
+
+		if len(roleIds) > 0 {
+			var roles []*entity.SysRole
+			err = dao.SysRole.Ctx(ctx).
+				WhereIn(dao.SysRole.Columns().Id, roleIds).
+				Scan(&roles)
+			if err != nil {
+				return err
+			}
+
+			var roleCodes []string
+			for _, role := range roles {
+				roleCodes = append(roleCodes, role.Code)
+			}
+
+			err = admin.SetRoles(ctx, admin.Subject(req.Id), roleCodes...)
+			if err != nil {
+				return err
+			}
+		} else {
+			err = coreCasbin.ClearRoles(ctx, admin.Subject(req.Id))
+			if err != nil {
+				return err
+			}
+		}
+
+		_, err = dao.SysUserRole.Ctx(ctx).Unscoped().
+			Where(dao.SysUserRole.Columns().UserId, req.Id).
+			Delete()
+		if err != nil {
+			return err
+		}
+
+		if len(roleIds) > 0 {
+			for _, roleId := range roleIds {
+				_, err = dao.SysUserRole.Ctx(ctx).Data(do.SysUserRole{
+					UserId: req.Id,
+					RoleId: roleId,
+				}).Insert()
+				if err != nil {
+					return err
+				}
+			}
+		}
+
+		return nil
+	})
+
+	return res, err
+}
+
+// Delete 删除用户。
+func Delete(ctx context.Context, req *v1.UserDeleteReq) (res *v1.UserDeleteRes, err error) {
+	if !coreCasbin.InTransaction(ctx) {
+		return coreCasbin.TransactionResult(ctx, func(ctx context.Context) (*v1.UserDeleteRes, error) { return Delete(ctx, req) })
+	}
+	res = &v1.UserDeleteRes{}
+	if err = access.CheckUser(ctx, req.Id); err != nil {
+		return nil, err
+	}
+	actorID, err := access.CurrentUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if actorID == req.Id {
+		return nil, exception.Error("不能删除当前登录账号")
+	}
+
+	err = coreCasbin.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		_, err := dao.SysUser.Ctx(ctx).
+			Where(dao.SysUser.Columns().Id, req.Id).
+			Delete()
+		if err != nil {
+			return err
+		}
+
+		err = coreCasbin.DeleteSubject(ctx, coreCasbin.AdminScope().Subject(req.Id))
+		if err != nil {
+			return err
+		}
+
+		_, err = dao.SysUserRole.Ctx(ctx).
+			Where(dao.SysUserRole.Columns().UserId, req.Id).
+			Delete()
+		if err != nil {
+			return err
+		}
+
+		return nil
+	})
+
+	return res, err
+}
+
+// Detail 获取用户详情。
+func Detail(ctx context.Context, req *v1.UserDetailReq) (res *v1.UserDetailRes, err error) {
+	res = &v1.UserDetailRes{}
+	admin := coreCasbin.AdminScope()
+
+	var user *entity.SysUser
+	err = dao.SysUser.Ctx(ctx).
+		Where(dao.SysUser.Columns().Id, req.Id).
+		Scan(&user)
+	if err != nil {
+		return nil, err
+	}
+
+	if user == nil {
+		return nil, exception.Error("用户不存在")
+	}
+
+	user.Password = ""
+
+	roleCodes, err := coreCasbin.Roles(ctx, admin.Subject(req.Id))
+	if err != nil {
+		return nil, err
+	}
+
+	var roleIds []int
+	roleArray, err := dao.SysUserRole.Ctx(ctx).
+		Where(dao.SysUserRole.Columns().UserId, req.Id).
+		Array(dao.SysUserRole.Columns().RoleId)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range roleArray {
+		roleIds = append(roleIds, v.Int())
+	}
+
+	res.User = g.Map{
+		"user":      user,
+		"roleCodes": roleCodes,
+		"roleIds":   roleIds,
+	}
+
+	return res, nil
+}
+
+// Permissions 获取用户权限。
+func Permissions(ctx context.Context, req *v1.UserPermissionsReq) (res *v1.UserPermissionsRes, err error) {
+	res = &v1.UserPermissionsRes{}
+
+	permissions, err := coreCasbin.PermissionsFor(ctx, coreCasbin.AdminSubject(req.Id))
+	if err != nil {
+		return nil, err
+	}
+
+	res.Permissions = permissions
+	return res, nil
+}
+
+// CurrentPermissions 获取当前登录用户权限。
+func CurrentPermissions(ctx context.Context, req *v1.UserCurrentPermissionsReq) (res *v1.UserCurrentPermissionsRes, err error) {
+	res = &v1.UserCurrentPermissionsRes{}
+
+	userIdStr := g.RequestFromCtx(ctx).Session.MustGet("userId").String()
+	if userIdStr == "" {
+		return nil, exception.Error("用户未登录", 401)
+	}
+
+	userId, err := strconv.Atoi(userIdStr)
+	if err != nil {
+		return nil, exception.Error("用户ID无效", 401)
+	}
+
+	permissions, err := coreCasbin.PermissionsFor(ctx, coreCasbin.AdminSubject(userId))
+	if err != nil {
+		return nil, err
+	}
+
+	res.Permissions = permissions
+	return res, nil
+}
+
+// ChangePassword 修改用户密码。
+func ChangePassword(ctx context.Context, req *v1.UserChangePasswordReq) (res *v1.UserChangePasswordRes, err error) {
+	if !coreCasbin.InTransaction(ctx) {
+		return coreCasbin.TransactionResult(ctx, func(ctx context.Context) (*v1.UserChangePasswordRes, error) { return ChangePassword(ctx, req) })
+	}
+	res = &v1.UserChangePasswordRes{}
+	if err = access.CheckUser(ctx, req.Id); err != nil {
+		return nil, err
+	}
+
+	count, err := dao.SysUser.Ctx(ctx).Where(dao.SysUser.Columns().Id, req.Id).Count()
+	if err != nil {
+		return nil, err
+	}
+	if count == 0 {
+		return nil, exception.Error("用户不存在")
+	}
+
+	hashedPassword, err := password.Hash(ctx, req.NewPassword)
+	if err != nil {
+		return nil, err
+	}
+
+	_, err = dao.SysUser.Ctx(ctx).
+		Where(dao.SysUser.Columns().Id, req.Id).
+		Data(dao.SysUser.Columns().Password, hashedPassword).
+		Update()
+	if err != nil {
+		return nil, err
+	}
+
+	return res, nil
+}
+
+// CurrentChangePassword 修改当前用户密码。
+func CurrentChangePassword(ctx context.Context, req *v1.UserCurrentChangePasswordReq) (res *v1.UserCurrentChangePasswordRes, err error) {
+	res = &v1.UserCurrentChangePasswordRes{}
+
+	userIdStr := g.RequestFromCtx(ctx).Session.MustGet("userId").String()
+	if userIdStr == "" {
+		return nil, exception.Error("用户未登录", 401)
+	}
+
+	userId, err := strconv.Atoi(userIdStr)
+	if err != nil {
+		return nil, exception.Error("用户ID无效", 401)
+	}
+
+	var user *entity.SysUser
+	err = dao.SysUser.Ctx(ctx).
+		Where(dao.SysUser.Columns().Id, userId).
+		Scan(&user)
+	if err != nil {
+		return nil, err
+	}
+
+	if user == nil {
+		return nil, exception.Error("用户不存在")
+	}
+
+	newHashedPassword, err := password.Hash(ctx, req.NewPassword)
+	if err != nil {
+		return nil, err
+	}
+
+	_, err = dao.SysUser.Ctx(ctx).
+		Where(dao.SysUser.Columns().Id, userId).
+		Data(dao.SysUser.Columns().Password, newHashedPassword).
+		Update()
+	if err != nil {
+		return nil, err
+	}
+
+	return res, nil
+}
+
+func uniqueRoleIds(roleIds []int) []int {
+	if len(roleIds) == 0 {
+		return nil
+	}
+
+	seen := make(map[int]struct{}, len(roleIds))
+	unique := make([]int, 0, len(roleIds))
+	for _, roleId := range roleIds {
+		if roleId <= 0 {
+			continue
+		}
+		if _, ok := seen[roleId]; ok {
+			continue
+		}
+		seen[roleId] = struct{}{}
+		unique = append(unique, roleId)
+	}
+	return unique
+}
+
+// ChangeStatus 仅修改用户状态，保留资料和全部授权。
+func ChangeStatus(ctx context.Context, req *v1.UserChangeStatusReq) (*v1.UserChangeStatusRes, error) {
+	if !coreCasbin.InTransaction(ctx) {
+		return coreCasbin.TransactionResult(ctx, func(ctx context.Context) (*v1.UserChangeStatusRes, error) { return ChangeStatus(ctx, req) })
+	}
+	if req.Status == nil || (*req.Status != 0 && *req.Status != 1) {
+		return nil, exception.Error("status 必须为 0 或 1")
+	}
+	if err := access.CheckUser(ctx, req.Id); err != nil {
+		return nil, err
+	}
+	actorID, err := access.CurrentUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if actorID == req.Id && *req.Status == 0 {
+		return nil, exception.Error("不能禁用当前登录账号")
+	}
+	if _, err := dao.SysUser.Ctx(ctx).Where("id", req.Id).Data("status", *req.Status).Update(); err != nil {
+		return nil, err
+	}
+	return &v1.UserChangeStatusRes{}, nil
+}

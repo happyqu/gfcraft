@@ -1,0 +1,21 @@
+package v1
+
+import "github.com/gogf/gf/v2/frame/g"
+
+type AdminConfigReq struct {
+	g.Meta `path:"/admin/config" tags:"Admin" method:"get" summary:"管理后台配置"`
+}
+
+type AdminConfigRes struct {
+	Env            string              `json:"env"`
+	Title          string              `json:"title"`
+	Logo           string              `json:"logo"`
+	MenuSearch     bool                `json:"menuSearch"`
+	PasswordPolicy AdminPasswordPolicy `json:"passwordPolicy"`
+}
+
+type AdminPasswordPolicy struct {
+	MinLength int    `json:"minLength"`
+	MaxLength int    `json:"maxLength"`
+	Help      string `json:"help,omitempty"`
+}

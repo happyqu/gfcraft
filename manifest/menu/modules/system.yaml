@@ -1,0 +1,102 @@
+key: system
+title: 系统管理
+icon: Setting
+order: 0
+enabled: true
+pages:
+  - key: userAccess
+    title: 用户与权限
+    type: custom
+    order: 3
+    enabled: true
+    children:
+      - key: user
+        title: 用户管理
+        type: adminx
+        table: sys_user
+        path: /user/list
+        perms: sys:user
+        order: 3
+        enabled: true
+      - key: role
+        title: 角色管理
+        type: adminx
+        table: sys_role
+        path: /user/role
+        perms: sys:role
+        order: 2
+        enabled: true
+      - key: permission
+        title: 权限管理
+        type: adminx
+        table: sys_permission
+        path: /adminx/permission
+        perms: sys:permission
+        order: 1
+        enabled: true
+  - key: systemSettings
+    title: 系统配置
+    type: custom
+    order: 2
+    enabled: true
+    children:
+      - key: menu
+        title: 菜单管理
+        type: custom
+        path: /system/menu
+        perms: sys:menu
+        order: 3
+        enabled: true
+      - key: siteConfig
+        title: 站点配置
+        type: adminx-form
+        path: /adminx-form/system/site-config
+        perms: sys:siteConfig
+        order: 2
+        enabled: true
+      - key: loginIpRule
+        title: 登录 IP 限制
+        type: adminx
+        table: sys_login_ip_rule
+        path: /adminx/login-ip-rule
+        perms: sys:loginIpRule
+        order: 1
+        enabled: true
+  - key: operations
+    title: 运维管理
+    type: custom
+    order: 1
+    enabled: true
+    children:
+      - key: operationLog
+        title: 操作日志
+        type: adminx
+        table: sys_operation_log
+        path: /adminx/operation-log
+        perms: sys:operationLog
+        order: 4
+        enabled: true
+      - key: scheduleTask
+        title: 计划任务
+        type: adminx
+        table: sys_schedule_task
+        path: /adminx/schedule-task
+        perms: sys:scheduleTask
+        order: 3
+        enabled: true
+      - key: scheduleRequest
+        title: 执行请求
+        type: adminx
+        table: sys_schedule_request
+        path: /adminx/schedule-request
+        perms: sys:scheduleRequest
+        order: 2
+        enabled: true
+      - key: scheduleLog
+        title: 计划任务日志
+        type: adminx
+        table: sys_schedule_log
+        path: /adminx/schedule-log
+        perms: sys:scheduleLog
+        order: 1
+        enabled: true
