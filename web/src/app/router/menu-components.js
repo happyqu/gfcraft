@@ -10,3 +10,8 @@ export function resolveMenuView(component, views) {
   const target = `${path}.vue`
   return views[`/src/${target}`]
 }
+
+// 内置页面保留固定标识；业务项目只能扩展自己的页面。
+export function mergeMenuViews(frameworkViews, businessViews = {}) {
+  return { ...businessViews, ...frameworkViews }
+}

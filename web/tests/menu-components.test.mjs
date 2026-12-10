@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { resolveMenuView } from '../src/app/router/menu-components.js'
+import { resolveMenuView, mergeMenuViews } from '../src/app/router/menu-components.js'
 test('new module and platform menu paths resolve without legacy aliases', () => {
   for (const path of ['modules/example/views/ExamplePage', 'platform/adminx/views/AdminResource']) {
     const loader = () => Promise.resolve()
@@ -24,3 +24,14 @@ test('retired menu components are not resolved through aliases', () => {
   }
 })
 
+
+test('business views extend the registry without replacing framework views', () => {
+  const builtin = () => Promise.resolve('builtin')
+  const business = () => Promise.resolve('business')
+  const result = mergeMenuViews({ '/src/modules/system/views/Menu.vue': builtin }, {
+    '/src/modules/system/views/Menu.vue': business,
+    '/src/modules/example/views/Example.vue': business
+  })
+  assert.equal(resolveMenuView('modules/system/views/Menu', result), builtin)
+  assert.equal(resolveMenuView('modules/example/views/Example', result), business)
+})

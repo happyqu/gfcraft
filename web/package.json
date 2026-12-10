@@ -9,7 +9,9 @@
         "test": "node --experimental-vm-modules --test tests/*.test.mjs",
         "test:adminx": "node --experimental-vm-modules --test tests/admin-resource-requests.test.mjs",
         "test:form-browser": "node tests/admin-form-browser.mjs",
-        "preview": "vite preview"
+        "preview": "vite preview",
+        "build:lib": "vite build --config vite.lib.config.js",
+        "prepack": "npm run build:lib"
     },
     "dependencies": {
         "@element-plus/icons-vue": "^2.3.2",
@@ -31,5 +33,14 @@
         "less": "^4.0.0",
         "playwright": "^1.59.1",
         "vite": "^7.2.4"
-    }
+    },
+    "main": "./dist-lib/index.js",
+    "module": "./dist-lib/index.js",
+    "exports": {
+        ".": "./dist-lib/index.js",
+        "./style.css": "./dist-lib/style.css"
+    },
+    "files": [
+        "dist-lib"
+    ]
 }

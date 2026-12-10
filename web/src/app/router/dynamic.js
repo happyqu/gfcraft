@@ -1,14 +1,21 @@
 import { getUserMenu } from '@/modules/system/api/menu'
 import { externalFrameRoutePath, isExternalIframeMenu } from '@/platform/navigation/externalMenu'
-import { resolveMenuView } from './menu-components'
+import { resolveMenuView, mergeMenuViews } from './menu-components'
 
 // 登录及嵌入页面无需预加载后台布局和菜单图标。
 const Layout = () => import('@/app/layout/Layout.vue')
 
-const views = import.meta.glob([
+const frameworkViews = import.meta.glob([
   '/src/modules/**/views/**/*.vue',
   '/src/platform/**/views/**/*.vue'
 ])
+let views = frameworkViews
+
+// 业务项目通过自己的 import.meta.glob 注册页面，内置页面不可被同名覆盖。
+export function configureDynamicViews(businessViews = {}) {
+  views = mergeMenuViews(frameworkViews, businessViews)
+}
+
 const registeredRoutePaths = new Set()
 let disabledModules = new Set()
 let loaded = false

@@ -2,3 +2,5 @@
 *.local
 *.log
 screenshot-*.png
+dist-lib/
+*.tgz
