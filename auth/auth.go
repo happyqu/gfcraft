@@ -20,11 +20,11 @@ type LoginFunc = adminAuth.LoginFunc
 // 替换后请求体不再受内置协议约束，可自行实现邮箱验证码、LDAP、SSO 等。
 //
 //	auth.SetLoginHandler(func(r *ghttp.Request) {
-//		// 自行读取任意字段、校验、写 Session
+//		// 自行读取任意字段、完成所有认证因子，再调用 CompleteLogin。
 //	})
 //
-// 需保持 Session 中的 token / userId / passwordVersion 三个键，
-// 框架的登录中间件依赖它们；未通过二次验证前不写入即可自动拦截后续请求。
+// 推荐通过 FindLoginAccount、CheckLoginRate、CheckLoginIP 和 CompleteLogin
+// 复用默认账号、安全策略及 Session 签发；不必手动写 Session 内部字段。
 func SetLoginHandler(handler LoginFunc) {
 	adminAuth.LoginHandler = handler
 }

@@ -104,27 +104,22 @@ mountAdmin('#app', {})
 
 ## 自定义登录
 
-默认是用户名 + 密码。要替换整个流程（邮箱验证码、LDAP、企业 SSO 等），
-在入口覆写 `LoginHandler`——它直接接收原始请求，请求体格式不受限制：
+默认使用用户名 + 密码。通过公开的 `auth.SetLoginHandler` 可以完全替换登录流程，
+自定义请求体、邮箱验证码、2FA、LDAP、企业 SSO 等，不需要引用框架的 `internal` 包。
 
 ```go
-import (
-	"github.com/gogf/gf/v2/net/ghttp"
-	adminAuth "github.com/happyqu/gfcraft/internal/module/system/service/admin/auth"
-)
+import "github.com/happyqu/gfcraft/auth"
 
-func main() {
-	adminAuth.LoginHandler = myLogin
-	gfcraft.Run(gfcraft.Options{})
-}
-
-func myLogin(r *ghttp.Request) {
-	// 自行读取任意字段、校验、写 Session
+func configureLogin() {
+	auth.SetLoginHandler(myLogin) // 业务实现，在 gfcraft.Run 前调用
 }
 ```
 
-> 需保持 Session 中的 `token` / `userId` / `passwordVersion` 三个键，框架的登录中间件依赖它们。
-> 未通过二次验证前不写入，即可自动拦截后续请求。
+业务端可复用 `FindLoginAccount`、`account.VerifyPassword`、`CheckLoginRate`、
+`CheckLoginIP`、`CompleteLogin`、`RecordLoginAttempt`，无需手动生成 Token 或写 Session。
+只有所有认证因子和业务安全策略都通过后，才调用 `CompleteLogin`。
+
+完整示例和二次验证注意事项见 [业务模块接入](docs/modules.md#自定义登录)。
 
 前端可用 `loginComponent` 替换内置登录页：
 
