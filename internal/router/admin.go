@@ -4,6 +4,7 @@ import (
 	"github.com/gogf/gf/v2/net/ghttp"
 
 	systemadmin "github.com/happyqu/gfcraft/internal/module/system/admin"
+	"github.com/happyqu/gfcraft/internal/module/system/admin/middleware"
 )
 
 func registerAdmin(root *ghttp.RouterGroup, options Options) {
@@ -18,7 +19,16 @@ func registerAdmin(root *ghttp.RouterGroup, options Options) {
 		mount("system", systemadmin.RegisterForm)
 		mount("global-action", systemadmin.RegisterGlobalAction)
 		for _, route := range options.Admin {
-			mount(route.Key, route.Register)
+			mountAdminModule(adminGroup, route)
 		}
+	})
+}
+
+// Business admin routes always require a valid login. Resource permissions
+// remain the responsibility of the module or AdminX.
+func mountAdminModule(root *ghttp.RouterGroup, route ModuleRoute) {
+	mount(root, route.Key, func(group *ghttp.RouterGroup) {
+		group.Middleware(middleware.LoginRequired)
+		route.Register(group)
 	})
 }
