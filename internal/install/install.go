@@ -49,6 +49,48 @@ type Result struct {
 	Env string
 	// ConfigPath 生成的主配置文件（相对 Root）。
 	ConfigPath string
+	// PreservedPasswordKey 表示覆盖配置时沿用了原有密码密钥。
+	// 密钥变化会让所有已存密码失效，因此覆盖时始终保留。
+	PreservedPasswordKey bool
+}
+
+// Plan 列出待覆盖的含状态文件，供调用方在强制覆盖前确认。
+//
+// 只有配置文件属于"含用户修改"的状态文件；casbin 模型与迁移目录占位
+// 属于可再生成的模板，覆盖无副作用。
+type Plan struct {
+	// Root 项目根目录。
+	Root string
+	// Env 目标环境。
+	Env string
+	// OverwriteConfig 为 true 表示目标配置文件已存在。
+	OverwriteConfig bool
+	// Force 表示本次安装会覆盖已存在的文件。
+	Force bool
+	// ConfigPath 受影响的配置文件（相对 Root）。
+	ConfigPath string
+}
+
+// RequiresConfirmation 返回 true 表示强制覆盖会丢弃已有配置内容。
+// 只有同时满足"文件已存在"与"本次确实要覆盖"时才需要确认；
+// 未开启 force 时会跳过写入，无需打扰用户。
+func (p Plan) RequiresConfirmation() bool { return p.OverwriteConfig && p.Force }
+
+// PlanInstall 在不写磁盘的前提下判断本次安装会影响哪些文件。
+func PlanInstall(options Options) Plan {
+	env := strings.TrimSpace(options.Env)
+	if env == "" {
+		env = "local"
+	}
+	configRel := filepath.Join(ConfigDir, "config."+env+".yaml")
+	plan := Plan{Root: options.Root, Env: env, ConfigPath: configRel, Force: options.Force}
+	if options.Root == "" {
+		return plan
+	}
+	if _, err := os.Stat(filepath.Join(options.Root, configRel)); err == nil {
+		plan.OverwriteConfig = true
+	}
+	return plan
 }
 
 var envPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
@@ -96,10 +138,24 @@ func Run(options Options) (Result, error) {
 	}
 	configBody = applyIdentity(configBody, env, appName)
 	configBody = disableUnusedOSS(configBody)
-	configBody, err = injectPasswordKey(configBody)
+
+	// 覆盖已有配置时必须保留原密码密钥：密钥变化会让库中所有已存的
+	// 密码哈希失去校验能力，等同于全员无法登录。
+	configPath := filepath.Join(absoluteRoot, configRel)
+	preservedKey, err := existingPasswordKey(configPath)
 	if err != nil {
 		return Result{}, err
 	}
+	if preservedKey != "" {
+		configBody = replacePasswordKey(configBody, preservedKey)
+		result.PreservedPasswordKey = true
+	} else {
+		configBody, err = injectPasswordKey(configBody)
+		if err != nil {
+			return Result{}, err
+		}
+	}
+
 	action, err := writeFile(absoluteRoot, configRel, configBody, options.Force)
 	if err != nil {
 		return Result{}, err
@@ -217,6 +273,38 @@ func disableUnusedOSS(content []byte) []byte {
 		text = strings.ReplaceAll(text, `"`+placeholder+`"`, `""`)
 	}
 	return []byte(text)
+}
+
+// existingPasswordKey 从既有配置中读取 app.password.key。
+// 文件不存在或该键缺失时返回空串，调用方据此决定是否生成新密钥。
+func existingPasswordKey(path string) (string, error) {
+	content, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return "", nil
+		}
+		return "", fmt.Errorf("read existing config: %w", err)
+	}
+
+	for _, line := range strings.Split(string(content), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if !strings.HasPrefix(trimmed, "key:") {
+			continue
+		}
+		value := strings.TrimSpace(strings.TrimPrefix(trimmed, "key:"))
+		value = strings.Trim(value, `"'`)
+		// 占位符不是真实密钥，按缺失处理。
+		if value == "" || strings.Contains(value, "${") {
+			return "", nil
+		}
+		return value, nil
+	}
+	return "", nil
+}
+
+// replacePasswordKey 把模板里的密钥占位符换成既有密钥。
+func replacePasswordKey(content []byte, key string) []byte {
+	return []byte(strings.Replace(string(content), `key: "${APP_PASSWORD_KEY}"`, "key: \""+key+"\"", 1))
 }
 
 // injectPasswordKey 用随机密钥替换密码预哈希密钥占位符。

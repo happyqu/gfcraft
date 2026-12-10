@@ -182,6 +182,134 @@ func TestRunRejectsInvalidEnv(t *testing.T) {
 	}
 }
 
+// TestForcePreservesPasswordKey 覆盖配置时必须沿用原密钥，
+// 否则库中所有已保存的密码哈希都会失效。
+func TestForcePreservesPasswordKey(t *testing.T) {
+	root := t.TempDir()
+	if _, err := Run(Options{Root: root}); err != nil {
+		t.Fatal(err)
+	}
+	before := extractLine(t, readProject(t, root, filepath.Join(ConfigDir, "config.local.yaml")), "    key:")
+
+	result, err := Run(Options{Root: root, Force: true})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if !result.PreservedPasswordKey {
+		t.Fatal("result must report the preserved password key")
+	}
+	after := extractLine(t, readProject(t, root, filepath.Join(ConfigDir, "config.local.yaml")), "    key:")
+	if before != after {
+		t.Fatalf("password key changed on force overwrite: before=%q after=%q", before, after)
+	}
+}
+
+// TestForceStillResetsOtherValues 保留密钥不代表保留全部内容；其余项按模板重置。
+func TestForceStillResetsOtherValues(t *testing.T) {
+	root := t.TempDir()
+	if _, err := Run(Options{Root: root}); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, ConfigDir, "config.local.yaml")
+	edited := strings.Replace(
+		readProject(t, root, filepath.Join(ConfigDir, "config.local.yaml")),
+		`link: "${DB_DSN}"`,
+		`link: "mysql:custom:custom@tcp(10.0.0.5:3306)/customdb"`, 1)
+	if err := os.WriteFile(path, []byte(edited), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := Run(Options{Root: root, Force: true}); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if content := readProject(t, root, filepath.Join(ConfigDir, "config.local.yaml")); strings.Contains(content, "customdb") {
+		t.Fatal("force overwrite should reset the database link")
+	}
+}
+
+// TestRunWithoutForceKeepsUserEdits 默认跳过，用户修改不受影响。
+func TestRunWithoutForceKeepsUserEdits(t *testing.T) {
+	root := t.TempDir()
+	if _, err := Run(Options{Root: root}); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, ConfigDir, "config.local.yaml")
+	edited := strings.Replace(
+		readProject(t, root, filepath.Join(ConfigDir, "config.local.yaml")),
+		`link: "${DB_DSN}"`,
+		`link: "mysql:kept:kept@tcp(10.0.0.9:3306)/keptdb"`, 1)
+	if err := os.WriteFile(path, []byte(edited), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := Run(Options{Root: root})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(result.Created) != 0 || len(result.Overwritten) != 0 {
+		t.Fatalf("second install without force must not write: %+v", result)
+	}
+	if content := readProject(t, root, filepath.Join(ConfigDir, "config.local.yaml")); !strings.Contains(content, "keptdb") {
+		t.Fatal("user edit must be preserved")
+	}
+}
+
+// TestPlanInstallDetectsOverwrite 只有"文件已存在 + 本次要覆盖"才需要确认。
+func TestPlanInstallDetectsOverwrite(t *testing.T) {
+	root := t.TempDir()
+
+	// 全新目录：无需确认。
+	if PlanInstall(Options{Root: root}).RequiresConfirmation() {
+		t.Fatal("fresh directory must not require confirmation")
+	}
+
+	if _, err := Run(Options{Root: root}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 已有配置但没开 force：会跳过写入，不应打扰用户。
+	if PlanInstall(Options{Root: root}).RequiresConfirmation() {
+		t.Fatal("skipping must not require confirmation")
+	}
+
+	// 已有配置且开启 force：需要确认。
+	plan := PlanInstall(Options{Root: root, Force: true})
+	if !plan.RequiresConfirmation() {
+		t.Fatal("force overwrite of existing config must require confirmation")
+	}
+	if plan.ConfigPath == "" {
+		t.Fatal("plan must report the affected config path")
+	}
+}
+
+func TestExistingPasswordKeyIgnoresPlaceholder(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	if err := os.WriteFile(path, []byte(`app:
+  password:
+    key: "${APP_PASSWORD_KEY}"
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	key, err := existingPasswordKey(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if key != "" {
+		t.Fatalf("placeholder must not be treated as a real key, got %q", key)
+	}
+}
+
+func TestExistingPasswordKeyMissingFile(t *testing.T) {
+	key, err := existingPasswordKey(filepath.Join(t.TempDir(), "absent.yaml"))
+	if err != nil {
+		t.Fatalf("missing file must not error: %v", err)
+	}
+	if key != "" {
+		t.Fatalf("key = %q, want empty", key)
+	}
+}
+
 func TestSanitizeAppName(t *testing.T) {
 	tests := map[string]string{
 		"my.app":      "my_app",
