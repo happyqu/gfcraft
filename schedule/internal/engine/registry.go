@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/os/gcron"
 
 	"github.com/happyqu/gfcraft/utils/exception"
@@ -23,9 +22,6 @@ type Scheduler struct {
 	config         RuntimeConfig
 	redisLockGroup string
 	redisLockReady bool
-	// quietDB 用于调度轮询与心跳这类高频后台查询，避免 debug SQL 淹没终端。
-	quietDB   gdb.DB
-	quietOnce sync.Once
 	// lifecycle serializes admission with shutdown before waiting for work.
 	lifecycle  sync.Mutex
 	stopping   bool

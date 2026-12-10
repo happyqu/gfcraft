@@ -5,6 +5,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/gogf/gf/v2/database/gdb"
 )
 
 func TestMetadataChangesDoNotRearmCompletedLimitedTasks(t *testing.T) {
@@ -110,7 +112,7 @@ func TestRequestAndDirectExecutionShareEligibility(t *testing.T) {
 				task.RunWindow = &RunWindow{Start: at, End: at}
 			}
 			direct := s.dispatchSync(context.Background(), task, TriggerManual)
-			queued := s.executeRequest(context.Background(), context.Background(), task, configFromTask(task), true)
+			queued := s.executeRequest(context.Background(), task, configFromTask(task), true)
 			if direct != queued {
 				t.Fatalf("direct=%+v queued=%+v", direct, queued)
 			}
@@ -140,12 +142,34 @@ func TestInvalidRequestConfigurationIsLogged(t *testing.T) {
 	for _, exists := range []bool{false, true} {
 		cfg := configFromTask(task)
 		cfg.Cron = "invalid"
-		result := s.executeRequest(context.Background(), context.Background(), task, cfg, exists)
+		result := s.executeRequest(context.Background(), task, cfg, exists)
 		if result.status != StatusFailed {
 			t.Fatalf("invalid request result: %+v", result)
 		}
 	}
 	if runs != 0 || logs != 2 {
 		t.Fatalf("runs=%d logs=%d", runs, logs)
+	}
+}
+
+func TestClaimedRequestExecutesAfterPollingCancellation(t *testing.T) {
+	withNoopScheduleRecorders(t)
+	s := NewScheduler()
+	defer closeScheduler(t, s)
+	type traceKey struct{}
+	pollCtx, cancel := context.WithCancel(context.WithValue(context.Background(), traceKey{}, "worker"))
+	runCtx := context.WithoutCancel(pollCtx)
+	cancel()
+	runs := 0
+	task := normalizeTask(Task{Code: "independent-request", Handler: func(ctx context.Context) error {
+		runs++
+		if ctx.Err() != nil || gdb.DBFromCtx(ctx) != nil || ctx.Value(traceKey{}) != "worker" {
+			t.Error("handler did not receive the independent business context")
+		}
+		return nil
+	}})
+	result := s.executeRequest(runCtx, task, configFromTask(task), true)
+	if result.status != StatusSuccess || runs != 1 {
+		t.Fatalf("claimed request did not finish: %+v; runs=%d", result, runs)
 	}
 }
