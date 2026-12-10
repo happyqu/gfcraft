@@ -1,6 +1,7 @@
 package access
 
 import (
+	"context"
 	"reflect"
 	"testing"
 )
@@ -17,5 +18,11 @@ func TestNormalizeAdminPermissions(t *testing.T) {
 		if _, err := NormalizePermissions([]string{invalid}); err == nil {
 			t.Errorf("未拒绝无效权限 %q", invalid)
 		}
+	}
+}
+
+func TestCheckOperationRequiresPermissionTransaction(t *testing.T) {
+	if err := CheckOperation(context.Background(), "admin:sys:role:update"); err == nil {
+		t.Fatal("sensitive operation accepted outside a permission transaction")
 	}
 }

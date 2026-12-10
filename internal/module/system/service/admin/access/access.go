@@ -3,6 +3,7 @@ package access
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"strings"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/happyqu/gfcraft/internal/model/entity"
 	coreCasbin "github.com/happyqu/gfcraft/internal/service/casbin"
 	"github.com/happyqu/gfcraft/utils/exception"
+	"github.com/happyqu/gfcraft/utils/hashutil"
 )
 
 func CurrentUserID(ctx context.Context) (int, error) {
@@ -31,6 +33,33 @@ func ActorPermissions(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	return coreCasbin.EffectivePermissionsFor(ctx, coreCasbin.AdminSubject(id))
+}
+
+// CheckOperation 在取得权限写锁后重新检查敏感操作本身的权限与账号状态。
+// 路由中间件的在线缓存鉴权只是第一道检查，不能替代事务内的授权判断。
+func CheckOperation(ctx context.Context, permissions ...string) error {
+	if !coreCasbin.InTransaction(ctx) {
+		return fmt.Errorf("sensitive admin operation requires a permission transaction")
+	}
+	id, err := CurrentUserID(ctx)
+	if err != nil {
+		return err
+	}
+	var actor *entity.SysUser
+	if err = dao.SysUser.Ctx(ctx).Fields("id", "password").Where("id", id).Where("status", 1).Scan(&actor); err != nil {
+		return err
+	}
+	if actor == nil || g.RequestFromCtx(ctx).Session.MustGet("passwordVersion").String() != hashutil.SHA256(actor.Password) {
+		return exception.Error("账号状态或密码已变化，请重新登录", 401)
+	}
+	grants, err := coreCasbin.EffectivePermissionsFor(ctx, coreCasbin.AdminSubject(id))
+	if err != nil {
+		return err
+	}
+	if !coreCasbin.CoversPermissions(grants, permissions) {
+		return exception.Error("无权限执行该操作", 403)
+	}
+	return nil
 }
 
 // CheckPermissions 禁止管理超出自身权限范围的对象或授予更高权限。
