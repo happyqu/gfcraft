@@ -1,4 +1,4 @@
-module github.com/happyqu/gfcraft/server
+module github.com/happyqu/gfcraft
 
 go 1.26.0
 
