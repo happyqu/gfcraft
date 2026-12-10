@@ -31,12 +31,13 @@ func RegisterAPI(g *ghttp.RouterGroup) {
 func RegisterAdmin(g *ghttp.RouterGroup) {
 	// 最终路径：/admin/example/list，需登录 + RBAC
 	g.Group("/", func(group *ghttp.RouterGroup) {
-		group.Middleware(auth.LoginRequired)
 		group.Middleware(auth.Permission("example:list"))
 		group.GET("/list", handler.Wrap(ExampleList))
 	})
 }
 ```
+
+所有 `Module.Admin` 路由默认先校验后台登录态，不需要重复添加 `auth.LoginRequired`。业务模块仍须按操作添加权限校验（例如 `auth.Permission`），AdminX 已内置资源权限校验。无需后台登录的业务接口应注册在 `Module.API` 下，并按业务需要自行鉴权。系统公开登录、退出、配置接口保持原有行为。
 
 停用的模块不会挂载路由，但 Key 会进入 `disabledModules`，后台菜单接口返回后前端会隐藏这些菜单并拒绝跳转。
 
@@ -46,11 +47,13 @@ func RegisterAdmin(g *ghttp.RouterGroup) {
 
 | 函数 | 说明 |
 | --- | --- |
-| `auth.LoginRequired` | 仅校验登录态（会话 token + 账号状态 + 密码版本） |
+| `auth.LoginRequired` | 仅校验登录态（会话 token + 账号状态 + 密码版本）；`Module.Admin` 已默认挂载 |
 | `auth.Permission(code)` | 登录 + 指定权限码 |
 | `auth.PermissionAny(codes...)` | 登录 + 任一权限码即可 |
 | `auth.OperationLog(module, action)` | 记录操作日志 |
 | `auth.AdminUserID(ctx)` / `auth.AdminSubject(ctx)` | 取当前后台用户 ID / Casbin 主体 |
+
+同一次 HTTP 请求中的登录与权限中间件复用已验证的账号身份；新的请求仍重新校验账号状态和密码版本，不引入跨请求缓存。
 
 前端权限只负责显示与导航，**业务 API 必须服务端校验**。
 

@@ -33,7 +33,7 @@
 | `/admin/adminx/*` | 系统配置型页面（权限、操作日志、计划任务、用户、角色等） |
 | `/admin/system/*` | 独立表单页（站点配置） |
 | `/admin/global-action/action/{name}` | 全局操作 |
-| `/admin/<module>` | 业务模块后台路由 |
+| `/admin/<module>` | 业务模块后台路由，默认校验后台登录态，业务模块继续声明操作权限 |
 | `/api/<module>` | 业务模块 API 路由 |
 
 网关约定：前端请求 `/api/admin/...` 时由 nginx（或 Vite 代理）剥离首个 `/api` 转发到 `/admin/...`。
