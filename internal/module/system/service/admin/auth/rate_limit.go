@@ -30,7 +30,7 @@ func checkLoginRate(ctx context.Context, username, ip string) error {
 		{"admin:login:account-ip:" + accountHash + ":" + ipHash, 10},
 		{"admin:login:account:" + accountHash, 30},
 	} {
-		count, err := cache.IncrementWithTTL(ctx, item.key, 1, window)
+		count, err := cache.IncrementWithTTL(ctx, item.key, 1, window, cache.Prefix("login-rate"))
 		if err != nil {
 			g.Log().Warningf(ctx, "登录限流服务异常: %v", err)
 			return exception.Error("登录服务暂不可用，请稍后重试", 503)

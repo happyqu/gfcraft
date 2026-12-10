@@ -259,3 +259,91 @@ func TestCacheKeyNamespace(t *testing.T) {
 		}
 	}
 }
+
+func TestEscapeScanPattern(t *testing.T) {
+	if got := escapeScanPattern(`a*[b]?\c:`); got != `a\*\[b\]\?\\c:` {
+		t.Fatalf("escaped pattern = %q", got)
+	}
+}
+
+func TestFlushRejectsEmptyPurpose(t *testing.T) {
+	for _, prefix := range []string{"", " ", "::"} {
+		if err := Flush(context.Background(), WithRedis(&gredis.Redis{}), Prefix(prefix)); err == nil {
+			t.Fatalf("empty purpose %q accepted", prefix)
+		}
+	}
+}
+
+func TestFlushRedisNamespaceIsolation(t *testing.T) {
+	address := os.Getenv("CACHE_TEST_REDIS_ADDR")
+	if address == "" {
+		t.Skip("set CACHE_TEST_REDIS_ADDR to run Redis integration tests")
+	}
+	client, err := gredis.New(&gredis.Config{Address: address, Protocol: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = client.Close(context.Background()) })
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	previous := g.Cfg().GetAdapter()
+	app := "flush-test-" + time.Now().Format("150405.000000000")
+	adapter, err := gcfg.NewAdapterContent("app:\n  env: test\nredis:\n  prefix: " + app + "\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.Cfg().SetAdapter(adapter)
+	t.Cleanup(func() { g.Cfg().SetAdapter(previous) })
+
+	opts := []Option{WithRedis(client)}
+	// A literal glob in a custom purpose must not match another namespace.
+	custom := []Option{WithRedis(client), Prefix("module[1]*")}
+	similar := []Option{WithRedis(client), Prefix("module1-other")}
+	security := []Option{WithRedis(client), Prefix("login-rate")}
+	for _, options := range [][]Option{opts, custom, similar, security} {
+		options := options
+		if err := Forever(ctx, "key", 1, options...); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = Forget(context.Background(), "key", options...) })
+	}
+
+	foreignKeys := []string{
+		app + ":other:cache:key",
+		app + "-other:test:cache:key",
+		app + ":test:session:key",
+		app + ":test:cache-fill:key",
+		app + ":test:casbin:policy-version",
+	}
+	for _, key := range foreignKeys {
+		if _, err := client.Do(ctx, "SET", key, 1, "EX", 60); err != nil {
+			t.Fatal(err)
+		}
+		key := key
+		t.Cleanup(func() { _, _ = client.Do(context.Background(), "DEL", key) })
+	}
+	if err := Flush(ctx, opts...); err != nil {
+		t.Fatal(err)
+	}
+	if exists, err := Has(ctx, "key", opts...); err != nil || exists {
+		t.Fatalf("default cache still exists: %v, %v", exists, err)
+	}
+	if err := Flush(ctx, custom...); err != nil {
+		t.Fatal(err)
+	}
+	if exists, err := Has(ctx, "key", custom...); err != nil || exists {
+		t.Fatalf("custom cache still exists: %v, %v", exists, err)
+	}
+	for _, options := range [][]Option{similar, security} {
+		if exists, err := Has(ctx, "key", options...); err != nil || !exists {
+			t.Fatalf("foreign namespace removed: %v, %v", exists, err)
+		}
+	}
+	for _, key := range foreignKeys {
+		value, err := client.Do(ctx, "EXISTS", key)
+		if err != nil || value.Int() != 1 {
+			t.Fatalf("foreign key removed: %s, %v, %v", key, value, err)
+		}
+	}
+}
