@@ -1,0 +1,47 @@
+package form
+
+import (
+	"context"
+
+	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
+
+	"github.com/gogf/gf/v2/errors/gerror"
+)
+
+// PrepareStandaloneData 为独立表单和 Action 表单准备已校验的提交数据。
+func PrepareStandaloneData(ctx context.Context, configured *pageconfig.Form, input map[string]any) (pageconfig.FormData, error) {
+	data := ClientFormData(configured, input)
+	if err := normalizeStandaloneUploads(ctx, configured, data); err != nil {
+		return nil, err
+	}
+	if err := ValidateFormData(ctx, nil, configured, data, 0); err != nil {
+		return nil, err
+	}
+	return data, nil
+}
+
+func normalizeStandaloneUploads(ctx context.Context, configured *pageconfig.Form, data pageconfig.FormData) error {
+	if configured == nil {
+		return nil
+	}
+	for _, field := range configured.Fields {
+		value, ok := FormFieldValue(ctx, pageconfig.ClientFieldName(field.Name), map[string]any(data))
+		if !ok || !IsUploadFormField(field.Type) {
+			continue
+		}
+		normalized, err := NormalizeUploadFormValue(ctx, field.Type, value)
+		if err != nil {
+			return err
+		}
+		data.Set(pageconfig.ClientFieldName(field.Name), normalized)
+	}
+	return nil
+}
+
+// ValidateFormResult 将页面处理器返回的显式错误提升为 Go error。
+func ValidateFormResult(result *pageconfig.FormResult) (*pageconfig.FormResult, error) {
+	if result != nil && result.Error != "" {
+		return nil, gerror.New(result.Error)
+	}
+	return result, nil
+}

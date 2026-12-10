@@ -1,0 +1,555 @@
+package engine
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+
+	"github.com/happyqu/gfcraft/adminx/internal/access"
+	"github.com/happyqu/gfcraft/adminx/internal/engine/export"
+	"github.com/happyqu/gfcraft/adminx/internal/engine/form"
+	"github.com/happyqu/gfcraft/adminx/internal/engine/query"
+	"github.com/happyqu/gfcraft/adminx/internal/engine/record"
+	"github.com/happyqu/gfcraft/adminx/internal/engine/relation"
+	"github.com/happyqu/gfcraft/adminx/internal/engine/source"
+	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
+	"github.com/happyqu/gfcraft/adminx/internal/upload"
+
+	"github.com/gogf/gf/v2/database/gdb"
+	"github.com/gogf/gf/v2/errors/gerror"
+	"github.com/gogf/gf/v2/frame/g"
+)
+
+// GetList 获取配置型列表。
+func GetList(ctx context.Context, page pageconfig.Page, req *ListInput) (*ListOutput, error) {
+	ctx = access.WithFieldAuthorization(ctx)
+	sortReq, err := query.AuthorizedSort(ctx, page, req)
+	if err != nil {
+		return nil, err
+	}
+	model, err := query.NewModel(ctx, page)
+	if err != nil {
+		return nil, err
+	}
+	model, err = query.ApplyFilters(ctx, model, page, page.Filter(), req)
+	if err != nil {
+		return nil, err
+	}
+	sections, err := query.RenderSections(ctx, page, model)
+	if err != nil {
+		return nil, err
+	}
+	total, err := model.Clone().Count()
+	if err != nil {
+		return nil, err
+	}
+
+	pageNum := req.Page
+	if pageNum <= 0 {
+		pageNum = 1
+	}
+	pageSize := req.PageSize
+	if pageSize <= 0 {
+		if grid := page.Grid(); grid != nil {
+			pageSize = grid.PageSize
+		}
+	}
+	pageSize = source.BoundedLimit(pageSize, 20, source.ConfiguredLimit(ctx, "adminx.list.maxPageSize", source.DefaultMaxPageSize))
+
+	model = query.ApplySelect(model, page)
+	model = query.ApplySort(model, page, sortReq)
+	records, err := readListPage(model, page, sortReq, pageNum, pageSize, total)
+	if err != nil {
+		return nil, err
+	}
+	list, err := record.NormalizeRecords(ctx, page, records)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range list {
+		if err := record.ResolveStorageFields(ctx, page, row); err != nil {
+			return nil, err
+		}
+	}
+	return &ListOutput{List: list, Total: total, Header: sections.Header, Footer: sections.Footer}, nil
+}
+
+// GetDetail 获取配置型详情。
+func GetDetail(ctx context.Context, page pageconfig.Page, req *DetailInput) (*DetailOutput, error) {
+	return readRecord(ctx, page, req, false)
+}
+
+// GetEditDetail 获取编辑弹窗使用的详情。
+func GetEditDetail(ctx context.Context, page pageconfig.Page, req *DetailInput) (*DetailOutput, error) {
+	ctx = access.WithFieldAuthorization(ctx)
+	if !access.PageUpdateAllowed(ctx, page) {
+		return nil, access.FieldForbidden()
+	}
+	return readRecord(ctx, page, req, true)
+}
+
+// detailResponseFields 只返回详情声明的字段，并为复合表单字段补充实际数据列。
+func detailResponseFields(ctx context.Context, page pageconfig.Page, form *pageconfig.Form, authorized bool) ([]pageconfig.Field, map[string]bool) {
+	detail := pageconfig.EffectiveDetail(page, page.Grid(), form)
+	fields := make([]pageconfig.Field, 0, len(detail.Fields))
+	allowed := map[string]bool{"id": true}
+	seen := map[string]bool{}
+	add := func(field pageconfig.Field) {
+		name := pageconfig.ClientFieldName(field.Name)
+		if seen[name] {
+			return
+		}
+		seen[name] = true
+		fields = append(fields, field)
+		allowed[name] = true
+	}
+	for _, field := range detail.Fields {
+		if authorized && !access.CanView(ctx, field.Field) {
+			continue
+		}
+		add(field.Field)
+		if form == nil {
+			continue
+		}
+		for _, candidate := range form.Fields {
+			if candidate.Name != field.Name {
+				continue
+			}
+			if authorized && !access.CanView(ctx, candidate.Field) {
+				continue
+			}
+			for _, name := range pageconfig.MappedFormTargets(candidate) {
+				add(pageconfig.NewField(name))
+			}
+		}
+	}
+	return fields, allowed
+}
+
+func readRecord(ctx context.Context, page pageconfig.Page, req *DetailInput, edit bool) (*DetailOutput, error) {
+	ctx = access.WithFieldAuthorization(ctx)
+	operation := "detail"
+	if edit {
+		operation = "Update"
+	}
+	if err := requirePageCapability(page, operation); err != nil {
+		return nil, err
+	}
+	hasPermissions := len(access.PagePermissionFields(page)) > 0
+	if hasPermissions && !edit {
+		if actions := pageconfig.PageActions(page); actions != nil && !actions.DetailEnabled {
+			return nil, access.FieldForbidden()
+		}
+	}
+	model, err := query.NewModel(ctx, page)
+	if err != nil {
+		return nil, err
+	}
+	model = query.ApplySelect(model, page)
+	item, err := model.Where(pageconfig.QueryMainColumnName(page, "id"), req.ID).One()
+	if err != nil {
+		return nil, err
+	}
+	if len(item) == 0 {
+		return nil, gerror.New("记录不存在")
+	}
+
+	formConfig := page.Form()
+	var fields []pageconfig.Field
+	var allowed map[string]bool
+	if edit {
+		fields = make([]pageconfig.Field, 0)
+		for _, field := range pageconfig.FormDataFields(formConfig) {
+			fields = append(fields, field.Field)
+		}
+		if hasPermissions {
+			allowed = access.FormResponseFields(ctx, formConfig)
+		} else {
+			allowed = map[string]bool{"id": true}
+			for _, field := range fields {
+				allowed[pageconfig.ClientFieldName(field.Name)] = true
+			}
+		}
+	} else {
+		fields, allowed = detailResponseFields(ctx, page, formConfig, hasPermissions)
+	}
+	row := record.NormalizeFields(fields, item)
+	if err := record.LoadBelongsTo(ctx, page, []gdb.Record{item}, []map[string]any{row}); err != nil {
+		return nil, err
+	}
+	if formConfig != nil {
+		projectedForm := *formConfig
+		projectedForm.Fields = nil
+		for _, field := range formConfig.Fields {
+			if allowed[pageconfig.ClientFieldName(field.Name)] && access.CanView(ctx, field.Field) {
+				projectedForm.Fields = append(projectedForm.Fields, field)
+			}
+		}
+		record.ApplyDisplayFormValues(&projectedForm, row, record.ValueMap(item))
+	}
+	if err := relation.LoadValuesTx(ctx, nil, page, item, row, req.ID, allowed); err != nil {
+		return nil, err
+	}
+	row = access.ProjectFields(row, allowed)
+	if err := record.ResolveStorageFields(ctx, page, row); err != nil {
+		return nil, err
+	}
+	if id, ok := item["id"]; ok {
+		row["id"] = id.Val()
+	}
+	return &DetailOutput{Record: row}, nil
+}
+
+// Create 创建配置型记录。
+func Create(ctx context.Context, page pageconfig.Page, req *CreateInput) (*CreateOutput, error) {
+	ctx = upload.WithUploadResource(ctx, page.Key())
+	if err := requirePageCapability(page, "Create"); err != nil {
+		return nil, err
+	}
+	ctx = access.WithFieldAuthorization(ctx)
+	if err := access.CheckFormFieldInput(ctx, page.Form(), map[string]any(*req)); err != nil {
+		return nil, err
+	}
+	model, err := source.PageModel(ctx, page)
+	if err != nil {
+		return nil, err
+	}
+
+	var id int64
+	var savingResult *pageconfig.FormResult
+	var savedResult *pageconfig.FormResult
+	var committedData pageconfig.ModelData
+	err = model.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		submittedData := form.ClientFormData(page.Form(), map[string]any(*req))
+		form.NormalizeSubmittedData(ctx, page, submittedData)
+		if err := form.RunSubmittedHook(ctx, tx, page, submittedData); err != nil {
+			return err
+		}
+		if err := form.ValidateFormDataTx(ctx, tx, page, page.Form(), map[string]any(submittedData), 0); err != nil {
+			return err
+		}
+		var err error
+		savingResult, err = form.RunSavingHook(ctx, tx, page, submittedData)
+		if err != nil {
+			return err
+		}
+		data, err := form.AllowedFormData(ctx, page, map[string]any(submittedData))
+		if err != nil {
+			return err
+		}
+		id, err = model.TX(tx).Data(data).InsertAndGetId()
+		if err != nil {
+			return err
+		}
+		if err := relation.SaveHasMany(ctx, tx, page, int(id), map[string]any(submittedData)); err != nil {
+			return err
+		}
+		if err := relation.SaveHasOne(ctx, tx, page, int(id), map[string]any(submittedData)); err != nil {
+			return err
+		}
+		modelData := pageconfig.ModelData(data)
+		modelData.Set("id", int(id))
+		committedData = modelData
+		savedResult, err = form.RunSavedHook(ctx, tx, page, modelData)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	committedResult, err := form.RunCommittedHook(ctx, page, committedData)
+	if err != nil {
+		// 主事务已提交，不能再以保存失败响应引导重复提交。
+		g.Log().Errorf(ctx, "adminx committed hook failed: resource=%s error=%v", page.Key(), err)
+		committedResult = &pageconfig.FormResult{Message: "数据已保存，后续处理异常，请联系管理员"}
+	}
+	return &CreateOutput{ID: int(id), FormResult: form.MergeFormResults(savingResult, savedResult, committedResult)}, nil
+}
+
+// Update 更新配置型记录。
+func Update(ctx context.Context, page pageconfig.Page, req *UpdateInput, id int) (*UpdateOutput, error) {
+	return updateRecord(ctx, page, req, id, false)
+}
+
+func updateRecord(ctx context.Context, page pageconfig.Page, req *UpdateInput, id int, inline bool) (*UpdateOutput, error) {
+	ctx = upload.WithUploadResource(ctx, page.Key())
+	if err := requirePageCapability(page, "Update"); err != nil {
+		return nil, err
+	}
+	ctx = access.WithFieldAuthorization(ctx)
+	if err := access.CheckFormFieldInput(ctx, page.Form(), map[string]any(*req)); err != nil {
+		return nil, err
+	}
+	model, err := source.PageModel(ctx, page)
+	if err != nil {
+		return nil, err
+	}
+
+	var savingResult *pageconfig.FormResult
+	var savedResult *pageconfig.FormResult
+	var committedData pageconfig.ModelData
+	err = model.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		if err := source.RequireWritableRecords(ctx, tx, model, []int{id}); err != nil {
+			return err
+		}
+		input := map[string]any(*req)
+		if inline {
+			item, err := model.Clone().TX(tx).WherePri(id).One()
+			if err != nil {
+				return err
+			}
+			input, err = inlineFormInput(ctx, tx, page, item, id, input)
+			if err != nil {
+				return err
+			}
+		}
+		submittedData := form.ClientFormData(page.Form(), input)
+		submittedData.Set("id", id)
+		form.NormalizeSubmittedData(ctx, page, submittedData)
+		var baseline map[string]json.RawMessage
+		writeInput := map[string]any(submittedData)
+		if inline {
+			writeInput = map[string]any(*req)
+			baseline, err = snapshotInlineData(submittedData)
+			if err != nil {
+				return err
+			}
+		}
+		if err := form.RunSubmittedHook(ctx, tx, page, submittedData); err != nil {
+			return err
+		}
+		if inline {
+			writeInput, err = inlineWriteData(page.Form(), baseline, submittedData, writeInput)
+			if err != nil {
+				return err
+			}
+			baseline, err = snapshotInlineData(submittedData)
+			if err != nil {
+				return err
+			}
+		}
+		var nestedWrites []map[string]any
+		if inline {
+			nestedWrites = append(nestedWrites, writeInput)
+		}
+		if err := form.ValidateFormDataTx(ctx, tx, page, page.Form(), map[string]any(submittedData), id, nestedWrites...); err != nil {
+			return err
+		}
+		savingResult, err = form.RunSavingHook(ctx, tx, page, submittedData)
+		if err != nil {
+			return err
+		}
+		if inline {
+			writeInput, err = inlineWriteData(page.Form(), baseline, submittedData, writeInput)
+			if err != nil {
+				return err
+			}
+		}
+		data, err := form.AllowedFormData(ctx, page, writeInput)
+		if err != nil {
+			return err
+		}
+		updateModel, err := form.ApplyOptimisticLocks(ctx, page, model.TX(tx).WherePri(id), map[string]any(submittedData))
+		if err != nil {
+			return err
+		}
+		result, err := updateModel.Data(data).Update()
+		if err != nil {
+			return err
+		}
+		if form.HasOptimisticLockField(page.Form()) {
+			affected, err := result.RowsAffected()
+			if err != nil {
+				return err
+			}
+			if affected == 0 {
+				matched, err := form.OptimisticLockStillMatches(ctx, tx, page, id, map[string]any(submittedData))
+				if err != nil {
+					return err
+				}
+				if !matched {
+					return gerror.New("数据已被其他人修改，请刷新后重试")
+				}
+			}
+		}
+		if !inline {
+			if err := relation.SaveHasMany(ctx, tx, page, id, map[string]any(submittedData)); err != nil {
+				return err
+			}
+			if err := relation.SaveHasOne(ctx, tx, page, id, map[string]any(submittedData)); err != nil {
+				return err
+			}
+		}
+		modelData := pageconfig.ModelData(data)
+		modelData.Set("id", id)
+		committedData = modelData
+		savedResult, err = form.RunSavedHook(ctx, tx, page, modelData)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	committedResult, err := form.RunCommittedHook(ctx, page, committedData)
+	if err != nil {
+		// 主事务已提交，不能再以保存失败响应引导重复提交。
+		g.Log().Errorf(ctx, "adminx committed hook failed: resource=%s error=%v", page.Key(), err)
+		committedResult = &pageconfig.FormResult{Message: "数据已保存，后续处理异常，请联系管理员"}
+	}
+	return &UpdateOutput{FormResult: form.MergeFormResults(savingResult, savedResult, committedResult)}, nil
+}
+
+// InlineUpdate 使用常规事务更新流程，并保持与完整表单相同的校验策略。
+func InlineUpdate(ctx context.Context, page pageconfig.Page, req *InlineUpdateInput) (*InlineUpdateOutput, error) {
+	if err := requirePageCapability(page, "Update"); err != nil {
+		return nil, err
+	}
+	if req.ID <= 0 {
+		return nil, gerror.New("缺少记录ID")
+	}
+	column := pageconfig.EditableGridColumn(page, req.Field)
+	if column == nil {
+		return nil, gerror.New("字段不允许在列表页编辑")
+	}
+	field := pageconfig.InlineFormField(page.Form(), column)
+	if field == nil {
+		return nil, gerror.New("行内编辑字段未在表单中声明或不允许编辑")
+	}
+	ctx = access.WithFieldAuthorization(ctx)
+	if !access.CanEditGridField(ctx, page.Form(), column) {
+		return nil, access.FieldForbidden()
+	}
+	input := UpdateInput{pageconfig.ClientFieldName(field.Name): req.Value}
+	for _, lock := range page.Form().Fields {
+		if !lock.OptimisticLockValue {
+			continue
+		}
+		if value, ok := form.InputFieldValue(lock, req.Locks); ok {
+			input[pageconfig.ClientFieldName(lock.Name)] = value
+		}
+	}
+	result, err := updateRecord(ctx, page, &input, req.ID, true)
+	if err != nil {
+		return nil, err
+	}
+	return &InlineUpdateOutput{FormResult: result.FormResult}, nil
+}
+
+func inlineFormInput(ctx context.Context, tx gdb.TX, page pageconfig.Page, item gdb.Record, id int, patch map[string]any) (map[string]any, error) {
+	input := record.NormalizeRecord(page, item)
+	if err := relation.LoadValuesTx(ctx, tx, page, item, input, id, nil); err != nil {
+		return nil, err
+	}
+	for _, field := range page.Form().Fields {
+		// 不在并发令牌缺失时用数据库当前值代替客户端提交值。
+		if field.OptimisticLockValue {
+			delete(input, field.Name)
+			delete(input, pageconfig.ClientFieldName(field.Name))
+			delete(input, pageconfig.FieldColumn(field.Field))
+		}
+		// SQL JSON 列以文本返回，常规表单由客户端解码。
+		if field.Type == pageconfig.FormFieldEmbeds || field.Type == pageconfig.FormFieldTable ||
+			field.Type == pageconfig.FormFieldHasOne || field.Type == pageconfig.FormFieldHasMany {
+			name := pageconfig.ClientFieldName(field.Name)
+			if text, ok := input[name].(string); ok && strings.TrimSpace(text) != "" {
+				var value any
+				if err := json.Unmarshal([]byte(text), &value); err == nil {
+					input[name] = value
+				}
+			}
+		}
+	}
+	for key, value := range patch {
+		input[key] = value
+	}
+	return input, nil
+}
+
+// DeleteRecord 删除配置型记录。
+func DeleteRecord(ctx context.Context, page pageconfig.Page, req *DeleteInput) (*DeleteOutput, error) {
+	if err := requirePageCapability(page, "delete"); err != nil {
+		return nil, err
+	}
+	model, err := source.PageModel(ctx, page)
+	if err != nil {
+		return nil, err
+	}
+	err = model.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		if err := source.RequireWritableRecords(ctx, tx, model, []int{req.ID}); err != nil {
+			return err
+		}
+		if err := form.RunDeletingHook(ctx, tx, page, req.ID); err != nil {
+			return err
+		}
+		if _, err := model.TX(tx).WherePri(req.ID).Delete(); err != nil {
+			return err
+		}
+		return form.RunDeletedHook(ctx, tx, page, req.ID)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &DeleteOutput{}, nil
+}
+
+// BatchDeleteRecord 批量删除配置型记录。
+func BatchDeleteRecord(ctx context.Context, page pageconfig.Page, req *BatchDeleteInput) (*BatchDeleteOutput, error) {
+	if err := requirePageCapability(page, "batchDelete"); err != nil {
+		return nil, err
+	}
+	model, err := source.PageModel(ctx, page)
+	if err != nil {
+		return nil, err
+	}
+	if len(req.IDs) == 0 {
+		return nil, gerror.New("请选择要删除的记录")
+	}
+	if len(req.IDs) > source.ConfiguredLimit(ctx, "adminx.maxBatchDelete", 500) {
+		return nil, gerror.New("批量删除记录数量超过限制")
+	}
+	ids := make([]int, 0, len(req.IDs))
+	seen := make(map[int]bool, len(req.IDs))
+	for _, id := range req.IDs {
+		if !seen[id] {
+			ids = append(ids, id)
+			seen[id] = true
+		}
+	}
+	err = model.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		if err := source.RequireWritableRecords(ctx, tx, model, ids); err != nil {
+			return err
+		}
+		for _, id := range ids {
+			if err := form.RunDeletingHook(ctx, tx, page, id); err != nil {
+				return err
+			}
+		}
+		if _, err := model.TX(tx).WherePri(ids).Delete(); err != nil {
+			return err
+		}
+		for _, id := range ids {
+			if err := form.RunDeletedHook(ctx, tx, page, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &BatchDeleteOutput{}, nil
+}
+
+// ExportData 导出配置型数据。
+func ExportData(ctx context.Context, page pageconfig.Page, req *ListInput) (*ExportDataOutput, error) {
+	if err := requirePageCapability(page, "export"); err != nil {
+		return nil, err
+	}
+	return export.Data(ctx, page, req)
+}
+
+// ExportCustomData 调用页面自定义导出或流式导出。
+func ExportCustomData(ctx context.Context, page pageconfig.Page, req *ListInput) (*pageconfig.ExportResult, bool, error) {
+	if err := requirePageCapability(page, "export"); err != nil {
+		return nil, false, err
+	}
+	return export.CustomData(ctx, page, req)
+}
