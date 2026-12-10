@@ -118,9 +118,23 @@ schedule.WhenBusySkip / WhenBusyWait
 HTTP 进程**不直接执行**任务。后台点击"执行"会写入执行请求表（`sys_schedule_request`），由调度执行器领取后执行，可通过 `schedule.GetRequest` / `schedule.LatestRequests` 轮询状态。
 
 ```go
-id, err := schedule.RequestRun(ctx, "example.report")   // 排队，返回请求 ID
+id, err := schedule.RequestRun(ctx, "example.report")   // 排队；已有 pending/running 时返回原 ID
 status, err := schedule.GetRequest(ctx, id)
 ```
+
+同一任务最多保留一个新提交的待领取/执行中请求。提交时短事务锁定对应任务行，多实例并发提交也会复用相同请求编号；任务结束后可以再次手动提交。手动执行次数不计入定时任务的 once/times 配额，也不影响 CLI 同步执行语义。
+
+```yaml
+schedule:
+  requestPendingTimeout: 1800 # 等待领取的最长秒数
+  requestRetentionDays: 30   # 已结束请求保留天数，0 表示不自动删除
+```
+
+- 等待时间从数据库创建时间计算，过期请求标记 `expired`，不会执行处理器；即使还未被后台批量标记，领取时也会拒绝。重新提交会创建新请求。
+- 已领取的请求不受等待期限限制，继续遵循现有任务执行超时、心跳和优雅退出逻辑。心跳中断结果未知，不自动重试。
+- 执行器每轮最多标记 500 条过期请求，每分钟最多物理删除 500 条超过保留期限的已结束请求（成功、失败、超时、跳过、等待超时）；保留 pending、running 和 interrupted。多执行器各自运行有界清理。需要长期留存时可关闭自动删除。
+- 不自动删除计划任务执行日志，原有日志管理功能保持不变。
+- 部署新版前执行 `migrate:up`，新增请求队列索引；不修改原基线迁移，不删除现有队列数据。
 
 命令行立即执行（同步、前台）：
 

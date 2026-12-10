@@ -90,6 +90,8 @@ schedule:
   criticalReserved: 1 # 为 .Critical() 标记的任务预留；无关键任务时不预留
   whenBusy: "skip"        # skip / wait
   busyWaitTimeout: 30
+  requestPendingTimeout: 1800 # 手动请求等待领取最长秒数
+  requestRetentionDays: 30   # 已结束请求保留天数；0 禁用自动清理
   redisGroup: "default"
 
 # ===== 权限策略（Casbin） =====

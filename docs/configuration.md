@@ -87,6 +87,8 @@ Redis key 前缀由 `redis.prefix` + `app.env` + 用途（`session`、`cache` �
 | --- | --- | --- |
 | `schedule.maxConcurrent` | `5` | 单个执行器的最大任务并发数 |
 | `schedule.criticalReserved` | `1` | 为代码标记的关键任务预留的名额；没有关键任务时自动取消预留 |
+| `schedule.requestPendingTimeout` | `1800` | 手动请求等待领取的最长秒数；非正值使用默认值 |
+| `schedule.requestRetentionDays` | `30` | 已结束请求保留天数；0 禁用自动清理，中断待核实记录不自动删除 |
 | `schedule.enabled` | `true` | `false` 时 `all` 模式只启动 HTTP（日志告警），`schedule` 模式仍强制运行 |
 
 ### storage

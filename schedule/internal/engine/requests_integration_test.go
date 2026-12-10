@@ -16,7 +16,7 @@ import (
 	"github.com/happyqu/gfcraft/manifest/migrations"
 )
 
-// 此用例只需要系统基线表。
+// 在一次性 MySQL 数据库中应用全部系统迁移。
 func TestRequestLifecycleMySQL(t *testing.T) {
 	link := os.Getenv("GOADMIN_SCHEDULE_TEST_DSN")
 	if link == "" {
@@ -46,9 +46,6 @@ func TestRequestLifecycleMySQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, item := range all {
-		if item.Version != "000001" {
-			continue
-		}
 		for _, statement := range item.Statements {
 			if _, err := db.ExecContext(ctx, statement); err != nil {
 				t.Fatal(err)
@@ -81,9 +78,36 @@ func TestRequestLifecycleMySQL(t *testing.T) {
 	if err := s.SyncKnownTasks(ctx); err != nil {
 		t.Fatal(err)
 	}
-	firstID, err := RequestRun(ctx, task.Code)
-	if err != nil || firstID <= 0 {
-		t.Fatalf("request id=%d err=%v", firstID, err)
+	// Several HTTP processes can submit the same task concurrently.
+	const submitters = 12
+	ids := make(chan int64, submitters)
+	errs := make(chan error, submitters)
+	var submissions sync.WaitGroup
+	for range submitters {
+		submissions.Add(1)
+		go func() {
+			defer submissions.Done()
+			id, err := s.requestRun(ctx, task.Code)
+			ids <- id
+			errs <- err
+		}()
+	}
+	submissions.Wait()
+	close(ids)
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var firstID int64
+	for id := range ids {
+		if firstID == 0 {
+			firstID = id
+		}
+		if id <= 0 || id != firstID {
+			t.Fatalf("duplicate submission created another request: %d / %d", id, firstID)
+		}
 	}
 	pending, err := GetRequest(ctx, firstID)
 	if err != nil || pending.Status != "pending" || pending.CreatedAt == nil || pending.StartedAt != nil {
@@ -100,6 +124,9 @@ func TestRequestLifecycleMySQL(t *testing.T) {
 	running, err := GetRequest(ctx, firstID)
 	if err != nil || running.Status != StatusRunning || running.StartedAt == nil || running.HeartbeatAt == nil {
 		t.Fatalf("running=%+v err=%v", running, err)
+	}
+	if sameID, err := s.requestRun(ctx, task.Code); err != nil || sameID != firstID {
+		t.Fatalf("running task submission did not reuse request: %d %v", sameID, err)
 	}
 	staleID, err := g.DB().Model(requestTable).Ctx(ctx).Data(g.Map{
 		"task_code": task.Code, "status": StatusRunning,
@@ -133,7 +160,7 @@ func TestRequestLifecycleMySQL(t *testing.T) {
 	if _, err := g.DB().Model(requestTable).Ctx(ctx).Where("id", staleID).Delete(); err != nil {
 		t.Fatal(err)
 	}
-	invalidID, err := RequestRun(ctx, invalid.Code)
+	invalidID, err := s.requestRun(ctx, invalid.Code)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +206,7 @@ func TestRequestLifecycleMySQL(t *testing.T) {
 	if err != nil || len(latest) != 2 || latest[task.Code].ID != firstID || latest[invalid.Code].ID != invalidID || latest[invalid.Code].Message == "" {
 		t.Fatalf("latest=%+v err=%v", latest, err)
 	}
-	newID, err := RequestRun(ctx, task.Code)
+	newID, err := s.requestRun(ctx, task.Code)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,13 +225,66 @@ func TestRequestLifecycleMySQL(t *testing.T) {
 	if _, err := GetRequest(ctx, invalidID+100); err == nil {
 		t.Fatal("missing request accepted")
 	}
-	if _, err := RequestRun(ctx, "unknown"); err == nil {
+	if _, err := s.requestRun(ctx, "unknown"); err == nil {
 		t.Fatal("unknown task accepted")
 	}
 	logs, err := g.DB().Model("sys_schedule_log").Ctx(ctx).Where("task_code", invalid.Code).Where("status", StatusFailed).Count()
 	if err != nil || logs != 1 || runs.Load() != 1 {
 		t.Fatalf("logs=%d runs=%d err=%v", logs, runs.Load(), err)
 	}
+	t.Run("pending expiry and history retention", func(t *testing.T) {
+		model := g.DB().Model(requestTable).Ctx(ctx).Safe()
+		makeRequest := func(status, age string) int64 {
+			t.Helper()
+			id, err := model.Data(g.Map{
+				"task_code": invalid.Code, "status": status,
+				"created_at": gdb.Raw(age), "finished_at": gdb.Raw(age),
+			}).InsertAndGetId()
+			if err != nil {
+				t.Fatal(err)
+			}
+			return id
+		}
+		oldPending := makeRequest("pending", "DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 31 MINUTE)")
+		if claimed, err := claimRequest(ctx, uint64(oldPending)); err != nil || claimed {
+			t.Fatalf("expired request was claimed: %v %v", claimed, err)
+		}
+		replacement, err := s.requestRun(ctx, invalid.Code)
+		if err != nil || replacement == oldPending {
+			t.Fatalf("expired submission reused: %d %v", replacement, err)
+		}
+		if expired, err := GetRequest(ctx, oldPending); err != nil || expired.Status != requestStatusExpired {
+			t.Fatalf("expired request: %+v %v", expired, err)
+		}
+		otherExpired := makeRequest("pending", "DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 31 MINUTE)")
+		if err := expirePendingRequests(ctx, defaultRequestPendingTimeout); err != nil {
+			t.Fatal(err)
+		}
+		if expired, err := GetRequest(ctx, otherExpired); err != nil || expired.Status != requestStatusExpired {
+			t.Fatalf("poll did not expire pending request: %+v %v", expired, err)
+		}
+		old := "DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 31 DAY)"
+		oldSuccess := makeRequest(StatusSuccess, old)
+		unknown := makeRequest(requestStatusInterrupted, old)
+		running := makeRequest(StatusRunning, old)
+		if err := purgeRequestHistory(ctx, 0); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := GetRequest(ctx, oldSuccess); err != nil {
+			t.Fatal("disabled retention deleted a request")
+		}
+		if err := purgeRequestHistory(ctx, 30); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := model.Unscoped().Where("id", oldSuccess).Count(); err != nil || n != 0 {
+			t.Fatalf("old request not physically removed: %d %v", n, err)
+		}
+		for _, id := range []int64{replacement, unknown, running, oldPending, firstID} {
+			if _, err := GetRequest(ctx, id); err != nil {
+				t.Fatalf("retention removed active, unknown or recent request %d: %v", id, err)
+			}
+		}
+	})
 	t.Run("durable limited run budget", func(t *testing.T) {
 		table := g.DB().Model("sys_schedule_task").Ctx(ctx)
 		if _, err := table.Clone().Where("code", invalid.Code).
@@ -252,6 +332,10 @@ func TestRequestLifecycleMySQL(t *testing.T) {
 			t.Fatalf("metadata reset budget: %+v %v", loaded[cfg.Code], err)
 		}
 		if _, err := table.Clone().Where("code", cfg.Code).Data(g.Map{"mode": ModeOnce}).Update(); err != nil {
+			t.Fatal(err)
+		}
+		// Configuration writes reset the generation explicitly, not via a DB trigger.
+		if err := restarted.ResetLimitedRun(ctx, cfg.Code); err != nil {
 			t.Fatal(err)
 		}
 		loaded, err = restarted.LoadTaskConfigs(ctx)

@@ -86,10 +86,19 @@ func (s *Scheduler) poll(ctx context.Context) {
 	}
 	ticker := time.NewTicker(time.Duration(seconds) * time.Second)
 	defer ticker.Stop()
+	cleanup := time.NewTicker(time.Minute)
+	defer cleanup.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-cleanup.C:
+			cleanupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			err := purgeRequestHistory(cleanupCtx, requestRetentionDays(ctx))
+			cancel()
+			if err != nil && ctx.Err() == nil {
+				g.Log().Warningf(ctx, "schedule request history cleanup failed: %v", err)
+			}
 		case <-ticker.C:
 			if err := s.refresh(ctx); err != nil {
 				g.Log().Errorf(ctx, "schedule refresh failed: %v", err)

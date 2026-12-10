@@ -120,7 +120,7 @@ func scheduleRunAction(ctx context.Context, req *adminx.ActionRequest) (*adminx.
 	if err != nil {
 		return nil, err
 	}
-	return &adminx.ActionResult{Message: fmt.Sprintf("执行请求 #%d 已提交，可在「执行请求」页面按编号查询", id), RefreshGrid: true}, nil
+	return &adminx.ActionResult{Message: fmt.Sprintf("执行请求 #%d 已受理（重复提交沿用原请求），可在「执行请求」页面查询", id), RefreshGrid: true}, nil
 }
 
 func scheduleRequestRows(ctx context.Context, rows adminx.Rows) error {
@@ -143,7 +143,7 @@ func scheduleRequestRows(ctx context.Context, rows adminx.Rows) error {
 }
 
 func scheduleRequestStatusOptions() adminx.Options {
-	return adminx.OptionItems("pending", "等待领取", "running", "执行中", "success", "成功", "failed", "失败", "timeout", "超时", "skipped", "跳过", "interrupted", "中断待核实")
+	return adminx.OptionItems("pending", "等待领取", "running", "执行中", "success", "成功", "failed", "失败", "timeout", "超时", "skipped", "跳过", "interrupted", "中断待核实", "expired", "等待超时")
 }
 
 func scheduleTaskCodeByID(ctx context.Context, id int) (string, error) {

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"time"
 
@@ -18,26 +19,62 @@ const (
 	requestHeartbeatInterval = 15 * time.Second
 	requestHeartbeatTimeout  = 2 * time.Minute
 	requestStatusInterrupted = "interrupted"
+	requestStatusExpired     = "expired"
 )
 
-// RequestRun persists intent only. Workers supply their own code registry.
+// RequestRun persists intent only. Repeated submissions of an active task
+// return the existing request ID; a completed request can be submitted again.
 func RequestRun(ctx context.Context, code string) (int64, error) {
-	if err := Default().CheckTaskModule(code); err != nil {
+	return Default().requestRun(ctx, code)
+}
+
+func (s *Scheduler) requestRun(ctx context.Context, code string) (int64, error) {
+	if err := s.CheckTaskModule(code); err != nil {
 		return 0, err
 	}
-	if _, ok := Default().Task(code); !ok {
+	if _, ok := s.Task(code); !ok {
 		return 0, fmt.Errorf("计划任务不存在: %s", code)
 	}
-	count, err := dao.SysScheduleTask.Ctx(ctx).Where("code", code).Count()
+	timeout := requestPendingTimeout(ctx)
+	var requestID int64
+	// 同一任务的提交在唯一 code 对应的任务行上串行化，不锁整张请求表。
+	// READ COMMITTED 避免无关任务之间不必要的间隙锁；若外层已有事务则沿用其提交边界。
+	err := dao.SysScheduleTask.DB().TransactionWithOptions(ctx, gdb.TxOptions{
+		Propagation: gdb.PropagationNested,
+		Isolation: sql.LevelReadCommitted,
+	}, func(ctx context.Context, tx gdb.TX) error {
+		taskID, err := tx.Model(dao.SysScheduleTask.Table()).Where("code", code).LockUpdate().Value("id")
+		if err != nil {
+			return err
+		}
+		if taskID == nil {
+			return fmt.Errorf("计划任务不存在: %s", code)
+		}
+		model := tx.Model(requestTable).Safe()
+		// 即使执行器未启动，重新提交时也不能复用已经过期的 pending。
+		if err := expirePendingOn(model.Where("task_code", code), timeout); err != nil {
+			return err
+		}
+		active, err := model.Where("task_code", code).
+			WhereIn("status", []string{"pending", StatusRunning}).
+			OrderDesc("id").LockUpdate().Value("id")
+		if err != nil {
+			return err
+		}
+		if active != nil {
+			requestID = active.Int64()
+			return nil
+		}
+		requestID, err = model.Data(g.Map{
+			"task_code": code, "status": "pending",
+			"created_at": gdb.Raw("CURRENT_TIMESTAMP"),
+		}).InsertAndGetId()
+		return err
+	})
 	if err != nil {
 		return 0, err
 	}
-	if count == 0 {
-		return 0, fmt.Errorf("计划任务不存在: %s", code)
-	}
-	return dao.SysScheduleRequest.Ctx(ctx).Data(g.Map{
-		"task_code": code, "status": "pending",
-	}).InsertAndGetId()
+	return requestID, nil
 }
 
 // RequestStatus is a persisted manual request, independent of task/worker status.
@@ -89,12 +126,13 @@ type runRequest struct {
 // Running requests are never automatically replayed after a crash: handlers may
 // have committed business side effects before the worker lost its connection.
 func claimRequest(ctx context.Context, id uint64) (bool, error) {
-	return claimRequestOn(backgroundModel(ctx, dao.SysScheduleRequest.DB(), requestTable), id)
+	return claimRequestOn(backgroundModel(ctx, dao.SysScheduleRequest.DB(), requestTable), id, requestPendingTimeout(ctx))
 }
 
-func claimRequestOn(model *gdb.Model, id uint64) (bool, error) {
+func claimRequestOn(model *gdb.Model, id uint64, timeout int) (bool, error) {
 	result, err := model.
 		Where("id", id).Where("status", "pending").
+		Where(pendingAgePredicate(">=", timeout)).
 		Data(g.Map{"status": "running", "started_at": gtime.Now(), "heartbeat_at": gdb.Raw("CURRENT_TIMESTAMP")}).Update()
 	if err != nil {
 		return false, err
@@ -163,6 +201,10 @@ func startRequestHeartbeat(ctx context.Context, id uint64) func() {
 
 func (s *Scheduler) consumeRequests(ctx context.Context) error {
 	// 轮询 SQL 显式使用降噪 Model，原始上下文不绑定后台数据库。
+	timeout := requestPendingTimeout(ctx)
+	if err := expirePendingRequests(ctx, timeout); err != nil {
+		return err
+	}
 	tasks := s.Tasks()
 	codes := make([]string, 0, len(tasks))
 	var criticalCodes, normalCodes []string
@@ -198,7 +240,7 @@ func (s *Scheduler) consumeRequests(ctx context.Context) error {
 		}
 		var batch []runRequest
 		if err := backgroundModel(ctx, dao.SysScheduleRequest.DB(), requestTable).Where("status", "pending").
-			WhereIn("task_code", group).OrderAsc("id").Limit(s.config.MaxConcurrent).Scan(&batch); err != nil {
+			WhereIn("task_code", group).Where(pendingAgePredicate(">=", timeout)).OrderAsc("id").Limit(s.config.MaxConcurrent).Scan(&batch); err != nil {
 			return err
 		}
 		requests = append(requests, batch...)
