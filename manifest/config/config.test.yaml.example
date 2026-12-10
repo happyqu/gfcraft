@@ -1,0 +1,140 @@
+# Complete configuration; replace credentials before deployment. All config values support explicit ${VAR} placeholders at startup.
+# 本文件是模板：所有凭据一律通过环境变量从外部注入，不要把真实密码写进本文件或提交到仓库。
+# 启动前请复制为 config.<env>.yaml（该文件已被 .gitignore 忽略）。
+# 发布版本号，version 命令直接读取。
+version: "v1.0.1"
+
+storage:
+  default: local
+  disks:
+    local:
+      driver: local
+      root: resource/public
+      publicBaseURL: ""
+    oss:
+      driver: oss
+      # Optional OSS disk: leave unused credentials empty. To inject an environment variable, use an explicit ${VAR} reference.
+      endpoint: "${ALIYUN_OSS_ENDPOINT}"
+      accessKeyID: "${ALIYUN_OSS_ACCESS_KEY_ID}"
+      accessKeySecret: "${ALIYUN_OSS_ACCESS_KEY_SECRET}"
+      securityToken: ""
+      bucket: "${ALIYUN_OSS_BUCKET}"
+      prefix: go-admin/test
+      publicBaseURL: ""
+      callbackURL: "" # Optional for server-side operations; use ${ALIYUN_OSS_CALLBACK_URL} for explicit environment injection.
+      signedURLTTL: 15m
+
+server:
+  address:     ":8000"
+  openapiPath: "/api.json"
+  swaggerPath: "/swagger"
+
+app:
+  app_name: &appName "go-admin" # 应用标识，显示在启动日志中
+  env: "test"
+  mode: "all"          # http: 仅 HTTP；schedule: 仅调度；all: 两者一起启动
+                       # 可用 --mode 或环境变量 APP_MODE 覆盖（APP_MODE=http ./main）
+  timezone: &appTimezone "Asia/Shanghai" # 应用和数据库共用此时区，修改后需重启
+  shutdownTimeout: 30  # 优雅退出最多等待秒数，同时控制 HTTP 排空与调度等待
+  password:
+    key: "${APP_PASSWORD_KEY}"
+    cost: 12
+
+session:
+  driver: "redis"
+  lifetime: 86400
+  cookie: "gfsessionid"
+  path: "/"
+  domain: ""
+  secure: false
+  httpOnly: true
+  sameSite: "lax"  # lax、strict、none
+  expireOnClose: false
+  connection: "session"
+
+logger:
+  level : "info"
+  stdout: true
+
+schedule:
+  enabled: true
+  pollInterval: 3     # 执行器检查配置变更和手动请求的间隔秒数
+  maxConcurrent: 5
+  criticalReserved: 1 # 总并发内为支付和退款保留的名额
+  whenBusy: "skip"        # skip / wait
+  busyWaitTimeout: 30
+  redisGroup: "default"
+
+casbin:
+  redisGroup: "cache"
+  policyVersionCheckInterval: 2
+
+adminx:
+  title: "管理系统"
+  logo: ""
+  menuSearch: true
+  passwordComplexity:
+    enabled: false
+    minLength: 8
+    maxLength: 16
+    requireUpper: true
+    requireLower: true
+    requireNumber: true
+    requireSpecial: true
+  upload:
+    disk: local
+    maxFileSize: 20971520
+    cropper:
+      enabled: true
+      aspectRatio: 1
+      viewMode: 1
+      outputWidth: 0
+      outputHeight: 0
+
+# Database configuration
+database:
+  default:
+    # DSN 含口令，必须由环境变量 DB_DSN 注入，例如：
+    #   DB_DSN="mysql:user:pass@tcp(127.0.0.1:3306)/dbname?charset=utf8mb4&parseTime=true"
+    # DSN 为每条物理连接设置 InnoDB 行锁等待上限（秒）；不修改全局变量。
+    link: "${DB_DSN}"
+    debug: false
+    prefix: ""                  # (可选)表名前缀
+    dryRun: false               # (可选)ORM空跑(只读不写)
+    charset: "utf8mb4"             # (可选)数据库编码(如: utf8mb4/utf8/gbk/gb2312)，一般设置为utf8mb4。默认为utf8。
+    protocol: "tcp"             # (可选)数据库连接协议，默认为TCP
+    weight: ""                 # (可选)负载均衡权重，用于负载均衡控制，不使用应用层的负载均衡机制请置空
+    timezone: *appTimezone             # 引用 app.timezone；连接串中不要重复设置 loc
+    namespace: ""               # (可选)用以支持个别数据库服务Catalog&Schema区分的问题，原有的Schema代表数据库名称，而NameSpace代表个别数据库服务的Schema
+    maxIdle: 10                 # (可选)连接池最大闲置的连接数(默认10)
+    maxOpen: 100                # (可选)连接池最大打开的连接数(默认无限制)
+    maxLifetime: "30s"          # (可选)连接对象可重复使用的时间长度(默认30秒)
+    queryTimeout: "0"           # (可选)查询语句超时时长(默认无限制，同时受ctx超时时间影响)。值为time.Parse支持的格式，如30s, 1m。
+    execTimeout: "0"            # (可选)写入语句超时时长(默认无限制，同时受ctx超时时间影响)。值为time.Parse支持的格式，如30s, 1m。
+    tranTimeout: "0"            # (可选)事务处理超时时长(默认无限制，同时受ctx超时时间影响)。值为time.Parse支持的格式，如30s, 1m。
+    prepareTimeout: "0"         # (可选)预准备SQL语句执行超时时长(默认无限制，同时受ctx超时时间影响)。值为time.Parse支持的格式，如30s, 1m。
+    createdAt: "created_at"     # (可选)自动创建时间字段名称
+    updatedAt: "updated_at"     # (可选)自动更新时间字段名称
+    deletedAt: "deleted_at"     # (可选)软删除时间字段名称
+    timeMaintainDisabled: false # (可选)是否完全关闭时间更新特性，为true时CreatedAt/UpdatedAt/DeletedAt都将失效
+
+# Redis configuration
+redis:
+  prefix: *appName # 引用 app.app_name，可填写独立前缀；程序自动追加环境和用途标识
+  default:
+    address: "127.0.0.1:6379"
+    pass: ""
+    db: 3
+    maintNotifications: false  # 禁用维护通知，解决低版本兼容问题
+  cache:
+    address: "localhost:6379"
+    pass: ""
+    db: 4
+    maintNotifications: false  # 禁用维护通知，解决低版本兼容问题
+  session:
+    address: "localhost:6379"
+    db: 5
+    maintNotifications: false  # 禁用维护通知，解决低版本兼容问题
+
+
+

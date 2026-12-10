@@ -12,7 +12,8 @@ func RegisterPublic(root *ghttp.RouterGroup) {
 	auth := controller.NewAuth()
 	config := controller.NewConfig()
 
-	root.POST("/login", handler.Wrap(auth.Login))
+	// 登录直接接收原始请求，业务端替换 LoginHandler 后可使用任意请求体。
+	root.POST("/login", auth.Login)
 	root.POST("/logout", handler.Wrap(auth.Logout))
 	root.GET("/config", handler.Wrap(config.AdminConfig))
 }

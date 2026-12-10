@@ -1,0 +1,117 @@
+# 架构与内部约定
+
+本文面向需要排查问题或扩展框架的开发者。
+
+## 启动顺序
+
+`gfcraft.Run(Options)` → `run()`：
+
+1. `app.ConfigureModules`：校验并保存 `Modules` 配置。
+2. `migration.ConfigureAppMigrations`：加载业务迁移文件。
+3. `config.Parse`：剔除全局 `--env`/`--config`，生成本次加载的配置路径。
+4. 若非 `--help`：`config.Initialize`：读取并展开配置、设置全局适配器，打印 `app_name/environment/config`。
+5. `cmd.Main` 按子命令分发：
+   - 无子命令 → 按 `--mode` / `APP_MODE` / `app.mode` 执行 `app.Run`;
+   - `serve`/`schedule:work` → 固定模式；
+   - 其他命令直接执行。
+
+`app.Run(ctx, mode)`：
+
+1. `PrepareTasks`：设置应用时区、收集并校验模块任务（不建表、不写库）。
+2. 依模式启动：`schedule` → 调度器；`all` 且 `schedule.enabled` → 调度器；`http`/`all` → HTTP。
+3. 等待退出信号，并排空组件。
+
+## 路由布局
+
+| 前缀 | 说明 |
+| --- | --- |
+| `/hello` | 演示用文本响应 |
+| `/healthz` | 存活探针 |
+| `/readyz` | 就绪探针：2 秒超时内探测 MySQL（`SELECT 1`）与 Redis（`PING`），任一失败返回 503 |
+| `/admin/login`、`/admin/logout`、`/admin/config` | 公开接口（无需登录） |
+| `/admin/user/*`、`/admin/role/*`、`/admin/menu/*` | 系统管理控制器路由 |
+| `/admin/adminx/*` | 系统配置型页面（权限、操作日志、计划任务、用户、角色等） |
+| `/admin/system/*` | 独立表单页（站点配置） |
+| `/admin/global-action/action/{name}` | 全局操作 |
+| `/admin/<module>` | 业务模块后台路由 |
+| `/api/<module>` | 业务模块 API 路由 |
+
+网关约定：前端请求 `/api/admin/...` 时由 nginx（或 Vite 代理）剥离首个 `/api` 转发到 `/admin/...`。
+
+## 认证与鉴权
+
+- **登录态**：登录接口在 Session 中写入 `token`、`userId`、`passwordVersion`；前端把 `token` 存 localStorage 并随请求发 `X-Token` 头。
+- **校验**：每次请求比对 `X-Token` 与 Session，再查用户状态（`status=1`）与密码哈希（`passwordVersion`）。禁用/删除账号、修改密码会立即阻断旧会话（401）。
+- **权限**：Casbin RBAC，主体命名为 `admin:user:<id>`，角色为 `role:admin:<code>`，超级管理员策略 `role:admin:administrator → admin:*`。策略存 `casbin_rule` 表，通过 Redis 中的策略版本号在实例间广播变更。
+- **失败语义**：未登录/过期返回 401；无权限返回 403；业务错误默认 500 + 业务码。
+
+## 统一响应与错误
+
+所有 handler 通过 `handler.Wrap`/`WriteError` 输出统一结构：
+
+```json
+{ "success": true, "code": 0, "msg": "OK", "data": {}, "timestamp": 1700000000 }
+```
+
+- 业务错误用 `utils/exception.Error(msg, code...)`（默认码 `50000`）构造，`handler.WriteError` 会把自定义码与消息透出。
+- GoFrame 校验错误（`gvalid.Error`）与会话外无码的 `gerror` 也会把消息透给前端；其他内部错误统一显示"系统错误"，避免泄露细节。
+- 前端 `request` 拦截器把 `code !== 0` 视为失败并弹提示；401 触发全局 `auth:expired` 事件。
+
+## 数据库迁移
+
+- 命名：`^\d{6}_[a-z0-9_]+\.sql$`，内容统一换行后计算 SHA-256 校验值。
+- 拆分：按分号拆分语句，能识别引号与注释内的分号；**不支持存储过程与 `DELIMITER`**。
+- 执行：先建历史表 → 校验历史（校验值变化、版本顺序）→ 写入 `dirty` 记录 → 逐条执行并更新 `statement_index` → 置为 `applied`。
+- 失败：保留 `dirty` 与该语句序号；重试前必须人工核对（MySQL DDL 不可回滚）。
+- 锁：所有迁移、种子、管理员创建都在 MySQL 部署锁（`deploylock`）内执行，避免多实例并发。
+- 就绪检查：`seed:system`/`admin:create`/`app:migrate:*` 都要求框架迁移已就绪（`RequireReady`）。
+- 基线：`migrate:baseline` 只用于接管已有库；用临时表逐列/逐索引比对（含 InnoDB 引擎、排序规则、索引列数），不匹配即失败且不做任何修改。
+
+## 会话与缓存
+
+- 会话存储：Redis，key 前缀 `redis.prefix + app.env + ":session"`，有效期 `session.lifetime`。
+- Cookie：默认 HttpOnly、SameSite=Lax；生产建议 `session.secure: true` 与固定天 `session.domain`。
+- 缓存：`cache` 包提供带前缀的缓存操作；后台全局操作"清空缓存"调用 `cache.Flush`。
+- 分布式锁：`redislock`（租约 ID + Lua 脚本原子释放/续期），默认组 `redis.default`。
+
+## 文件存储
+
+`storage` 抽象为"逻辑磁盘"：
+
+```go
+storage.Put(ctx, "upload/a.png", reader)
+view, _ := storage.View(ctx, "local://upload/a.png")   // → {Ref, URL}
+```
+
+- 引用格式 `disk://path`；`ResolveURL` 对公开磁盘直出 URL，对私有磁盘生成限时签名 URL。
+- 本地驱动默认根目录 `resource/public`，由 nginx 提供访问；OSS 驱动支持服务端签名直传凭证（`storage.OSSCredentials`）。
+- 上传目录按服务端资源前缀隔离，并拒绝可执行/主动文档类扩展名。
+
+## 退出与信号
+
+- `processContext` 监听 SIGINT/SIGTERM，取消运行上下文。
+- `shutdownComponents` 并行排空 HTTP 与调度器，总时限 `app.shutdownTimeout + 1s`；HTTP 的 `GracefulTimeout` 与该配置对齐。
+- 调度器在时限内等待已接收任务结束；`schedule:run` 的单次执行同样响应信号。
+
+## Casbin 与菜单文件位置
+
+- `manifest/casbin/model.conf` 以相对路径加载：进程必须在包含 `manifest/` 的工作目录运行。
+- 系统菜单 `manifest/menu/modules/system.yaml` 编译进二进制；业务菜单从工作目录的 `manifest/menu/menu.yaml` 索引读取。
+- 框架迁移与内置菜单随版本发布，业务不要修改框架目录下的这些文件。
+
+## 测试与验证
+
+```bash
+go build ./...        # 编译
+go test ./...         # 单元测试；涉及 MySQL 的用例需要 TEST_MYSQL_* 配置
+```
+
+前端验证：
+
+```bash
+cd web
+npm run test          # Node 原生测试
+npm run build         # 独立应用构建
+npm run build:lib     # 库包构建
+npm pack --dry-run    # 检查发布内容
+```

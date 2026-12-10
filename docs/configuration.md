@@ -1,0 +1,132 @@
+# 配置
+
+## 文件位置与选择
+
+框架在一次启动中**只加载一个配置文件**，不会回退到其他环境或内置默认值。
+
+| 来源 | 优先级 | 说明 |
+| --- | --- | --- |
+| `--config <path>`（或 `APP_CONFIG`） | 最高 | 直接指定完整路径，可放在任意子命令之前或之后 |
+| `--env <name>`（或 `APP_ENV`） | 次之 | 读取 `manifest/config/config.<name>.yaml` |
+| 都未指定 | 默认 | 读取 `manifest/config/config.local.yaml` |
+
+要点：
+
+- 代码仓库里只有 `config.<env>.yaml.example`，**真实配置文件不入库**。启动前先复制一个。
+- 选了 `--env` 时，配置文件里的 `app.env` 必须与之相等，否则启动报错。
+- `--env` 会校验：不能为空、不能有首尾空格、不能含控制字符；拼接文件名时不能含 `..` 和 `<>:"/\|?*`。需要特殊路径请用 `--config`。
+- 配置只在进程启动时读取一次，**修改后需重启**。
+- `--help`/`-h` 时不加载配置，直接打印命令帮助。
+
+```bash
+app --env=test version
+app --config=/etc/gfcraft/prod.yaml version
+app version --env=test
+```
+
+## 环境变量展开
+
+配置值中可以写 `${NAME}` 占位符，启动时从进程环境读取：
+
+```yaml
+database:
+  default:
+    link: "mysql:${DB_USER}:${DB_PASSWORD}@tcp(${DB_HOST}:${DB_PORT})/${DB_NAME}"
+```
+
+规则：
+
+- 只展开 YAML/JSON 的**值节点**，不改映射键，也不拼接原始文本（不会因变量内容改变配置结构）。
+- 变量未设置直接报错，并在错误中点名缺失的变量与字段路径。
+- 展开只做一次：变量值里再出现的 `${...}` 不会被二次展开。
+- 保持原有 YAML 类型：普通字符串保持字符串，带类型标签的节点按原类型解码。
+
+## 常用配置项
+
+以下键名按代码实际读取的路径整理。未列出的键由 GoFrame 自身消费（如 `server`、`database`、`redis`、`logger`）。
+
+### app
+
+| 键 | 默认 | 说明 |
+| --- | --- | --- |
+| `app.app_name` | 空 | 启动日志打印的 `app_name` |
+| `app.env` | 必填 | 环境名，非空字符串，参与 Redis key 前缀 |
+| `app.mode` | `all` | `http` / `schedule` / `all` |
+| `app.timezone` | `Asia/Shanghai` | 应用时区，影响 `gtime` 与入库时间格式化 |
+| `app.shutdownTimeout` | `30`（秒） | 退出时组件排空的等待秒数；同时作为 HTTP 优雅退出时限 |
+
+`app.mode` 优先级：命令行 `--mode` > 环境变量 `APP_MODE` > 配置文件 `app.mode`。
+
+### session
+
+| 键 | 默认 | 说明 |
+| --- | --- | --- |
+| `session.driver` | `redis` | 只允许 `redis`，其他值启动失败 |
+| `session.connection` | `session` | 使用的 Redis 配置组（`redis.<name>`） |
+| `session.lifetime` | `86400`（秒） | 会话与服务端 cookie 有效期 |
+| `session.expireOnClose` | `false` | 为 `true` 时浏览器会话 cookie（关闭即失效） |
+| `session.path` | `/` | cookie path |
+| `session.domain` | 空 | cookie domain |
+| `session.secure` | `false` | 是否仅 HTTPS 发送 |
+| `session.httpOnly` | `true` | 是否禁止脚本读取 |
+| `session.sameSite` | `lax` | `lax` / `strict` / `none` / 空 |
+| `session.cookie` | `gfsessionid` | 会话 cookie 名 |
+
+Redis key 前缀由 `redis.prefix` + `app.env` + 用途（`session`、`cache` 等）拼接，空项省略。
+
+### redis
+
+| 键 | 说明 |
+| --- | --- |
+| `redis.prefix` | Redis key 命名前缀（会去掉首尾 `:`） |
+| `redis.default` / `redis.session` 等 | GoFrame Redis 配置组；MN 组名可被代码引用 |
+
+### schedule
+
+| 键 | 默认 | 说明 |
+| --- | --- | --- |
+| `schedule.enabled` | `true` | `false` 时 `all` 模式只启动 HTTP（日志告警），`schedule` 模式仍强制运行 |
+
+### storage
+
+```yaml
+storage:
+  disks:
+    local:
+      driver: local
+      root: resource/public      # 本地磁盘根目录
+      prefix: upload             # 逻辑路径前缀
+      publicBaseURL: https://cdn.example.com
+    oss:
+      driver: oss
+      prefix: upload
+      signedURLTTL: 15m
+      accessKeyID: ${OSS_ACCESS_KEY_ID}
+      accessKeySecret: ${OSS_ACCESS_KEY_SECRET}
+      bucket: my-bucket
+      endpoint: https://oss-cn-hangzhou.aliyuncs.com
+      callbackURL: https://api.example.com/oss/callback
+```
+
+| 键 | 说明 |
+| --- | --- |
+| `storage.disks.<name>.driver` | `local` / `oss`；只有 `local` 允许省略 driver |
+| `root` | 仅 local 使用，实际存储根目录 |
+| `prefix` | 逻辑路径前缀，做安全校验 |
+| `publicBaseURL` | 公开访问域名（local 驱动生成 URL 时使用） |
+| `signedURLTTL` | 私有磁盘签名 URL 有效期，默认 `15m`，必须大于 0 且不超过 `24h` |
+
+### version
+
+`version` 键可直接固化版本号（`version` 子命令优先读它），未配置时回退构建信息。
+
+### database
+
+使用 GoFrame 标准结构。`database.default` 为默认组；配置型页面可通过 `WithDatabaseGroup` 指定其他组。
+
+## 部署建议
+
+- 开发、预发、生产各一份 `manifest/config/config.<env>.yaml`，不提交仓库（或用密钥管理生成）。
+- 密码、OSS AK/SK 等一律用 `${ENV}` 占位符，避免明文入库。
+- 生产环境把 `session.secure` 设为 `true`，并配好 `session.domain`。
+- `manifest/casbin/model.conf` 必须在进程工作目录下存在。

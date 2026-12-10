@@ -3,6 +3,8 @@ package controller
 import (
 	"context"
 
+	"github.com/gogf/gf/v2/net/ghttp"
+
 	v1 "github.com/happyqu/gfcraft/api/admin/system/v1"
 	adminAuth "github.com/happyqu/gfcraft/internal/module/system/service/admin/auth"
 )
@@ -13,9 +15,10 @@ func NewAuth() *AuthController {
 	return &AuthController{}
 }
 
-// Login 管理员登录
-func (c *AuthController) Login(ctx context.Context, req *v1.LoginReq) (res *v1.LoginRes, err error) {
-	return adminAuth.Login(ctx, req)
+// Login 管理员登录。直接交给 adminAuth.LoginHandler，业务端可整体替换，
+// 请求体格式不受限制。
+func (c *AuthController) Login(r *ghttp.Request) {
+	adminAuth.LoginHandler(r)
 }
 
 // Logout 管理员登出

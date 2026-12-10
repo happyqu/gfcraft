@@ -9,7 +9,9 @@ import userRoutes from '../../modules/user/routes'
 const Layout = () => import('@/app/layout/Layout.vue')
 
 // 每个后台应用在挂载前创建路由并注册自己的业务页面。
-export function createAdminRouter({ routes = [], views = {}, dashboard, base = import.meta.env.BASE_URL } = {}) {
+// loginComponent 允许业务项目用自定义登录页替换内置登录页，
+// 例如需要邮箱验证码等多步登录流程时传入自己的组件。
+export function createAdminRouter({ routes = [], views = {}, dashboard, loginComponent, base = import.meta.env.BASE_URL } = {}) {
   configureDynamicViews(views)
   const router = createRouter({
     history: createWebHistory(base),
@@ -17,7 +19,7 @@ export function createAdminRouter({ routes = [], views = {}, dashboard, base = i
       {
         path: '/login',
         name: 'login',
-        component: () => import('@/platform/auth/views/Login.vue'),
+        component: loginComponent || (() => import('@/platform/auth/views/Login.vue')),
         meta: { title: '登录' }
       },
       {

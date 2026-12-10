@@ -158,7 +158,8 @@ func TestExampleRedisPrefixFollowsAppName(t *testing.T) {
 	ctx := context.Background()
 	for _, env := range []string{"local", "dev", "test", "prod"} {
 		t.Run(env, func(t *testing.T) {
-			path := filepath.Join("..", "..", "manifest", "config", "config."+env+".yaml.example")
+			// 包目录为 <repo>/config，仓库根在其上一级。
+	path := filepath.Join("..", "manifest", "config", "config."+env+".yaml.example")
 			content, err := os.ReadFile(path)
 			if err != nil {
 				t.Fatal(err)
@@ -225,7 +226,7 @@ storage:
       accessKeySecret: ""
       securityToken: ${TEST_CONFIG_EMPTY}
       prefix: "${TEST_CONFIG_NAME}/${TEST_CONFIG_ENV}"
-weixin:
+business:
   appSecret: ${TEST_CONFIG_SECRET}
 example:
   enabled: !!bool ${TEST_CONFIG_ENABLED}
@@ -254,7 +255,7 @@ example:
 		"storage.disks.oss.accessKeySecret": "",
 		"storage.disks.oss.securityToken": "",
 		"storage.disks.oss.prefix": "billing/test",
-		"weixin.appSecret": secret,
+		"business.appSecret": secret,
 		"example.values.1": "billing",
 		"example.literal": "$HOME",
 	} {

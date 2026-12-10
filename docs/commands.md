@@ -1,0 +1,107 @@
+# 命令行
+
+## 调用形式
+
+```bash
+app [--env=<name>] [--config=<path>] [--mode=http|schedule|all] [command] [args...]
+```
+
+`--env` 与 `--config` 是全局选项，可以放在子命令**之前或之后**；`--` 之后的内容原样透传，不再解析全局选项。
+
+| 全局选项 | 等价环境变量 | 说明 |
+| --- | --- | --- |
+| `--env=name` | `APP_ENV` | 选择 `manifest/config/config.<name>.yaml`，并校验文件内 `app.env` |
+| `--config=path` | `APP_CONFIG` | 直接指定配置文件路径（优先于 `--env`） |
+| `--mode=...` | `APP_MODE` | 仅对无子命令的主入口生效；`serve`/`schedule:work` 忽略它 |
+
+## 启动类命令
+
+| 命令 | 说明 |
+| --- | --- |
+| `app`（无子命令） | 按 `--mode` > `APP_MODE` > `app.mode`（默认 `all`）启动 |
+| `app serve` | 只启动 HTTP 服务 |
+| `app schedule:work` | 只启动调度执行器（前台运行） |
+
+`all` 模式下：
+
+- `schedule.enabled=true`：同时启动 HTTP 与调度器。
+- `schedule.enabled=false`：只启动 HTTP，并记录告警日志。`schedule:work` 不受该开关影响。
+
+退出（SIGINT/SIGTERM）时，HTTP 与调度器并行排空，总时限为 `app.shutdownTimeout`（默认 30 秒）。
+
+## 数据库迁移
+
+| 命令 | 说明 |
+| --- | --- |
+| `migrate:status` | 只读，列出框架迁移：`名称 状态 statement=N` |
+| `migrate:up` | 执行待应用的框架迁移 |
+| `migrate:baseline` | 核对已有库结构并登记为基线（用于接管存量库） |
+| `app:migrate:status` | 只读，列出业务迁移状态 |
+| `app:migrate:up` | 执行 `Options.Migrations` 提供的业务迁移 |
+
+行为要点（完整说明见 [architecture.md](architecture.md#数据库迁移)）：
+
+- 迁移文件命名 `^\d{6}_[a-z0-9_]+\.sql$`，按版本号排序执行；版本号重复或命名非法会整体报错。
+- 每条迁移记录版本、文件名、SHA-256 校验值与状态；执行前校验历史，已修改过的文件会被拒绝。
+- 迁移以 `dirty` → 执行语句 → `applied` 推进，中途失败保留 `statement_index`，重试前必须人工检查（MySQL DDL 不可回滚）。
+- 框架迁移记录表 `sys_schema_migration`，业务迁移记录表 `app_schema_migration`，互不影响。
+- 所有迁移都在数据库级部署锁内执行，避免多实例并发迁移；且要求框架迁移已就绪后，业务迁移才能执行。
+
+## 菜单
+
+| 命令 | 说明 |
+| --- | --- |
+| `menu:check [-m <module>]` | 只读校验菜单配置（内置 system + 业务菜单索引） |
+| `menu:sync [-m <module>] [--dry-run]` | 同步菜单到数据库；`--dry-run` 只打印差异 |
+
+`-m/--module` 可只处理一个模块（`system` 表示内置系统菜单）。`--dry-run` 是无值开关，按参数是否出现判断。
+
+输出每行：`动作 配置键 menu_id=ID`；结束打印 `新增=N 已存在=N`。
+
+## 计划任务
+
+| 命令 | 说明 |
+| --- | --- |
+| `schedule:list` | 只读列出任务：`编码 \| 名称 \| cron \| 模式 \| 状态 \| synced` |
+| `schedule:run --task=<code>` | 立即执行一次指定任务（前台，不启动定时器） |
+| `schedule:sync` | 把代码中已知的任务定义同步到任务表 |
+| `schedule:work` | 前台运行调度执行器（等价 `--mode=schedule`） |
+
+`schedule:run` 必须显式传 `--task`，缺少参数会直接报错（不会退化成打印清单）。
+
+任务状态 `pending-sync` 表示代码里有该任务但任务表还没有记录，需要先 `schedule:sync`。
+
+## 账号
+
+| 命令 | 说明 |
+| --- | --- |
+| `seed:system` | 补充内置角色与超级管理员基础权限，不给其他角色追加授权 |
+| `admin:create --username=<name>` | 创建超级管理员，不覆盖已有账号（含软删除同名账号） |
+| `admin:reset-password --username=<name>` | 重置已有后台用户密码 |
+
+密码输入方式：
+
+1. 环境变量 `APP_ADMIN_PASSWORD`（非交互场景）；
+2. 交互终端下两次隐藏输入。
+
+非终端且未设置环境变量时报错，避免把密码写进命令行历史。
+
+## 其他
+
+| 命令 | 说明 |
+| --- | --- |
+| `version` | 打印版本：优先配置 `version` 键，其次构建注入，再次 `gbuild.Info()`，最后 `version=dev` |
+| `--help` / `-h` | 打印帮助；此时不加载配置 |
+
+## 典型流水线
+
+```bash
+# 发布机（可重复执行，命令本身幂等）
+app migrate:status
+app migrate:up
+app app:migrate:up
+app seed:system
+app menu:sync
+app schedule:sync
+app --mode=all        # 或 app serve + app schedule:work 分进程部署
+```

@@ -34,3 +34,5 @@ export const AdminFormResource = defineAsyncComponent(() => import('./platform/a
 export { default as request } from './common/http/request'
 export { hasPerm, getPermissions, refreshPermissions } from './platform/auth/permission'
 export { getAdminConfig } from './platform/config/api/config'
+// 业务项目自定义登录页时可直接复用登录接口。
+export { login, logout } from './platform/auth/api/auth'

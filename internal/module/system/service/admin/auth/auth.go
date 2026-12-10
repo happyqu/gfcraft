@@ -8,8 +8,10 @@ import (
 	"time"
 
 	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/net/ghttp"
 
 	v1 "github.com/happyqu/gfcraft/api/admin/system/v1"
+	"github.com/happyqu/gfcraft/handler"
 	"github.com/happyqu/gfcraft/internal/dao"
 	"github.com/happyqu/gfcraft/internal/model/entity"
 	adminOperationLog "github.com/happyqu/gfcraft/internal/module/system/service/admin/operationlog"
@@ -19,8 +21,39 @@ import (
 	"github.com/happyqu/gfcraft/utils/hashutil"
 )
 
-// Login 管理员登录。
-func Login(ctx context.Context, req *v1.LoginReq) (res *v1.LoginRes, err error) {
+// LoginFunc 一次完整的登录处理。直接接收原始请求，业务端可自由读取任意字段、
+// 自行决定如何写响应，无需定义请求结构体。
+type LoginFunc func(r *ghttp.Request)
+
+// LoginHandler 登录总入口。业务端可整体替换以完全接管登录流程，
+// 包括自定义请求体、登录因子、账号来源、凭据校验与会话签发。
+//
+//	adminAuth.LoginHandler = func(r *ghttp.Request) {
+//		email := r.Get("email").String()
+//		code := r.Get("code").String()
+//		// ... 自行校验 ...
+//		handler.Success("OK", g.Map{"token": token}, r)
+//	}
+var LoginHandler LoginFunc = Login
+
+// Login 默认管理员登录：用户名 + 密码。
+func Login(r *ghttp.Request) {
+	var req *v1.LoginReq
+	if err := r.Parse(&req); err != nil {
+		handler.WriteError(r, err)
+		return
+	}
+
+	res, err := login(r.Context(), req)
+	if err != nil {
+		handler.WriteError(r, err)
+		return
+	}
+	handler.Success("OK", res, r)
+}
+
+// login 默认登录实现。拆分出来便于业务端在自定义 handler 中复用默认流程。
+func login(ctx context.Context, req *v1.LoginReq) (res *v1.LoginRes, err error) {
 	res = &v1.LoginRes{}
 	startedAt := time.Now()
 	request := g.RequestFromCtx(ctx)

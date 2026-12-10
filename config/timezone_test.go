@@ -12,11 +12,12 @@ import (
 )
 
 func TestTimezoneConfigurationHasSingleSource(t *testing.T) {
+	// 包目录为 <repo>/config，仓库根在其上一级。
 	for _, path := range []string{
-		"../../manifest/config/config.local.yaml.example",
-		"../../manifest/config/config.dev.yaml.example",
-		"../../manifest/config/config.test.yaml.example",
-		"../../manifest/config/config.prod.yaml.example",
+		"../manifest/config/config.local.yaml.example",
+		"../manifest/config/config.dev.yaml.example",
+		"../manifest/config/config.test.yaml.example",
+		"../manifest/config/config.prod.yaml.example",
 	} {
 		t.Run(path, func(t *testing.T) {
 			content, err := os.ReadFile(path)
