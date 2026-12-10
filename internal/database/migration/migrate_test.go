@@ -59,16 +59,14 @@ func TestBaselineContainsOnlySchema(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(all[0].Statements) != 14 {
+	// 基线只包含建表语句；触发器已移除（次数重置改由程序负责）。
+	if len(all[0].Statements) != 13 {
 		t.Fatalf("unexpected system baseline statement count: %d", len(all[0].Statements))
 	}
 	tables := 0
 	for _, stmt := range all[0].Statements {
 		if trigger, ok := createdTrigger(stmt); ok {
-			if trigger != "trg_sys_schedule_task_limit_reset" {
-				t.Fatalf("unexpected baseline trigger: %s", trigger)
-			}
-			continue
+			t.Fatalf("baseline must not define triggers, found %s", trigger)
 		}
 		name, err := createdTable(stmt)
 		if err != nil || name == "test_models" || name == "admin_operation_log" || strings.Contains(stmt, "AUTO_INCREMENT =") {

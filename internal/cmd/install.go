@@ -17,7 +17,7 @@ func newInstallCommand() *gcmd.Command {
 	return &gcmd.Command{
 		Name:  "install",
 		Usage: "install [--env=local] [--app-name=name] [--force] [--yes]",
-		Brief: "把配置文件、权限模型和迁移目录落地到当前项目（不连数据库）",
+		Brief: "初始化项目：生成本地配置与权限模型（不连数据库）",
 		Arguments: []gcmd.Argument{
 			{Name: "env", Brief: "生成哪个环境的配置，默认 local"},
 			{Name: "app-name", Brief: "应用标识，默认取当前目录名"},

@@ -32,17 +32,11 @@ replace github.com/happyqu/gfcraft => ../gfcraft
 package main
 
 import (
-	"embed"
 
 	"github.com/happyqu/gfcraft"
 	"github.com/happyqu/gfcraft/schedule/task"
 	"myapp/internal/module/example"
 )
-
-// 业务迁移文件与 main 包一起编译，框架不再从磁盘读取。
-//
-//go:embed migrations/*.sql
-var migrations embed.FS
 
 func main() {
 	gfcraft.Run(gfcraft.Options{
@@ -54,13 +48,11 @@ func main() {
 				Tasks: func() []task.Task { return example.Tasks() },
 			},
 		},
-		Migrations: migrations,
 	})
 }
 ```
 
 - `Modules` 中每个 `Module.Key` 会作为路由前缀；`Disabled: true` 的模块不注册路由，但仍参与菜单过滤。
-- `Migrations` 为 `fs.FS`，其**根目录**必须直接放六位版本号 SQL（如 `000001_create_example.sql`）。不需要业务迁移时不设置。
 - 每个进程只能调用一次 `Run`；失败时打印错误并以退出码 1 结束。
 
 ## 3. 准备配置
@@ -72,7 +64,7 @@ app install
 ```
 
 它会落地 `manifest/config/config.local.yaml`（含随机密码密钥、清空的未启用 OSS 凭据）、
-`manifest/casbin/model.conf` 与 `cmd/server/migrations/` 目录。详见 [commands.md](commands.md#初始化项目)。
+`manifest/casbin/model.conf`。详见 [commands.md](commands.md#初始化项目)。
 
 生成后只需确认数据库连接：
 

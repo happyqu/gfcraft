@@ -34,25 +34,16 @@ var (
 )
 
 func init() {
-	cmds := []*gcmd.Command{newServeCommand(), newVersionCommand()}
+	cmds := []*gcmd.Command{newVersionCommand()}
 	cmds = append(cmds, newMenuCommands()...)
 	cmds = append(cmds, newScheduleCommands()...)
 	cmds = append(cmds, newDatabaseCommands()...)
-	cmds = append(cmds, newMigrateCreateCommand())
 	cmds = append(cmds, newInstallCommand())
 	cmds = append(cmds, newSystemCommands()...)
 	if err := Main.AddCommand(cmds...); err != nil {
 		panic(err)
 	}
-	// 这些命令只操作磁盘文件，不依赖配置与数据库。
-	registerOfflineCommands("migrate:create", "install")
+	// 该命令只操作磁盘文件，不依赖配置与数据库。
+	registerOfflineCommands("install")
 }
 
-func newServeCommand() *gcmd.Command {
-	return &gcmd.Command{
-		Name: "serve", Usage: "serve", Brief: "start http server",
-		Func: func(ctx context.Context, parser *gcmd.Parser) error {
-			return app.Run(ctx, "http")
-		},
-	}
-}

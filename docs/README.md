@@ -12,7 +12,7 @@ GFCraft 是基于 GoFrame v2 的模块化全栈开发套件：提供可版本化
 | [getting-started.md](getting-started.md) | 从仓库到可登录后台：配置、建库、迁移、建管理员、启动 |
 | [configuration.md](configuration.md) | 配置文件、`--env`/`--config`、环境变量展开、各配置段落 |
 | [commands.md](commands.md) | 命令行总览：启动、迁移、菜单、调度、账号命令 |
-| [modules.md](modules.md) | 业务模块接入：`gfcraft.Run`、路由挂载、菜单 YAML、业务迁移、权限码 |
+| [modules.md](modules.md) | 业务模块接入：`gfcraft.Run`、路由挂载、菜单 YAML、权限码 |
 | [adminx.md](adminx.md) | 配置型后台页面：Page 接口、Grid/Filter/Form/Detail、Action、导出、上传 |
 | [schedule.md](schedule.md) | 计划任务：任务定义、调度模式、执行请求、命令与后台页面 |
 | [architecture.md](architecture.md) | 请求链路、鉴权与权限、文件存储、数据库迁移、退出流程等内部约定 |

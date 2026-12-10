@@ -3,7 +3,6 @@ package gfcraft
 
 import (
 	"fmt"
-	"io/fs"
 	"os"
 
 	_ "github.com/gogf/gf/contrib/drivers/mysql/v2"
@@ -14,7 +13,6 @@ import (
 	appconfig "github.com/happyqu/gfcraft/config"
 	"github.com/happyqu/gfcraft/internal/app"
 	"github.com/happyqu/gfcraft/internal/cmd"
-	"github.com/happyqu/gfcraft/internal/database/migration"
 )
 
 // Module 定义业务模块的路由、任务与启停状态。
@@ -23,9 +21,6 @@ type Module = app.Module
 // Options 由业务项目在启动时提供。
 type Options struct {
 	Modules []Module
-	// Migrations 包含业务项目自己的 SQL 迁移文件（根目录下的六位版本号 SQL）。
-	// 不设置时无需执行业务迁移。
-	Migrations fs.FS
 }
 
 // Run 是进程入口，失败时返回非零退出码。
@@ -40,9 +35,6 @@ func Run(options Options) {
 func run(options Options) error {
 	ctx := gctx.GetInitCtx()
 	if err := app.ConfigureModules(options.Modules); err != nil {
-		return err
-	}
-	if err := migration.ConfigureAppMigrations(options.Migrations); err != nil {
 		return err
 	}
 	configOptions, args, err := appconfig.Parse(os.Args[1:], os.Getenv)

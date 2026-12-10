@@ -12,16 +12,18 @@ app [--env=<name>] [--config=<path>] [--mode=http|schedule|all] [command] [args.
 | --- | --- | --- |
 | `--env=name` | `APP_ENV` | 选择 `manifest/config/config.<name>.yaml`，并校验文件内 `app.env` |
 | `--config=path` | `APP_CONFIG` | 直接指定配置文件路径（优先于 `--env`） |
-| `--mode=...` | `APP_MODE` | 仅对无子命令的主入口生效；`serve`/`schedule:work` 忽略它 |
+| `--mode=...` | `APP_MODE` | 选择启动组件：`http` / `schedule` / `all` |
 
 ## 启动类命令
 
+无子命令即为启动，通过 `--mode` 选择组件：
+
 | 命令 | 说明 |
 | --- | --- |
-| `app install` | **初始化项目**：生成配置、权限模型与迁移目录（不连数据库） |
+| `app install` | **初始化项目**：生成配置、权限模型（不连数据库） |
 | `app`（无子命令） | 按 `--mode` > `APP_MODE` > `app.mode`（默认 `all`）启动 |
-| `app serve` | 只启动 HTTP 服务 |
-| `app schedule:work` | 只启动调度执行器（前台运行） |
+| `app --mode=http` | 只启动 HTTP 服务 |
+| `app --mode=schedule` | 只启动调度执行器（前台运行） |
 
 ### 初始化项目
 
@@ -36,7 +38,6 @@ app install
 ```
 manifest/config/config.local.yaml   本地配置（0600 权限，不入库）
 manifest/casbin/model.conf          权限模型（启动必需）
-cmd/server/migrations/.gitkeep      业务迁移目录（供 go:embed）
 ```
 
 生成的配置已完成本地化处理：
@@ -88,13 +89,13 @@ app admin:create --username=admin    # 5. 创建超级管理员
 app                                  # 6. 启动
 ```
 
-`install` 与 `migrate:create` 都属于**离线命令**：不加载配置、不连接数据库，
+`install` 属于**离线命令**：不加载配置、不连接数据库，
 因此在环境变量尚未配置的全新项目上也能直接使用。
 
 `all` 模式下：
 
 - `schedule.enabled=true`：同时启动 HTTP 与调度器。
-- `schedule.enabled=false`：只启动 HTTP，并记录告警日志。`schedule:work` 不受该开关影响。
+- `schedule.enabled=false`：只启动 HTTP，并记录告警日志。需要调度执行器时用 `--mode=schedule`。
 
 退出（SIGINT/SIGTERM）时，HTTP 与调度器并行排空，总时限为 `app.shutdownTimeout`（默认 30 秒）。
 
@@ -102,55 +103,19 @@ app                                  # 6. 启动
 
 | 命令 | 说明 |
 | --- | --- |
-| `migrate:create <name>` | **创建**下一个版本号的业务迁移文件（不连数据库、不读配置） |
-| `migrate:status` | 只读，列出框架迁移：`名称 状态 statement=N` |
-| `migrate:up` | 执行待应用的框架迁移 |
+| `migrate:status` | 只读，列出迁移状态：`名称 状态 statement=N` |
+| `migrate:up` | 执行待应用的迁移 |
 | `migrate:baseline` | 核对已有库结构并登记为基线（用于接管存量库） |
-| `app:migrate:status` | 只读，列出业务迁移状态 |
-| `app:migrate:up` | 执行 `Options.Migrations` 提供的业务迁移 |
 
-### 创建迁移文件
-
-```bash
-# 在默认的 migrations/ 目录创建
-app migrate:create create_order_table
-# → migrations/000001_create_order_table.sql
-
-app migrate:create add_index_to_order
-# → migrations/000002_add_index_to_order.sql
-
-# 指定目录
-app migrate:create seed_data --dir=cmd/server/migrations
-```
-
-名称只允许小写字母、数字与下划线（可分段）。版本号取目录内**已有最大值加一**，
-与加载时的排序语义一致，因此手工补齐中间版本号也不会造成乱序。
-
-创建时会写入一份可直接加载的模板：
-
-```sql
--- create_order_table
--- 迁移按分号拆分执行，不支持存储过程与 DELIMITER。
--- 该文件在启动前由 migrate:up 应用，执行后不可修改（校验值会变化）。
-
-SELECT 1;
-```
-
-注意事项：
-
-- `migrate:create` 属于**离线命令**，不加载配置文件、不连接数据库，因此在全新项目、
-  环境变量尚未配置时也能使用。
-- 目录内存在无法识别的 `.sql` 文件时直接报错，避免跳号。
-- 并发调用通过目录锁串行化，不会产生重复版本号。
-- 业务迁移通过 `//go:embed` 编入二进制，创建后记得同步 `main.go` 中的 embed 声明。
+迁移文件放在框架的 `manifest/migrations/`，随版本发布。业务项目不维护自己的迁移。
 
 行为要点（完整说明见 [architecture.md](architecture.md#数据库迁移)）：
 
 - 迁移文件命名 `^\d{6}_[a-z0-9_]+\.sql$`，按版本号排序执行；版本号重复或命名非法会整体报错。
 - 每条迁移记录版本、文件名、SHA-256 校验值与状态；执行前校验历史，已修改过的文件会被拒绝。
 - 迁移以 `dirty` → 执行语句 → `applied` 推进，中途失败保留 `statement_index`，重试前必须人工检查（MySQL DDL 不可回滚）。
-- 框架迁移记录表 `sys_schema_migration`，业务迁移记录表 `app_schema_migration`，互不影响。
-- 所有迁移都在数据库级部署锁内执行，避免多实例并发迁移；且要求框架迁移已就绪后，业务迁移才能执行。
+- 记录表为 `sys_schema_migration`。
+- 迁移都在数据库级部署锁内执行，避免多实例并发迁移。
 
 ## 菜单
 
@@ -170,7 +135,6 @@ SELECT 1;
 | `schedule:list` | 只读列出任务：`编码 \| 名称 \| cron \| 模式 \| 状态 \| synced` |
 | `schedule:run --task=<code>` | 立即执行一次指定任务（前台，不启动定时器） |
 | `schedule:sync` | 把代码中已知的任务定义同步到任务表 |
-| `schedule:work` | 前台运行调度执行器（等价 `--mode=schedule`） |
 
 `schedule:run` 必须显式传 `--task`，缺少参数会直接报错（不会退化成打印清单）。
 
@@ -204,9 +168,8 @@ SELECT 1;
 # 发布机（可重复执行，命令本身幂等）
 app migrate:status
 app migrate:up
-app app:migrate:up
 app seed:system
 app menu:sync
 app schedule:sync
-app --mode=all        # 或 app serve + app schedule:work 分进程部署
+app --mode=all        # 也可 --mode=http 与 --mode=schedule 分进程部署
 ```

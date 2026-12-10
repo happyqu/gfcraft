@@ -20,7 +20,6 @@ import (
 const (
 	ConfigDir = "manifest/config"
 	CasbinDir = "manifest/casbin"
-	MigrationsDir = "cmd/server/migrations"
 )
 
 // Options 描述一次安装请求。
@@ -174,14 +173,6 @@ func Run(options Options) (Result, error) {
 		return Result{}, err
 	}
 	result.record(action, casbinRel)
-
-	// 3. 业务迁移目录：go:embed 要求目录存在且至少有一个文件。
-	migrationRel := filepath.Join(MigrationsDir, ".gitkeep")
-	action, err = writeFile(absoluteRoot, migrationRel, []byte(""), options.Force)
-	if err != nil {
-		return Result{}, err
-	}
-	result.record(action, migrationRel)
 
 	sort.Strings(result.Created)
 	sort.Strings(result.Skipped)

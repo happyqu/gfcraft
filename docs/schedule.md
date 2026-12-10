@@ -63,8 +63,8 @@ func Tasks() []task.Task {
 
 | 模式 | 启动命令 | 说明 |
 | --- | --- | --- |
-| `http` | `app serve` | 只提供 HTTP，不做定时执行 |
-| `schedule` | `app schedule:work` | 只运行调度执行器（前台阻塞） |
+| `http` | `app --mode=http` | 只提供 HTTP，不做定时执行 |
+| `schedule` | `app --mode=schedule` | 只运行调度执行器（前台阻塞） |
 | `all` | `app` / `app --mode=all` | HTTP + 调度器；`schedule.enabled=false` 时只起 HTTP 并告警 |
 
 调度执行器负责：按 cron 触发、单节点互斥（Redis）、重叠跳过/等待、运行窗口、最大运行时长（超时记为 `timeout`）、写执行日志与心跳。
@@ -100,7 +100,8 @@ app schedule:run --task=example.report
 | `schedule:list` | 列出任务与同步状态（`pending-sync` 表示尚未写入任务表） |
 | `schedule:sync` | 把代码中已知任务定义同步到任务表；已有任务的运行配置仍由后台维护 |
 | `schedule:run --task=<code>` | 立即执行一次 |
-| `schedule:work` | 前台运行执行器 |
+| `schedule:reset --task=<code>` | 清空已领取次数并推进代次，使 once / times 模式重新可用 |
+| `--mode=schedule` | 前台运行执行器 |
 
 后台内置页面：计划任务（`/adminx/schedule-task`）、执行请求（`/adminx/schedule-request`）、计划任务日志（`/adminx/schedule-log`），权限码 `sys:scheduleTask`、`sys:scheduleRequest`、`sys:scheduleLog`。
 

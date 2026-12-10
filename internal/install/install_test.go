@@ -31,14 +31,13 @@ func TestRunCreatesRequiredFiles(t *testing.T) {
 	for _, relative := range []string{
 		filepath.Join(ConfigDir, "config.local.yaml"),
 		filepath.Join(CasbinDir, "model.conf"),
-		filepath.Join(MigrationsDir, ".gitkeep"),
 	} {
 		if _, err = os.Stat(filepath.Join(root, relative)); err != nil {
 			t.Fatalf("expected %s to exist: %v", relative, err)
 		}
 	}
-	if len(result.Created) != 3 {
-		t.Fatalf("created = %v, want 3 files", result.Created)
+	if len(result.Created) != 2 {
+		t.Fatalf("created = %v, want 2 files", result.Created)
 	}
 	if result.Env != "local" {
 		t.Fatalf("env = %q, want local", result.Env)
@@ -144,7 +143,7 @@ func TestRunSkipsExistingWithoutForce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if len(result.Skipped) != 3 || len(result.Created) != 0 {
+	if len(result.Skipped) != 2 || len(result.Created) != 0 {
 		t.Fatalf("skipped=%v created=%v", result.Skipped, result.Created)
 	}
 	if content := readProject(t, root, filepath.Join(ConfigDir, "config.local.yaml")); content != "custom: true\n" {
@@ -166,8 +165,8 @@ func TestRunForceOverwrites(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if len(result.Overwritten) != 3 {
-		t.Fatalf("overwritten = %v, want 3", result.Overwritten)
+	if len(result.Overwritten) != 2 {
+		t.Fatalf("overwritten = %v, want 2", result.Overwritten)
 	}
 	if content := readProject(t, root, filepath.Join(ConfigDir, "config.local.yaml")); content == "custom: true\n" {
 		t.Fatal("force must overwrite existing config")

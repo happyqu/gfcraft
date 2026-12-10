@@ -18,12 +18,9 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 }
 
 func applyMigrations(ctx context.Context, conn *sql.Conn, all []Migration) error {
-	return applyHistory(ctx, conn, all, systemHistoryName)
-}
+	const table = systemHistoryName
 
-// applyHistory 仅使用框架预定义的两种迁移记录表。
-func applyHistory(ctx context.Context, conn *sql.Conn, all []Migration, table string) error {
-	records, err := readNamedHistory(ctx, conn, table)
+	records, err := readHistory(ctx, conn)
 	if err != nil {
 		return err
 	}
@@ -35,7 +32,7 @@ func applyHistory(ctx context.Context, conn *sql.Conn, all []Migration, table st
 			return fmt.Errorf("migration %s is dirty at statement %d; inspect and repair before retrying (MySQL DDL is not rolled back)", version, r.Index)
 		}
 	}
-	if table == systemHistoryName && len(records) == 0 {
+	if len(records) == 0 {
 		for _, stmt := range all[0].Statements {
 			if _, ok := createdTrigger(stmt); ok {
 				continue

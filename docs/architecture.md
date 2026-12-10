@@ -7,12 +7,12 @@
 `gfcraft.Run(Options)` → `run()`：
 
 1. `app.ConfigureModules`：校验并保存 `Modules` 配置。
-2. `migration.ConfigureAppMigrations`：加载业务迁移文件。
-3. `config.Parse`：剔除全局 `--env`/`--config`，生成本次加载的配置路径。
-4. 若非 `--help`：`config.Initialize`：读取并展开配置、设置全局适配器，打印 `app_name/environment/config`。
-5. `cmd.Main` 按子命令分发：
+2. `config.Parse`：剔除全局 `--env`/`--config`，生成本次加载的配置路径。
+3. 若非 `--help`：`config.Initialize`：读取并展开配置、设置全局适配器，打印 `app_name/environment/config`。
+   （`install` 等离线命令跳过此步。）
+4. `cmd.Main` 按子命令分发：
    - 无子命令 → 按 `--mode` / `APP_MODE` / `app.mode` 执行 `app.Run`;
-   - `serve`/`schedule:work` → 固定模式；
+   - `--mode` → 按组件启动（http / schedule / all）；
    - 其他命令直接执行。
 
 `app.Run(ctx, mode)`：
@@ -64,7 +64,7 @@
 - 执行：先建历史表 → 校验历史（校验值变化、版本顺序）→ 写入 `dirty` 记录 → 逐条执行并更新 `statement_index` → 置为 `applied`。
 - 失败：保留 `dirty` 与该语句序号；重试前必须人工核对（MySQL DDL 不可回滚）。
 - 锁：所有迁移、种子、管理员创建都在 MySQL 部署锁（`deploylock`）内执行，避免多实例并发。
-- 就绪检查：`seed:system`/`admin:create`/`app:migrate:*` 都要求框架迁移已就绪（`RequireReady`）。
+- 就绪检查：`seed:system`/`admin:create` 都要求迁移已就绪（`RequireReady`）。
 - 基线：`migrate:baseline` 只用于接管已有库；用临时表逐列/逐索引比对（含 InnoDB 引擎、排序规则、索引列数），不匹配即失败且不做任何修改。
 
 ## 会话与缓存

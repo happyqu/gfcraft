@@ -1,9 +1,195 @@
 # GFCraft
 
-基于 GoFrame v2 的模块化全栈开发套件。
+基于 [GoFrame v2](https://goframe.org) 的模块化全栈开发套件。
 
-GFCraft 提供可版本化升级的核心系统、AdminX、通用基础设施和后台前端。业务项目独立维护业务模块、数据模型、配置和迁移，保持 GoFrame 原有开发规范。
+框架负责可版本化升级的核心系统、配置型后台（AdminX）、通用基础设施与后台前端；
+业务项目只维护自己的业务模块、数据模型和配置，保持 GoFrame 原有的开发规范。
 
-> 当前处于从 go-admin 迁移的开发阶段，尚未形成可安装发布版本。
+## 特性
 
-来源基线：`happyqu/go-admin@6bdfce66450346d618c62654c05341f350005d2e`。
+- **可版本化升级**：框架以 Go 模块形式引入，系统表结构变更随版本发布，`migrate:up` 即可升级。
+- **配置型后台**：AdminX 用代码声明页面，自动产出列表、表单、详情、导出、上传与字段级权限。
+- **开箱即用**：`install` 一条命令生成配置与权限模型，无需手工复制模板。
+- **可替换登录**：`LoginHandler` 可整体替换，支持任意请求体与多步认证（邮箱验证码、SSO 等）。
+- **内置基础设施**：会话、缓存、分布式锁、定时任务、对象存储、数据库迁移。
+
+## 环境要求
+
+| 依赖 | 版本 |
+| --- | --- |
+| Go | 1.26+ |
+| MySQL | 8.0+ |
+| Redis | 6.0+ |
+| Node.js | 18+（仅前端） |
+
+## 快速开始
+
+业务项目不需要克隆本仓库，直接引用 Go 模块即可。
+
+### 1. 创建项目
+
+```bash
+mkdir myapp && cd myapp
+go mod init myapp
+go get github.com/happyqu/gfcraft@v0.1.0
+```
+
+创建 `cmd/server/main.go`：
+
+```go
+package main
+
+import "github.com/happyqu/gfcraft"
+
+func main() {
+	gfcraft.Run(gfcraft.Options{})
+}
+```
+
+### 2. 初始化
+
+```bash
+go run ./cmd/server install
+```
+
+生成 `manifest/config/config.local.yaml`（含随机密码密钥）与 `manifest/casbin/model.conf`。
+该命令不连接数据库，可重复执行；`--force` 覆盖前会确认，且始终保留原密码密钥。
+
+### 3. 配置并建库
+
+只需提供数据库连接，其余已由 `install` 处理：
+
+```bash
+export DB_DSN="mysql:user:pass@tcp(127.0.0.1:3306)/myapp?charset=utf8mb4&parseTime=true"
+mysql -e "CREATE DATABASE myapp DEFAULT CHARSET utf8mb4"
+```
+
+### 4. 初始化数据并启动
+
+```bash
+go run ./cmd/server migrate:up                    # 建系统表
+go run ./cmd/server seed:system                   # 内置角色与权限
+go run ./cmd/server admin:create --username=admin # 创建超级管理员
+go run ./cmd/server                               # 启动，默认 :8000
+```
+
+### 5. 前端
+
+```bash
+npm install @happyqu/gfcraft-admin vue vue-router pinia element-plus
+```
+
+```js
+// src/main.js
+import { mountAdmin } from '@happyqu/gfcraft-admin'
+import '@happyqu/gfcraft-admin/style.css'
+
+mountAdmin('#app', {})
+```
+
+## 命令行
+
+| 命令 | 说明 |
+| --- | --- |
+| `install` | 初始化项目：生成本地配置与权限模型 |
+| `migrate:up` / `migrate:status` | 执行 / 查看数据库迁移 |
+| `migrate:baseline` | 接管已有数据库时登记基线 |
+| `seed:system` | 初始化内置角色与权限 |
+| `admin:create` / `admin:reset-password` | 创建管理员 / 重置密码 |
+| `menu:check` / `menu:sync` | 校验与同步菜单配置 |
+| `schedule:list` / `run` / `sync` | 定时任务管理与执行 |
+| `version` | 打印版本 |
+
+启动组件由 `--mode` 控制：`http` / `schedule` / `all`（默认）。
+
+## 自定义登录
+
+默认是用户名 + 密码。要替换整个流程（邮箱验证码、LDAP、企业 SSO 等），
+在入口覆写 `LoginHandler`——它直接接收原始请求，请求体格式不受限制：
+
+```go
+import (
+	"github.com/gogf/gf/v2/net/ghttp"
+	adminAuth "github.com/happyqu/gfcraft/internal/module/system/service/admin/auth"
+)
+
+func main() {
+	adminAuth.LoginHandler = myLogin
+	gfcraft.Run(gfcraft.Options{})
+}
+
+func myLogin(r *ghttp.Request) {
+	// 自行读取任意字段、校验、写 Session
+}
+```
+
+> 需保持 Session 中的 `token` / `userId` / `passwordVersion` 三个键，框架的登录中间件依赖它们。
+> 未通过二次验证前不写入，即可自动拦截后续请求。
+
+前端可用 `loginComponent` 替换内置登录页：
+
+```js
+mountAdmin('#app', { loginComponent: TwoStepLogin })
+```
+
+## 目录结构
+
+```
+gfcraft/
+├── cmd/            业务入口（由业务项目提供）
+├── adminx/         配置型后台引擎
+├── api/            请求/响应结构
+├── cache/          Redis 缓存封装
+├── config/         配置加载与校验
+├── handler/        HTTP 响应封装
+├── internal/       系统模块、路由、迁移
+├── manifest/       配置模板、casbin 模型、菜单与迁移 SQL
+├── redislock/      分布式锁
+├── schedule/       定时任务
+├── storage/        本地磁盘与 OSS
+├── utils/          工具库
+└── web/            后台前端（@happyqu/gfcraft-admin）
+```
+
+## 文档
+
+完整文档见 [docs/](docs/README.md)。
+
+| 文档 | 内容 |
+| --- | --- |
+| [overview.md](docs/overview.md) | 定位、分层、框架与业务的边界 |
+| [getting-started.md](docs/getting-started.md) | 从零到可登录后台 |
+| [configuration.md](docs/configuration.md) | 配置文件与环境变量 |
+| [commands.md](docs/commands.md) | 命令行总览 |
+| [modules.md](docs/modules.md) | 业务模块接入与菜单配置 |
+| [adminx.md](docs/adminx.md) | 配置型后台页面 |
+| [schedule.md](docs/schedule.md) | 定时任务 |
+| [architecture.md](docs/architecture.md) | 内部约定与实现细节 |
+| [frontend.md](docs/frontend.md) | 前端构建与扩展 |
+
+## 开发
+
+```bash
+go build ./...      # 构建
+go vet ./...        # 静态检查
+go test ./...       # 单元测试
+```
+
+需要 MySQL / Redis 的集成测试通过环境变量启用（如 `GOADMIN_BOOTSTRAP_TEST_DSN`），
+未设置时自动跳过。
+
+前端：
+
+```bash
+cd web
+npm ci
+npm run dev         # 开发
+npm test            # 单元测试
+npm run build:lib   # 构建发布包
+npm run release     # 测试并发布到 npm
+```
+
+## 状态
+
+早期开发阶段，API 可能调整。当前版本 `v0.1.0`，前端包 `@happyqu/gfcraft-admin@0.1.1`。
+

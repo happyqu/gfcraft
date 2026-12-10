@@ -151,19 +151,12 @@ app menu:sync               # 写入
 - 数据库中的菜单 ID、父级关系、角色授权保持不变；
 - 内置系统菜单由框架提供，业务配置不能覆盖；业务想隐藏系统页面请在后台菜单管理中停用或调整授权。
 
-## 业务数据库迁移
+## 数据库表
 
-```go
-//go:embed migrations/*.sql
-var migrations embed.FS
+业务表由业务项目自行管理（用迁移工具或人工建表均可），框架不介入。
+框架只需要系统表就绪，执行 `app migrate:up` 即可。
 
-gfcraft.Run(gfcraft.Options{Modules: modules, Migrations: migrations})
-```
-
-- 文件放在 `fs.FS` **根目录**，命名 `\d{6}_[a-z0-9_]+\.sql`，例如 `000001_create_example_table.sql`；
-- 独立的历史表 `app_schema_migration`，与框架迁移互不干扰；
-- 执行顺序：先 `migrate:up`（框架表就绪）→ 再 `app:migrate:up`；
-- 迁移文件一旦应用就不能修改（校验值不匹配会拒绝启动迁移）；新变更请追加新版本。
+系统表结构变更随框架版本发布，通过同一个 `migrate:up` 应用，业务侧无需额外操作。
 
 更细的执行机制见 [architecture.md](architecture.md#数据库迁移)。
 
@@ -185,4 +178,4 @@ func Tasks() []task.Task {
 
 - 修改用户、角色、权限、菜单应调用系统服务（例如业务代码需要同步角色时），不要直接写系统表。
 - 业务表不要复用 `sys_` 前缀。
-- 系统表结构升级由框架迁移负责，业务迁移只处理自己的表。
+- 系统表结构升级由框架迁移负责，业务表由业务项目自行管理。

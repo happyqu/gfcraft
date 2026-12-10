@@ -42,7 +42,7 @@ func Run(ctx context.Context, mode string) (err error) {
 	case mode == "all":
 		// all 模式下 schedule.enabled=false 是操作者对执行器的显式关闭，
 		// 只影响调度组件，不应连带停掉 HTTP；独立调度模式仍由执行器报错。
-		g.Log().Warningf(ctx, "schedule.enabled=false: all 模式仅启动 HTTP，需要调度执行器请执行 schedule:work")
+		g.Log().Warningf(ctx, "schedule.enabled=false: all 模式仅启动 HTTP，需要调度执行器请使用 --mode=schedule")
 	}
 	if mode == "http" || mode == "all" {
 		if httpServer, err = startHTTP(ctx, businessModules.routerOptions()); err != nil {

@@ -3,9 +3,8 @@ package migration
 
 const (
 	systemHistoryName = "sys_schema_migration"
-	appHistoryName = "app_schema_migration"
-	historyTable = "CREATE TABLE IF NOT EXISTS " + systemHistoryName + historyColumns
-	historyColumns = ` (
+	historyTable      = "CREATE TABLE IF NOT EXISTS " + systemHistoryName + historyColumns
+	historyColumns    = ` (
  version varchar(6) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
  name varchar(191) NOT NULL,
  checksum char(64) NOT NULL,
