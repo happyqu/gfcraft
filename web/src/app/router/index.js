@@ -1,0 +1,111 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { refreshPermissions } from '@/platform/auth/permission'
+import { ensureDynamicRoutes, isModuleDisabled } from './dynamic'
+import { getAdminConfig, getCachedAdminConfig } from '@/platform/config/api/config'
+import systemRoutes from '../../modules/system/routes'
+import userRoutes from '../../modules/user/routes'
+
+// 登录及嵌入页面无需预加载后台布局和菜单图标。
+const Layout = () => import('@/app/layout/Layout.vue')
+
+const router = createRouter({
+  history: createWebHistory(import.meta.env.BASE_URL),
+  routes: [
+    {
+      path: '/login',
+      name: 'login',
+      component: () => import('@/platform/auth/views/Login.vue'),
+      meta: { title: '登录' }
+    },
+    {
+      path: '/embed/user/role-permission',
+      name: 'rolePermissionEmbed',
+      component: () => import('@/modules/user/views/RoleManagement.vue'),
+      meta: { title: '角色权限' }
+    },
+    {
+      path: '/',
+      name: 'root',
+      component: Layout,
+      redirect: '/dashboard',
+      children: [
+        {
+          path: '/dashboard',
+          name: 'dashboard',
+          component: () => import('@/modules/dashboard/views/Dashboard.vue'),
+          meta: { title: '仪表盘', affix: true }
+        },
+        ...userRoutes,
+        ...systemRoutes,
+        {
+          path: '/adminx/:resource(.*)*',
+          name: 'adminResource',
+          component: () => import('@/platform/adminx/views/AdminResource.vue'),
+          meta: { title: '配置页' }
+        },
+        {
+          path: '/adminx-form/:resource(.*)*',
+          name: 'adminFormResource',
+          component: () => import('@/platform/adminx/views/AdminFormResource.vue'),
+          meta: { title: '配置表单' }
+        }
+      ]
+    }
+  ],
+})
+
+let permissionRefreshPromise = null
+
+router.beforeEach(async (to, from, next) => {
+  const token = localStorage.getItem('token')
+  
+  if (to.path === '/login') {
+    if (token) {
+      next('/dashboard')
+    } else {
+      next()
+    }
+  } else {
+    if (token) {
+      try {
+        const silentAuthExpired = from.matched.length === 0 || from.path === '/login'
+        permissionRefreshPromise ||= refreshPermissions({ silentAuthExpired }).finally(() => {
+          permissionRefreshPromise = null
+        })
+        await permissionRefreshPromise
+        await ensureDynamicRoutes(router, { silentAuthExpired })
+        if (isModuleDisabled(to.meta.moduleKey)) {
+          next('/dashboard')
+          return
+        }
+        if (router.resolve(to.fullPath).matched.at(-1) !== to.matched.at(-1)) {
+          next({ path: to.path, query: to.query, hash: to.hash, replace: true })
+          return
+        }
+        next()
+      } catch (error) {
+        if (error?.authExpired && from.matched.length > 0) {
+          next(false)
+          return
+        }
+        localStorage.removeItem('token')
+        localStorage.removeItem('userInfo')
+        next('/login')
+      }
+    } else {
+      next('/login')
+    }
+  }
+})
+
+router.afterEach((to) => {
+  getAdminConfig()
+    .catch(() => getCachedAdminConfig())
+    .then(config => {
+      const siteTitle = config?.title || '管理系统'
+      const pageTitle = to.meta?.title
+      document.title = pageTitle ? `${pageTitle} - ${siteTitle}` : siteTitle
+    })
+})
+
+export default router

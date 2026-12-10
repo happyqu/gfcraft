@@ -1,0 +1,1540 @@
+<template>
+  <div v-if="initialLoading" class="list-loading-status" role="status">
+    <span class="list-loading-mark" aria-hidden="true" />
+    <span>正在加载…</span>
+  </div>
+  <el-card v-else class="admin-resource-list-card">
+    <div class="page-header">
+      <div class="page-header-left">
+        <el-button
+          v-if="searchVisible"
+          size="default"
+          class="filter-btn"
+          @click="toggleSearchForm"
+        >
+          <el-icon><Filter /></el-icon>
+          <span v-if="!isMobile">筛选</span>
+        </el-button>
+        <el-input
+          v-if="schema?.grid?.quickSearch?.length && schema?.actions?.search !== false"
+          v-model="searchForm._search"
+          class="quick-search"
+          :placeholder="isMobile ? '快速搜索' : '输入关键词，按回车搜索'"
+          aria-label="快速搜索"
+          clearable
+          @keyup.enter="handleSearch"
+          @clear="handleSearch"
+        />
+      </div>
+      <div class="page-header-right">
+        <el-button v-if="schema?.actions?.create" type="primary" :icon="Plus" :loading="isActionLoading('create')" aria-label="新增" @click="handleCreate">
+          <span v-if="!isMobile">新增</span>
+        </el-button>
+        <el-button
+          v-for="action in headerActions"
+          :key="action.name"
+          :type="action.type || 'primary'"
+          :loading="isActionLoading('header', action)"
+          @click="handleHeaderAction(action)"
+        >
+          {{ action.label }}
+        </el-button>
+        <el-button v-if="schema?.export?.enabled" type="success" @click="handleExport">
+          <el-icon><Download /></el-icon>
+          <span v-if="!isMobile">导出</span>
+        </el-button>
+        <el-popover
+          v-if="allGridColumns.length"
+          placement="bottom-end"
+          :width="220"
+          trigger="click"
+          popper-class="admin-resource-column-popover"
+        >
+          <template #reference>
+            <el-button class="column-settings-trigger">
+              <el-icon><Grid /></el-icon>
+              <span v-if="!isMobile">列</span>
+            </el-button>
+          </template>
+          <div class="column-settings">
+            <div class="column-settings-header">
+              <span>显示列</span>
+              <el-button link type="primary" @click="resetColumnVisibility">重置</el-button>
+            </div>
+            <el-checkbox-group
+              v-model="columnFieldsModel"
+              class="column-settings-list"
+              @change="saveColumnVisibility"
+            >
+              <el-checkbox
+                v-for="column in allGridColumns"
+                :key="column.field"
+                :label="column.field"
+                class="column-settings-item"
+              >
+                {{ column.label }}
+              </el-checkbox>
+            </el-checkbox-group>
+          </div>
+        </el-popover>
+      </div>
+    </div>
+
+    <div v-if="isSearchExpanded && searchVisible" class="search-bar">
+      <div class="search-form-container">
+        <el-radio-group v-if="schema?.filter?.scopes?.length" v-model="searchForm._scope" class="filter-scopes" aria-label="预设筛选" @change="handleSearch">
+          <el-radio-button value="">全部</el-radio-button>
+          <el-radio-button v-for="scope in schema.filter.scopes" :key="scope.name" :value="scope.name">{{ scope.label }}</el-radio-button>
+        </el-radio-group>
+        <el-form :model="searchForm" class="search-form" :style="{ '--filter-columns': schema?.filter?.columns || 3 }" @submit.prevent="handleSearch">
+          <el-form-item
+            v-for="field in filterFields"
+            :key="field.field"
+            :label="field.label"
+          >
+            <AdminFilterInput
+              :field="field"
+              v-model="searchForm[field.field]"
+              :model="searchForm"
+              :get-remote-method="getRemoteMethod"
+              :is-select-loading="isSelectLoading"
+              :get-field-options="getFieldOptions"
+            />
+            <div v-if="field.help" class="filter-help">{{ field.help }}</div>
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" native-type="submit">搜索</el-button>
+            <el-button @click="handleReset">重置</el-button>
+          </el-form-item>
+        </el-form>
+      </div>
+    </div>
+
+    <el-alert
+      v-if="loadError"
+      type="error"
+      :title="loadError"
+      show-icon
+      :closable="false"
+    />
+
+    <div v-if="gridHeader?.content && !loadError" class="grid-section grid-section--header">
+      <div v-if="gridHeader.html" class="grid-section-content" v-html="gridHeader.content" />
+      <div v-else class="grid-section-content">{{ gridHeader.content }}</div>
+    </div>
+
+    <div v-if="!loadError && selectedRows.length > 0 && selectionActionsVisible" class="batch-actions">
+      <span class="batch-actions-count">已选择 {{ selectedRows.length }} 项</span>
+      <el-button
+        v-if="exportSelectedRowsVisible"
+        type="success"
+        size="small"
+        :disabled="!selectedRows.length"
+        @click="handleExportSelectedRows"
+      >
+        <el-icon><Download /></el-icon>
+        <span>导出选中</span>
+      </el-button>
+      <el-button
+        v-if="batchDeleteVisible"
+        type="danger"
+        size="small"
+        :disabled="!selectedRows.length"
+        @click="handleBatchDelete"
+      >
+        <el-icon><Delete /></el-icon>
+        <span>批量删除</span>
+      </el-button>
+      <el-button
+        v-for="action in batchActions"
+        :key="action.name"
+        size="small"
+        :type="action.type || 'primary'"
+        :disabled="!selectedRows.length"
+        :loading="isActionLoading('batch', action)"
+        @click="handleBatchAction(action)"
+      >
+        {{ action.label }}
+      </el-button>
+    </div>
+
+    <el-table
+      v-if="schema && !loadError"
+      ref="tableRef"
+      v-loading="loading"
+      class="admin-resource-table"
+      :class="{ 'admin-resource-table--refreshing': loading }"
+      :aria-busy="loading"
+      :data="tableData"
+      border
+      style="width: 100%"
+      :table-layout="visibleGridColumns.some(column => column.autoWidth) ? 'auto' : 'fixed'"
+      stripe="true"
+      :scrollbar-always-on="isWideGrid"
+      :default-sort="defaultTableSort"
+      @selection-change="handleSelectionChange"
+      @sort-change="handleSortChange"
+    >
+      <el-table-column
+        v-if="selectionColumnVisible"
+        type="selection"
+        :width="SELECTION_COLUMN_WIDTH"
+        :fixed="selectionColumnFixed"
+      />
+      <el-table-column
+        v-for="(column, index) in visibleGridColumns"
+        :key="column.field"
+        :prop="column.field"
+        :label="column.label"
+        :min-width="column.width || column.minWidth || (column.editable ? 112 : 80)"
+        :class-name="column.autoWidth ? 'admin-resource-auto-width' : undefined"
+        :fixed="column.fixed || undefined"
+        :sortable="column.sortable ? 'custom' : false"
+      >
+        <template v-if="column.editable && usesInlinePicker(column)" #header>
+          <span
+            class="inline-column-label"
+            :title="column.type === 'time' ? '点击单元格打开时间选择器' : isInlineDate(column) ? '点击单元格打开日期选择器' : '点击单元格打开选项'"
+          >
+            {{ column.label }}
+            <el-icon aria-hidden="true">
+              <Clock v-if="column.type === 'time'" />
+              <Calendar v-else-if="isInlineDate(column)" />
+              <ArrowDown v-else />
+            </el-icon>
+          </span>
+        </template>
+        <template #default="{ row }">
+          <div v-if="column.editable" class="inline-cell" :data-inline-row="row.id" :data-inline-field="column.field">
+            <template v-if="column.type === 'switch'">
+              <el-switch
+                class="inline-cell-switch"
+                v-bind="getInlineEditorProps(row, column)"
+                :aria-label="column.label"
+                :model-value="inlineCellValue(row, column)"
+                :loading="isInlineEditing(row, column) && inlineEdit.saving"
+                @update:model-value="value => toggleInlineSwitch(row, column, value)"
+              />
+              <span v-if="isInlineEditing(row, column) && inlineEdit.error" class="inline-cell-error" role="alert">
+                {{ inlineEdit.error }}
+              </span>
+            </template>
+            <template v-else-if="usesInlinePicker(column) || usesInlineInput(column)">
+              <div
+                v-if="isInlineEditing(row, column)"
+                v-focus-inline-editor
+                class="inline-cell-control"
+                :class="{ 'has-error': inlineEdit.error || invalidInlineNumber }"
+                :aria-busy="inlineEdit.saving"
+                :title="inlineEdit.error || (invalidInlineNumber ? '请输入有效数字' : undefined)"
+                @keydown.esc.capture="handleInlineEscape($event, column)"
+                @keydown.esc="closeInlineEditor"
+                @input.capture="trackInlineNumber($event, column)"
+              >
+                <component
+                  :is="getFormComponent(column)"
+                  :class="{ 'inline-cell-input': usesInlineInput(column) }"
+                  :model-value="inlineCellValue(row, column)"
+                  v-bind="getInlineEditorProps(row, column)"
+                  size="small"
+                  :aria-label="column.label"
+                  :popper-class="isInlineDate(column) ? `admin-resource-inline-picker ${inlineDatePopperClass}` : 'admin-resource-inline-picker'"
+                  @update:model-value="value => changeInlineControl(row, column, value)"
+                  @visible-change="visible => handlePickerVisibility(row, column, visible)"
+                  @blur="handleInlineBlur($event, row, column)"
+                  @keyup.enter="handleInlineEnter($event, row, column)"
+                />
+                <el-icon v-if="inlineEdit.saving" class="inline-cell-spinner list-loading-icon" aria-hidden="true"><Loading /></el-icon>
+                <span v-if="inlineEdit.error || invalidInlineNumber" class="inline-cell-error" role="alert">
+                  {{ inlineEdit.error || '请输入有效数字' }}
+                </span>
+              </div>
+              <button
+                v-else
+                type="button"
+                class="inline-cell-trigger"
+                :class="{
+                  'inline-cell-trigger--text': usesInlineInput(column),
+                  'inline-cell-trigger--date': isInlineDate(column)
+                }"
+                :aria-label="inlineTriggerLabel(row, column)"
+                :disabled="inlineEdit.saving && !blurSave"
+                data-inline-trigger
+                @click.stop="openInlineEditor($event, row, column)"
+              >
+                <span class="inline-cell-value">
+                  <span v-if="row[column.field] == null || row[column.field] === ''" class="inline-cell-empty">未设置</span>
+                  <AdminFieldDisplay v-else :row="row" :column="column" :value="row[column.field]" />
+                </span>
+              </button>
+            </template>
+            <el-popover
+              v-else
+              :visible="isInlineEditing(row, column)"
+              :width="column.type === 'textarea' ? 360 : 304"
+              :persistent="false"
+              :popper-options="inlinePopoverOptions"
+              placement="top-start"
+              trigger="manual"
+              popper-class="admin-resource-inline-popover"
+            >
+              <template #reference>
+                <div class="inline-cell-inner" :class="{ 'is-editing': isInlineEditing(row, column) }">
+                  <div class="inline-cell-value" @click.stop="openInlineEditor($event, row, column)">
+                    <span v-if="column.type === 'checkbox'">{{ checkboxSummary(row, column) || '未设置' }}</span>
+                    <span v-else-if="row[column.field] == null || row[column.field] === ''" class="inline-cell-empty">未设置</span>
+                    <AdminFieldDisplay
+                      v-else
+                      :row="row"
+                      :column="column"
+                      :value="row[column.field]"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    class="inline-cell-edit-button"
+                    :aria-label="`编辑${column.label}`"
+                    :aria-expanded="isInlineEditing(row, column)"
+                    aria-haspopup="dialog"
+                    :disabled="inlineEdit.saving && !blurSave"
+                    @click.stop="openInlineEditor($event, row, column)"
+                  >
+                    <el-icon aria-hidden="true"><List v-if="column.type === 'checkbox'" /><Edit v-else /></el-icon>
+                  </button>
+                </div>
+              </template>
+              <div
+                v-if="isInlineEditing(row, column)"
+                v-focus-inline-editor
+                class="inline-popover-editor"
+                role="dialog"
+                :aria-label="`编辑${column.label}`"
+                :aria-busy="inlineEdit.saving"
+                @keydown.esc="closeInlineEditor"
+              >
+                <div class="inline-popover-label">{{ column.label }}</div>
+                <el-checkbox-group
+                  v-if="column.type === 'checkbox'"
+                  class="inline-popover-options"
+                  :aria-label="column.label"
+                  :model-value="inlineEdit.value"
+                  :disabled="inlineEdit.saving"
+                  @update:model-value="value => handleInlineValueChange(row, column, value)"
+                >
+                  <el-checkbox
+                    v-for="option in getFieldOptions(column, getInlineModel(column), 'inline')"
+                    :key="String(option.value)"
+                    :value="option.value"
+                    :disabled="option.disabled"
+                  >{{ option.label }}</el-checkbox>
+                </el-checkbox-group>
+                <component
+                  v-else
+                  :is="getFormComponent(column)"
+                  class="inline-cell-editor"
+                  :model-value="inlineEdit.value"
+                  v-bind="getInlineEditorProps(row, column)"
+                  :aria-label="column.label"
+                  popper-class="admin-resource-inline-picker"
+                  :remote-method="getRemoteMethod(column, getInlineModel(column), 'inline')"
+                  :loading="isSelectLoading(column, 'inline')"
+                  @update:model-value="value => handleInlineValueChange(row, column, value)"
+                  @keyup.enter="handleInlineEnter($event, row, column)"
+                >
+                  <template v-if="isOptionField(column)">
+                    <el-option
+                      v-for="option in getFieldOptions(column, getInlineModel(column), 'inline')"
+                      :key="String(option.value)"
+                      :label="option.label"
+                      :value="option.value"
+                      :disabled="option.disabled"
+                    />
+                  </template>
+                </component>
+                <p v-if="inlineEdit.error" class="inline-popover-error" role="alert">{{ inlineEdit.error }}</p>
+                <div class="inline-cell-actions">
+                  <el-button size="small" :disabled="inlineEdit.saving" @click="closeInlineEditor">
+                    取消
+                  </el-button>
+                  <el-button
+                    size="small"
+                    type="primary"
+                    :disabled="!hasInlineChanges(row, column)"
+                    :loading="inlineEdit.saving"
+                    @click="saveInlineEditor(row, column)"
+                  >
+                    保存
+                  </el-button>
+                </div>
+              </div>
+            </el-popover>
+          </div>
+          <span v-else-if="plainTextFields.has(column.field)">{{ String(row[column.field] ?? '') }}</span>
+          <AdminFieldDisplay
+            v-else
+            :row="row"
+            :column="column"
+            :value="row[column.field]"
+          />
+        </template>
+      </el-table-column>
+      <el-table-column
+        v-if="operationVisible"
+        label="操作"
+        :width="operationColumnWidth"
+        :fixed="effectiveOperationFixed"
+        class-name="admin-resource-operation-cell"
+      >
+        <template #default="{ row }">
+          <div class="operation-actions">
+            <button
+              v-if="schema?.actions?.edit"
+              type="button"
+              class="el-button el-button--small el-button--primary is-plain"
+              :disabled="isActionLoading('edit', null, row)"
+              :aria-busy="isActionLoading('edit', null, row)"
+              @click="handleEdit(row)"
+            >
+              <span>编辑</span>
+              <el-icon v-if="isActionLoading('edit', null, row)" class="list-loading-icon operation-spinner" aria-hidden="true"><Loading /></el-icon>
+            </button>
+            <button
+              v-if="schema?.actions?.detail"
+              type="button"
+              class="el-button el-button--small el-button--info is-plain"
+              :disabled="isActionLoading('detail', null, row)"
+              :aria-busy="isActionLoading('detail', null, row)"
+              @click="handleDetail(row)"
+            >
+              <span>详情</span>
+              <el-icon v-if="isActionLoading('detail', null, row)" class="list-loading-icon operation-spinner" aria-hidden="true"><Loading /></el-icon>
+            </button>
+            <button
+              v-if="schema?.actions?.delete"
+              type="button"
+              class="el-button el-button--small el-button--danger is-plain"
+              @click="handleDelete(row)"
+            >
+              删除
+            </button>
+            <button
+              v-for="action in getInternalRowActions(row)"
+              :key="action.name"
+              type="button"
+              class="el-button el-button--small is-plain"
+              :class="`el-button--${action.type || 'primary'}`"
+              :disabled="isActionLoading('row', action, row)"
+              :aria-busy="isActionLoading('row', action, row)"
+              @click="handleRowAction(action, row)"
+            >
+              <span>{{ action.label }}</span>
+              <el-icon v-if="isActionLoading('row', action, row)" class="list-loading-icon operation-spinner" aria-hidden="true"><Loading /></el-icon>
+            </button>
+            <a
+              v-for="action in getExternalRowActions(row)"
+              :key="action.name"
+              class="el-button el-button--small is-plain"
+              :class="`el-button--${action.type || 'primary'}`"
+              :href="buildExternalLinkUrl(action, row)"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {{ action.label }}
+            </a>
+          </div>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <div v-if="gridFooter?.content && !loadError" class="grid-section grid-section--footer">
+      <div v-if="gridFooter.html" class="grid-section-content" v-html="gridFooter.content" />
+      <div v-else class="grid-section-content">{{ gridFooter.content }}</div>
+    </div>
+
+    <div v-if="!loadError" class="pagination">
+      <el-pagination
+        v-model:current-page="pagination.page"
+        v-model:page-size="pagination.pageSize"
+        :page-sizes="schema?.grid?.pageSizes || [10, 20, 50, 100]"
+        :total="pagination.total"
+        :layout="paginationLayout"
+        @size-change="handleSizeChange"
+        @current-change="handleCurrentChange"
+      />
+    </div>
+  </el-card>
+</template>
+
+<script setup>
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
+import { ArrowDown, Calendar, Clock, Delete, Download, Edit, Filter, Grid, List, Loading, Plus } from '@element-plus/icons-vue'
+import AdminFieldDisplay from './AdminFieldDisplay.vue'
+import AdminFilterInput from './AdminFilterInput.vue'
+import {
+  getEmptyFormValue,
+  getSwitchActiveValue,
+  getSwitchInactiveValue,
+  normalizeFormFieldValue,
+  normalizeSubmitValue
+} from '../utils/admin-resource-utils'
+
+const props = defineProps({
+  isMobile: Boolean,
+  schema: Object,
+  searchVisible: Boolean,
+  isSearchExpanded: Boolean,
+  allGridColumns: {
+    type: Array,
+    default: () => []
+  },
+  visibleColumnFields: {
+    type: Array,
+    default: () => []
+  },
+  searchForm: {
+    type: Object,
+    default: () => ({})
+  },
+  filterFields: {
+    type: Array,
+    default: () => []
+  },
+  loadError: String,
+  gridHeader: Object,
+  gridFooter: Object,
+  batchDeleteVisible: Boolean,
+  selectedRows: {
+    type: Array,
+    default: () => []
+  },
+  loading: Boolean,
+  initialLoading: Boolean,
+  isActionLoading: {
+    type: Function,
+    default: () => false
+  },
+  tableData: {
+    type: Array,
+    default: () => []
+  },
+  defaultTableSort: Object,
+  gridColumns: {
+    type: Array,
+    default: () => []
+  },
+  operationVisible: Boolean,
+  operationColumnWidth: {
+    type: Number,
+    default: 198
+  },
+  operationFixed: {
+    type: [String, Boolean],
+    default: 'right'
+  },
+  pagination: {
+    type: Object,
+    required: true
+  },
+  paginationLayout: String,
+  inlineEdit: {
+    type: Object,
+    required: true
+  },
+  toggleSearchForm: Function,
+  handleExport: Function,
+  handleExportSelectedRows: Function,
+  handleCreate: Function,
+  headerActions: {
+    type: Array,
+    default: () => []
+  },
+  batchActions: {
+    type: Array,
+    default: () => []
+  },
+  handleHeaderAction: Function,
+  handleBatchAction: Function,
+  resetColumnVisibility: Function,
+  saveColumnVisibility: Function,
+  getFilterComponent: Function,
+  getFieldProps: Function,
+  getRemoteMethod: Function,
+  isSelectLoading: Function,
+  isOptionField: Function,
+  getFieldOptions: Function,
+  handleSearch: Function,
+  handleReset: Function,
+  handleBatchDelete: Function,
+  handleSelectionChange: Function,
+  handleSortChange: Function,
+  isInlineEditing: Function,
+  startInlineEdit: Function,
+  getFormComponent: Function,
+  getFormFieldProps: Function,
+  getInlineModel: Function,
+  handleInlineValueChange: Function,
+  submitInlineEdit: Function,
+  cancelInlineEdit: Function,
+  handleDetail: Function,
+  handleEdit: Function,
+  handleDelete: Function,
+  getInternalRowActions: Function,
+  getExternalRowActions: Function,
+  handleRowAction: Function,
+  buildExternalLinkUrl: Function,
+  handleSizeChange: Function,
+  handleCurrentChange: Function
+})
+
+const emit = defineEmits(['update:visibleColumnFields'])
+
+let inlineCell
+const blurSave = shallowRef(null)
+const invalidInlineNumber = ref(false)
+const inlineDatePopperClass = `admin-resource-inline-date-${useId()}`
+const inlineInputTypes = ['text', 'number', 'money', 'percent', 'password', 'email', 'url', 'mobile']
+const inlinePopoverOptions = {
+  modifiers: [{ name: 'preventOverflow', options: { padding: 12, tether: false } }]
+}
+const vFocusInlineEditor = {
+  async mounted(editor) {
+    await nextTick()
+    editor.querySelector('input:not([disabled]), textarea:not([disabled]), button:not([disabled])')
+      ?.focus({ preventScroll: true })
+  }
+}
+
+function openInlineEditor(event, row, column) {
+  const interactive = event.target.closest('a, button')
+  if (interactive && interactive !== event.currentTarget) return
+  runInlineAction(row, column, event.currentTarget.closest('.inline-cell'))
+}
+
+function findInlineCell(rowId, field) {
+  const rowSelector = CSS.escape(String(rowId))
+  const fieldSelector = CSS.escape(field)
+  return tableRef.value?.$el.querySelector(`[data-inline-row="${rowSelector}"][data-inline-field="${fieldSelector}"]`)
+}
+
+function runInlineAction(row, column, cell, switchValue) {
+  const isSwitch = column.type === 'switch'
+  if (isSwitch ? switchValue === originalInlineValue(row, column) : props.isInlineEditing(row, column)) return
+  if (blurSave.value) {
+    blurSave.value.next = { rowId: row.id, field: column.field, switchValue }
+    return
+  }
+  if (props.inlineEdit.saving) return
+  const onLeave = savesOnBlur(column) ? () => {
+    if (!props.inlineEdit.error) finishInlineEditor(row, column)
+  } : undefined
+  props.startInlineEdit(row, column, onLeave)
+  if (blurSave.value) {
+    blurSave.value.next = { rowId: row.id, field: column.field, switchValue }
+  } else if (props.isInlineEditing(row, column)) {
+    invalidInlineNumber.value = false
+    inlineCell = cell
+    if (isSwitch) saveInlineSwitch(row, column, switchValue)
+  }
+}
+
+function trackInlineNumber(event, column) {
+  if (column.type === 'number' && event.target instanceof HTMLInputElement) {
+    invalidInlineNumber.value = event.target.validity.badInput
+  }
+}
+
+function isInlineDate(column) {
+  return ['date', 'datetime', 'time'].includes(column.type)
+}
+
+function isInlineChoice(column) {
+  return ['select', 'radio'].includes(column.type) && !column.props?.multiple
+}
+
+function usesInlinePicker(column) {
+  return isInlineDate(column) || isInlineChoice(column)
+}
+
+function usesInlineInput(column) {
+  return inlineInputTypes.includes(column.type || 'text') && !column.props?.copyable
+}
+
+function savesOnBlur(column) {
+  return usesInlineInput(column) || isInlineDate(column)
+}
+
+function originalInlineValue(row, column) {
+  const value = normalizeFormFieldValue(column, row[column.field] ?? getEmptyFormValue(column))
+  if (isInlineChoice(column)) {
+    const options = props.getFieldOptions(column, row, 'inline')
+    return options.find(option => String(option.value) === String(value))?.value ?? value
+  }
+  if (column.type === 'number') {
+    if (value === '') return null
+    if (typeof value === 'string' && value.trim() && Number.isFinite(Number(value))) return Number(value)
+  }
+  return value
+}
+
+function inlineCellValue(row, column) {
+  if (!props.isInlineEditing(row, column)) return originalInlineValue(row, column)
+  const value = props.inlineEdit.value
+  if (value === row[column.field]) return originalInlineValue(row, column)
+  return column.type === 'number' && value === '' ? null : value
+}
+
+function checkboxSummary(row, column) {
+  const options = props.getFieldOptions(column, row, 'inline')
+  return originalInlineValue(row, column).map(value =>
+    options.find(option => String(option.value) === String(value))?.label ?? value
+  ).join('、')
+}
+
+function inlineTriggerLabel(row, column) {
+  const value = originalInlineValue(row, column)
+  const option = isInlineChoice(column)
+    ? props.getFieldOptions(column, row, 'inline').find(item => item.value === value)
+    : undefined
+  const label = option?.label ?? value
+  return `编辑${column.label}：${label == null || label === '' ? '未设置' : label}`
+}
+
+function getInlineEditorProps(row, column) {
+  const fieldProps = props.getFormFieldProps(column)
+  if (column.type === 'switch') {
+    fieldProps.activeValue = getSwitchActiveValue(column)
+    fieldProps.inactiveValue = getSwitchInactiveValue(column)
+  }
+  if (usesInlinePicker(column)) fieldProps.automaticDropdown = true
+  if (isInlineChoice(column)) {
+    fieldProps.options = props.getFieldOptions(column, row, 'inline')
+    fieldProps.remoteMethod = props.getRemoteMethod(column, row, 'inline')
+    fieldProps.loading = props.isSelectLoading(column, 'inline')
+  }
+  if (usesInlineInput(column)) {
+    fieldProps.clearable = false
+    fieldProps.enterkeyhint = 'done'
+    if (column.type === 'number') fieldProps.controls = false
+  }
+  return {
+    ...fieldProps,
+    disabled: fieldProps.disabled || (props.inlineEdit.saving && (column.type !== 'switch' || !blurSave.value))
+  }
+}
+
+function hasInlineChanges(row, column) {
+  const original = originalInlineValue(row, column)
+  return JSON.stringify(normalizeSubmitValue(column, original)) !==
+    JSON.stringify(normalizeSubmitValue(column, inlineCellValue(row, column)))
+}
+
+async function restoreInlineFocus(cell, previousControl) {
+  await nextTick()
+  if (cell === inlineCell && document.activeElement === document.body) {
+    const target = props.inlineEdit.rowId == null
+      ? cell?.querySelector('[data-inline-trigger], .inline-cell-edit-button')
+      : previousControl
+    target?.focus({ preventScroll: true })
+  }
+}
+
+function closeInlineEditor(event) {
+  if (props.inlineEdit.saving || event.defaultPrevented) return
+  event.stopPropagation()
+  props.cancelInlineEdit()
+  restoreInlineFocus(inlineCell)
+}
+
+function handleInlineEscape(event, column) {
+  if (!savesOnBlur(column)) return
+  closeInlineEditor(event)
+  event.preventDefault()
+}
+
+function handleDatePopupEscape(event) {
+  if (event.key !== 'Escape' || event.defaultPrevented || props.inlineEdit.saving || !props.inlineEdit.rowId) return
+  const popup = event.target instanceof Element && event.target.closest('.admin-resource-inline-picker')
+  if (!popup || !popup.classList.contains(inlineDatePopperClass)) return
+  closeInlineEditor(event)
+  event.preventDefault()
+}
+
+// 日期面板挂载在单元格外，须在组件自己的键盘处理前取消编辑。
+onMounted(() => document.addEventListener('keydown', handleDatePopupEscape, true))
+onBeforeUnmount(() => document.removeEventListener('keydown', handleDatePopupEscape, true))
+
+async function finishInlineEditor(row, column) {
+  if (!props.isInlineEditing(row, column) || props.inlineEdit.saving || invalidInlineNumber.value) return
+  if (!hasInlineChanges(row, column)) {
+    props.cancelInlineEdit()
+    return
+  }
+  const schema = props.schema
+  const request = { next: null }
+  blurSave.value = request
+  const saved = await props.submitInlineEdit(row, column)
+  await nextTick()
+  blurSave.value = null
+  if (!saved || !request.next || props.schema !== schema) return
+  // 刷新可能替换行对象及乐观锁值，下一格从当前列表重新定位。
+  const { rowId, field, switchValue } = request.next
+  const nextRow = props.tableData.find(item => item.id === rowId)
+  const nextColumn = props.gridColumns.find(item => item.field === field && item.editable)
+  const nextCell = findInlineCell(rowId, field)
+  if (nextRow && nextColumn && nextCell) runInlineAction(nextRow, nextColumn, nextCell, switchValue)
+}
+
+async function saveInlineEditor(row, column) {
+  if (invalidInlineNumber.value || !hasInlineChanges(row, column)) return
+  const cell = inlineCell
+  const control = document.activeElement
+  await props.submitInlineEdit(row, column)
+  restoreInlineFocus(cell, control)
+}
+
+async function changeInlineControl(row, column, value) {
+  const cell = inlineCell
+  const control = document.activeElement
+  const immediate = isInlineChoice(column)
+  if (immediate && (value ?? '') === (originalInlineValue(row, column) ?? '')) return
+  await props.handleInlineValueChange(row, column, value, immediate)
+  if (immediate) restoreInlineFocus(cell, control)
+}
+
+function toggleInlineSwitch(row, column, value) {
+  runInlineAction(row, column, findInlineCell(row.id, column.field), value)
+}
+
+async function saveInlineSwitch(row, column, value) {
+  const schema = props.schema
+  const control = inlineCell?.querySelector('input[role="switch"]')
+  const hadFocus = control && control === document.activeElement
+  await props.handleInlineValueChange(row, column, value, true)
+  await nextTick()
+  if (hadFocus && props.schema === schema && document.activeElement === document.body) {
+    findInlineCell(row.id, column.field)?.querySelector('input[role="switch"]')?.focus({ preventScroll: true })
+  }
+}
+
+function handlePickerVisibility(row, column, visible) {
+  if (isInlineChoice(column) && !visible && props.isInlineEditing(row, column) &&
+    !props.inlineEdit.saving && !props.inlineEdit.error) {
+    props.cancelInlineEdit()
+    restoreInlineFocus(inlineCell)
+  }
+}
+
+async function handleInlineBlur(event, row, column) {
+  if (!savesOnBlur(column) || props.inlineEdit.saving || props.inlineEdit.error) return
+  if (event.relatedTarget instanceof Element && event.relatedTarget.closest('.admin-resource-inline-picker')) return
+  // 等日期选择器处理手动输入，再读取最终值。
+  await nextTick()
+  finishInlineEditor(row, column)
+}
+
+function handleInlineEnter(event, row, column) {
+  if (event.isComposing || event.keyCode === 229 || !inlineInputTypes.includes(column.type || 'text')) return
+  saveInlineEditor(row, column)
+}
+
+// 列显隐是列表工具栏唯一的双向状态，单独收口，避免主组件关心控件细节。
+const columnFieldsModel = computed({
+  get: () => props.visibleColumnFields,
+  set: value => emit('update:visibleColumnFields', value)
+})
+
+const WIDE_GRID_COLUMN_THRESHOLD = 8
+const SELECTION_COLUMN_WIDTH = 40
+const isWideGrid = computed(() => props.gridColumns.length >= WIDE_GRID_COLUMN_THRESHOLD)
+const exportSelectedRowsVisible = computed(() => Boolean(props.schema?.export?.enabled && props.schema?.export?.selectedRows))
+const selectionActionsVisible = computed(() => Boolean(exportSelectedRowsVisible.value || props.batchDeleteVisible || props.batchActions.length))
+const selectionColumnVisible = computed(() => Boolean(exportSelectedRowsVisible.value || props.schema?.actions?.batchDelete || props.batchActions.length))
+const selectionColumnFixed = computed(() => (isWideGrid.value ? false : 'left'))
+const effectiveOperationFixed = computed(() => props.operationFixed)
+const plainTextFields = computed(() => new Set(props.gridColumns
+  .filter(column => (!column.type || column.type === 'text') && !column.options?.length && !Object.keys(column.props || {}).length)
+  .map(column => column.field)))
+const visibleGridColumns = computed(() => (
+  isWideGrid.value
+    ? props.gridColumns.map(column => ({ ...column, fixed: false }))
+    : props.gridColumns
+))
+const tableRef = ref(null)
+</script>
+
+<style scoped lang="less">
+@primary: #1677ff;
+@primary-light: #e6f4ff;
+@bg-card: #ffffff;
+@border: #d9d9d9;
+@border-light: #f0f0f0;
+@text-title: rgba(0, 0, 0, .88);
+@text-body: rgba(0, 0, 0, .72);
+@text-label: rgba(0, 0, 0, .55);
+@shadow-sm: 0 1px 2px rgba(0, 0, 0, .03);
+@radius: 8px;
+@radius-sm: 6px;
+@radius-xs: 4px;
+
+:deep(.el-card) {
+  border: 1px solid @border-light;
+  border-radius: @radius;
+  box-shadow: @shadow-sm;
+}
+
+:deep(.el-card__body) {
+  padding: 16px 20px;
+}
+
+.page-header {
+  display: flex;
+  min-height: 32px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+  gap: 12px;
+}
+
+.page-header-left { flex: 1; min-width: 0; }
+.quick-search { max-width: 280px; min-width: 140px; }
+.filter-scopes { margin-bottom: 16px; display: flex; flex-wrap: wrap; gap: 6px; }
+.filter-help { width: 100%; color: @text-label; font-size: 12px; line-height: 1.5; }
+
+.page-header-left,
+.page-header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+  :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+
+  :deep(.el-button) {
+    border-radius: @radius-sm;
+  }
+
+  :deep(.el-button--primary) {
+    background: @primary;
+    border-color: @primary;
+    box-shadow: 0 2px 0 rgba(5, 145, 255, .1);
+
+    &:hover {
+      background: #4096ff;
+      border-color: #4096ff;
+    }
+  }
+}
+
+.search-bar {
+  margin-bottom: 16px;
+  padding: 18px 20px;
+  background: #fafafa;
+  border: 1px solid @border-light;
+  border-radius: @radius;
+}
+
+.batch-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  color: @text-label;
+  font-size: 13px;
+  background: @primary-light;
+  border: 1px solid #91caff;
+  border-radius: @radius-sm;
+}
+
+.grid-section {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  color: @text-body;
+  font-size: 13px;
+  line-height: 1.6;
+  background: #fff;
+  border: 1px solid @border-light;
+  border-radius: @radius-sm;
+}
+
+.grid-section--footer {
+  margin-top: 12px;
+  margin-bottom: 0;
+}
+
+.grid-section-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.batch-actions-count {
+  flex: none;
+  padding-left: 8px;
+}
+
+.search-form {
+  display: grid;
+  grid-template-columns: repeat(var(--filter-columns, 3), minmax(0, 1fr));
+  gap: 12px 16px;
+
+  :deep(.el-form-item) {
+    display: flex;
+    align-items: center;
+    margin-bottom: 0;
+    min-width: 0;
+  }
+
+  :deep(.el-form-item__label) {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex: none;
+    min-height: 32px;
+    height: auto;
+    color: @text-label;
+    font-weight: 500;
+    line-height: 1.2;
+    white-space: normal;
+    word-break: break-word;
+  }
+
+  :deep(.el-form-item__content) {
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  :deep(.el-input-number) {
+    width: 100%;
+    min-width: 0;
+  }
+
+  :deep(.el-input__wrapper),
+  :deep(.el-select__wrapper),
+  :deep(.el-date-editor.el-input__wrapper),
+  :deep(.el-cascader .el-input__wrapper) {
+    border-radius: @radius-sm;
+    box-shadow: 0 0 0 1px @border inset;
+    transition: box-shadow .2s;
+
+    &:hover,
+    &.is-focus,
+    &.is-focused {
+      box-shadow: 0 0 0 1px @primary inset;
+    }
+  }
+
+  :deep(.el-button) {
+    border-radius: @radius-sm;
+  }
+}
+
+@media (max-width: 1180px) {
+  .search-form {
+    grid-template-columns: repeat(min(var(--filter-columns, 3), 2), minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .search-form {
+    grid-template-columns: 1fr;
+  }
+}
+
+:deep(.el-select),
+:deep(.el-date-editor) {
+  width: 100%;
+}
+
+:deep(.el-table) {
+  color: @text-body;
+  font-size: 13px;
+  border-radius: @radius;
+  overflow: hidden;
+}
+
+.list-loading-status {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px;
+  color: #475569;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.list-loading-mark {
+  width: 28px;
+  height: 28px;
+  border: 2px solid #bfdbfe;
+  border-top-color: @primary;
+  border-radius: 50%;
+  animation: list-loading-spin 900ms linear infinite;
+}
+
+.list-loading-icon {
+  font-size: 14px;
+  animation: list-loading-spin 900ms linear infinite;
+}
+
+@keyframes list-loading-spin {
+  to { transform: rotate(360deg); }
+}
+
+.admin-resource-table--refreshing :deep(.el-loading-mask:not(.el-loading-fade-leave-active)) {
+  // 短请求期间仍拦截旧行的点击，等候稍久才显示遮罩。
+  animation: admin-resource-refresh-mask 120ms ease-out 180ms both;
+}
+
+.admin-resource-table :deep(.el-loading-fade-leave-active) {
+  opacity: 0;
+  transition: none;
+  pointer-events: none;
+}
+
+@keyframes admin-resource-refresh-mask {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list-loading-icon,
+  .list-loading-mark {
+    animation: none;
+  }
+
+  .admin-resource-table--refreshing :deep(.el-loading-mask) {
+    animation-duration: 0ms;
+  }
+}
+
+:deep(.el-table th.el-table__cell) {
+  background: #fafafa;
+  color: @text-label;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+:deep(.el-table .el-table__cell) {
+  border-color: @border-light;
+}
+
+:deep(.el-table .el-table__cell .cell) {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.55;
+}
+
+.admin-resource-table :deep(.admin-resource-auto-width .cell) {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+:deep(.el-table--border::after),
+:deep(.el-table--border::before),
+:deep(.el-table__inner-wrapper::before) {
+  background-color: @border-light;
+}
+
+.inline-cell {
+  width: 100%;
+}
+
+.inline-column-label .el-icon {
+  margin-inline-start: 3px;
+  color: #697587;
+  vertical-align: -2px;
+}
+
+.inline-cell-trigger {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  border-radius: @radius-xs;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid @primary;
+    outline-offset: -2px;
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
+.inline-cell-trigger {
+  min-height: 26px;
+  max-width: calc(100% + 8px);
+  padding: 1px 4px;
+  margin: 0 -4px;
+  text-align: start;
+
+  &:not(:disabled):hover,
+  &:focus-visible {
+    background: @primary-light;
+    color: #0958d9;
+  }
+}
+
+.inline-cell-trigger--date .inline-cell-value {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.inline-cell-trigger--text .inline-cell-value {
+  text-decoration: underline dotted #8593a6;
+  text-underline-offset: 3px;
+}
+
+.inline-cell-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px;
+  min-height: 26px;
+
+  :deep(.el-input),
+  :deep(.el-input-number),
+  :deep(.el-select),
+  :deep(.el-date-editor) {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .inline-cell-input :deep(.el-input__wrapper) {
+    padding-inline: 4px;
+  }
+
+  .inline-cell-input :deep(.el-input__inner) {
+    text-align: start;
+  }
+
+  &.has-error :deep(.el-input__wrapper),
+  &.has-error :deep(.el-select__wrapper) {
+    box-shadow: inset 0 0 0 1px #b42318;
+  }
+}
+
+.inline-cell-spinner {
+  grid-column: 2;
+  grid-row: 1;
+  justify-content: center;
+  width: 22px;
+  height: 24px;
+  padding: 0;
+  color: #0958d9;
+}
+
+.inline-cell-error {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.inline-cell-inner {
+  display: flex;
+  align-items: center;
+  margin: 0 -4px;
+  padding: 0 4px;
+  gap: 4px;
+  border-radius: @radius-sm;
+
+  &:hover,
+  &:focus-within,
+  &.is-editing {
+    background: @primary-light;
+
+    .inline-cell-edit-button {
+      color: @primary;
+    }
+  }
+
+  &.is-editing {
+    box-shadow: inset 0 0 0 1px #91caff;
+  }
+}
+
+.inline-cell-value {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.inline-cell-empty {
+  color: @text-label;
+}
+
+.inline-cell-edit-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: @radius-xs;
+  background: transparent;
+  color: #727b89;
+  font-size: 13px;
+  cursor: pointer;
+
+  &:hover {
+    background: #d6eaff;
+  }
+
+  &:focus-visible {
+    outline: 2px solid @primary;
+    outline-offset: -2px;
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
+@media (pointer: coarse) {
+  .inline-cell-trigger {
+    min-height: 36px;
+  }
+
+  .inline-cell-edit-button {
+    width: 32px;
+    height: 36px;
+  }
+}
+
+.operation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+
+  :deep(.el-button) {
+    margin-left: 0;
+    white-space: nowrap;
+  }
+}
+
+.operation-actions > button[aria-busy='true'] {
+  position: relative;
+
+  > span {
+    opacity: 0;
+  }
+
+  .operation-spinner {
+    position: absolute;
+  }
+}
+
+:deep(.admin-resource-operation-cell .cell) {
+  overflow: visible;
+  white-space: normal;
+}
+
+.pagination {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+  padding: 14px 0 0;
+
+  :deep(.el-pagination.is-background .el-pager li:not(.is-disabled).is-active) {
+    background-color: @primary-light;
+    border-color: #91caff;
+    color: #0958d9;
+    font-weight: 500;
+  }
+
+  :deep(.el-pagination.is-background .btn-prev),
+  :deep(.el-pagination.is-background .btn-next),
+  :deep(.el-pagination.is-background .el-pager li) {
+    background-color: #fff;
+    border: 1px solid @border-light;
+    border-radius: @radius-xs;
+  }
+
+  :deep(.el-pagination__sizes) {
+    .el-select {
+      width: 110px;
+    }
+
+    .el-input,
+    .el-select__wrapper {
+      width: 110px;
+    }
+
+    .el-input__wrapper {
+      padding-right: 8px;
+    }
+
+    .el-select__selected-item,
+    .el-select-selected-item {
+      min-width: 0;
+      font-size: 13px;
+    }
+  }
+}
+</style>
+
+<style lang="less">
+.admin-resource-column-popover {
+  border-radius: 8px;
+
+  .column-settings {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .column-settings-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    color: rgba(0, 0, 0, .88);
+  }
+
+  .column-settings-list {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    max-height: 280px;
+    overflow: auto;
+  }
+
+  .column-settings-item {
+    display: flex;
+    width: 100%;
+    height: 26px;
+    margin-right: 0;
+  }
+
+  .el-checkbox-group {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .el-checkbox {
+    display: flex;
+    width: 100%;
+    margin-right: 0;
+  }
+}
+
+.el-popover.admin-resource-inline-popover {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: calc(100vw - 24px);
+  padding: 14px;
+  border-color: #e4e8ef;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(20, 36, 64, .14), 0 2px 6px rgba(20, 36, 64, .06);
+
+  .inline-popover-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    text-align: start;
+  }
+
+  .inline-popover-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: rgba(0, 0, 0, .88);
+  }
+
+  .inline-cell-editor {
+    width: 100%;
+  }
+
+  .inline-popover-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    max-height: 176px;
+    overflow: auto;
+    padding: 2px;
+
+    .el-checkbox {
+      min-height: 30px;
+      height: auto;
+      margin-right: 0;
+      white-space: normal;
+    }
+  }
+
+  .inline-popover-error {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #b42318;
+    overflow-wrap: anywhere;
+  }
+
+  .inline-cell-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    padding-top: 10px;
+    border-top: 1px solid #ebeef5;
+
+    .el-button + .el-button {
+      margin-left: 0;
+    }
+  }
+
+  .el-select,
+  .el-date-editor,
+  .el-input-number {
+    width: 100%;
+  }
+
+  .el-button {
+    min-height: 28px;
+    border-radius: 6px;
+  }
+
+  .el-button--primary {
+    --el-button-bg-color: #1677ff;
+    --el-button-border-color: #1677ff;
+    --el-button-hover-bg-color: #0958d9;
+    --el-button-hover-border-color: #0958d9;
+  }
+}
+
+.admin-resource-list-card {
+  .el-table {
+    .el-tag,
+    .el-tag *,
+    .el-tag.el-zoom-in-center-enter-active,
+    .el-tag.el-zoom-in-center-leave-active,
+    .el-tag.el-zoom-in-center-enter-from,
+    .el-tag.el-zoom-in-center-leave-active {
+      animation: none !important;
+      transition: none !important;
+    }
+
+    .el-tag.el-zoom-in-center-enter-from,
+    .el-tag.el-zoom-in-center-leave-active {
+      opacity: 1 !important;
+      transform: none !important;
+    }
+  }
+}
+</style>

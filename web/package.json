@@ -1,0 +1,35 @@
+{
+    "name": "@gfcraft/admin",
+    "version": "0.0.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "vite",
+        "build": "vite build",
+        "test": "node --experimental-vm-modules --test tests/*.test.mjs",
+        "test:adminx": "node --experimental-vm-modules --test tests/admin-resource-requests.test.mjs",
+        "test:form-browser": "node tests/admin-form-browser.mjs",
+        "preview": "vite preview"
+    },
+    "dependencies": {
+        "@element-plus/icons-vue": "^2.3.2",
+        "axios": "^1.7.0",
+        "china-area-data": "^5.0.1",
+        "cropperjs": "^2.1.1",
+        "dayjs": "^1.11.18",
+        "element-plus": "^2.14.1",
+        "lodash": "^4.17.21",
+        "pinia": "^3.0.4",
+        "qrcode": "^1.5.4",
+        "vue": "^3.5.25",
+        "vue-router": "^4.6.3",
+        "vuedraggable": "^4.1.0",
+        "xlsx": "^0.18.5"
+    },
+    "devDependencies": {
+        "@vitejs/plugin-vue": "^6.0.2",
+        "less": "^4.0.0",
+        "playwright": "^1.59.1",
+        "vite": "^7.2.4"
+    }
+}

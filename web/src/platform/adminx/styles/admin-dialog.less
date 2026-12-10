@@ -1,0 +1,68 @@
+.admin-resource-centered-modal > .el-overlay-dialog {
+  box-sizing: border-box;
+  padding-block: 32px;
+
+  .admin-resource-dialog.el-dialog,
+  .admin-resource-external-dialog.el-dialog {
+    // 短弹窗居中，长弹窗的自动外边距归零，由遮罩容器滚动。
+    margin-block: auto;
+  }
+}
+
+// 遮罩负责淡入淡出，内容从第一帧起使用最终布局位置。
+.admin-resource-centered-modal:is(.dialog-fade-enter-active, .dialog-fade-leave-active) > .el-overlay-dialog {
+  animation: none;
+}
+
+.admin-resource-dialog.el-dialog,
+.admin-resource-linked-dialog.el-dialog,
+.admin-resource-external-dialog.el-dialog {
+  margin-bottom: 0;
+  border-radius: 8px;
+  overflow: hidden;
+
+  .el-dialog__header {
+    margin-right: 0;
+    padding: 18px 24px;
+    border-bottom: 1px solid #f0f0f0;
+  }
+
+  .el-dialog__title {
+    color: rgba(0, 0, 0, .88);
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .el-dialog__body {
+    padding: 20px 24px;
+    background: #fafafa;
+  }
+
+  .el-dialog__footer {
+    padding: 12px 24px;
+    background: #fff;
+    border-top: 1px solid #f0f0f0;
+  }
+
+  .dialog-footer {
+    display: inline-flex;
+    justify-content: flex-end;
+    gap: 8px;
+    width: 100%;
+
+    .el-button {
+      border-radius: 6px;
+    }
+
+    .el-button--primary {
+      background: #1677ff;
+      border-color: #1677ff;
+      box-shadow: 0 2px 0 rgba(5, 145, 255, .1);
+
+      &:hover {
+        background: #4096ff;
+        border-color: #4096ff;
+      }
+    }
+  }
+}

@@ -1,0 +1,918 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { dirname, resolve } from 'node:path'
+import { SourceTextModule, SyntheticModule, createContext } from 'node:vm'
+import test from 'node:test'
+import { applyResourcePermissions } from '../src/platform/adminx/utils/resource-permissions.js'
+import { removeUploadedFile } from '../src/platform/adminx/utils/upload-removal.js'
+import { initialFilterValue, serializeFilters } from '../src/platform/adminx/utils/filter-utils.js'
+import { normalizeCascaderValue } from '../src/platform/adminx/utils/cascader-utils.js'
+import { buildAreaOptions, normalizeAreaValues } from '../src/platform/adminx/utils/area-utils.js'
+
+const sourceDir = fileURLToPath(new URL('../src/platform/adminx/composables/', import.meta.url))
+const ref = value => ({ value })
+
+test('filter ranges retain zero and one-sided bounds in list/export parameters', async () => {
+  const fields = [
+    { field: 'price', type: 'number_range', operator: 'between', props: { rangeParams: { start: 'min', end: 'max' } } },
+    { field: 'createdAt', type: 'date_range', operator: 'between', props: { rangeParams: { start: 'from', end: 'to' } } },
+    { field: 'status', type: 'radio' }, { field: 'kind', type: 'checkbox' }
+  ]
+  const schema = { grid: { quickSearch: ['name'] }, filter: { scopes: [{ name: 'pending' }] } }
+  const model = { price: [0, null], createdAt: [null, '2026-11-03'], status: 0, kind: [0, 2], _search: 'needle', _scope: 'pending', forged: 'ignored' }
+  assert.deepEqual(serializeFilters(fields, model, schema), { min: 0, to: '2026-11-03', status: 0, kind: [0, 2], _search: 'needle', _scope: 'pending' })
+  const module = await loadComposable('useAdminResourceList.js', { getAdminxList: async () => ({ list: [] }), batchDeleteAdminxRecords() {} })
+  const fixture = listFixture()
+  fixture.filterFields.value = fields
+  fixture.schema.value = schema
+  fixture.searchForm = model
+  const list = module.useAdminResourceList(fixture)
+  const params = list.buildQueryParamsWithoutPage()
+  assert.equal(params.min, 0)
+  assert.equal(params.to, '2026-11-03')
+  assert.equal(params._search, 'needle')
+  assert.equal(params._scope, 'pending')
+  assert.equal(params.page, undefined)
+  assert.equal(params.forged, undefined)
+})
+
+test('filter defaults and query initialization support ranges and typed options', () => {
+  const range = { field: 'price', type: 'number_range', operator: 'between', default: [0, 100], props: { rangeParams: { start: 'min', end: 'max' } } }
+  assert.deepEqual(initialFilterValue(range, { max: '0' }), [null, 0])
+  assert.deepEqual(initialFilterValue(range, {}), [0, 100])
+  const copy = initialFilterValue(range, {})
+  copy[0] = 20
+  assert.equal(range.default[0], 0)
+  assert.equal(initialFilterValue({ field: 'status', type: 'radio', default: 0 }, {}), 0)
+  assert.equal(initialFilterValue({ field: 'status', type: 'radio', options: [{ value: 0, label: '禁用' }] }, { status: '0' }), 0)
+  assert.deepEqual(initialFilterValue({ field: 'kind', type: 'checkbox', options: [{ value: 0 }, { value: 2 }] }, { kind: ['0', '2'] }), [0, 2])
+  assert.equal(initialFilterValue({ field: 'active', type: 'switch' }, {}), null)
+  assert.equal(initialFilterValue({ field: 'active', type: 'switch' }, { active: '0' }), 0)
+  assert.deepEqual(serializeFilters([], { _scope: 'forged', _search: 'ignored' }, {}), {})
+})
+
+test('cascader filters use typed node IDs and serialize multiple values without paths', () => {
+  const options = [{ value: 10, label: '商品', children: [{ value: 0, label: '默认' }, { value: 2, label: '数码' }] }]
+  const single = { field: 'categoryId', type: 'cascader', options }
+  const multiple = { field: 'categoryIds', type: 'cascader', options, props: { multiple: true } }
+  assert.equal(initialFilterValue(single, { categoryId: '0' }), 0)
+  assert.deepEqual(initialFilterValue(multiple, { categoryIds: ['0', '2'] }), [0, 2])
+  assert.deepEqual(initialFilterValue({ ...multiple, default: [0] }), [0])
+  assert.deepEqual(serializeFilters([single, multiple], { categoryId: 0, categoryIds: [0, 2] }, {}), { categoryId: 0, categoryIds: [0, 2] })
+  assert.deepEqual(serializeFilters([single, multiple], { categoryId: '', categoryIds: [] }, {}), {})
+  assert.deepEqual(normalizeCascaderValue(multiple, '0,2'), [0, 2])
+})
+
+test('cascader forms round-trip single IDs and comma-separated multiple IDs', async () => {
+  const utils = await loadComposable('../utils/admin-resource-utils.js', {})
+  const options = [{ value: 10, children: [{ value: 0 }, { value: 2 }] }]
+  const single = { field: 'categoryId', type: 'cascader', options }
+  const multiple = { field: 'categoryIds', type: 'cascader', options, props: { multiple: true } }
+  assert.equal(utils.getEmptyFormValue(single), '')
+  assert.deepEqual(Array.from(utils.getEmptyFormValue(multiple)), [])
+  assert.equal(utils.normalizeFormFieldValue(single, '0'), 0)
+  const values = utils.normalizeFormFieldValue(multiple, '0,2')
+  assert.deepEqual(Array.from(values), [0, 2])
+  assert.equal(utils.normalizeSubmitValue(single, 0), 0)
+  assert.equal(utils.normalizeSubmitValue(multiple, values), '0,2')
+  assert.equal(utils.normalizeSubmitValue(single, null), '')
+  assert.equal(utils.normalizeSubmitValue(multiple, null), '')
+  const area = { type: 'cascader', props: { area: true, targetFields: ['province', 'city', 'district'] } }
+  assert.deepEqual(Array.from(utils.getEmptyFormValue(area)), [])
+  const areaModel = {}
+  utils.initAreaModel(area, areaModel, { province: '11', city: '1101', district: '110101' })
+  const areaPayload = utils.buildSubmitPayload([area], areaModel)
+  assert.equal(areaPayload.province, '11')
+  assert.equal(areaPayload.city, '1101')
+  assert.equal(areaPayload.district, '110101')
+  assert.equal(Object.keys(areaPayload).length, 3)
+})
+
+test('field write restrictions omit scalar and mapped values from form submission', async () => {
+  const { buildSubmitPayload } = await loadComposable('../utils/admin-resource-utils.js', {})
+  const fields = [
+    { field: 'stock', type: 'number', writeDenied: true },
+    { field: 'period', type: 'date_range', writeDenied: true, props: { rangeFields: ['startAt', 'endAt'] } },
+    { field: 'price', type: 'number' }
+  ]
+  const payload = buildSubmitPayload(fields, { stock: 17, startAt: '2026-11-25', endAt: '2026-11-26', price: 12 })
+  assert.deepEqual({ ...payload }, { price: 12 })
+})
+
+test('file objects submit only storage references, including nested media', async () => {
+  const { buildSubmitPayload } = await loadComposable('../utils/admin-resource-utils.js', {})
+  const fields = [{ field: 'cover', type: 'image' }, { field: 'rows', type: 'table' }]
+  const file = { ref: 'local://upload/a.png', url: '/upload/a.png' }
+  const payload = buildSubmitPayload(fields, { cover: file, rows: [{ cover: file, link: 'https://example.com' }] })
+  assert.equal(payload.cover, 'local://upload/a.png')
+  assert.equal(JSON.stringify(payload.rows), JSON.stringify([{ cover: 'local://upload/a.png', link: 'https://example.com' }]))
+})
+
+test('every built-in area leaf has a three-column path including Hong Kong and Macau', async () => {
+  const data = JSON.parse(await readFile(new URL('../node_modules/china-area-data/data.json', import.meta.url), 'utf8'))
+  const options = buildAreaOptions(data)
+  const paths = []
+  const visit = (nodes, path = []) => nodes.forEach(node => {
+    const next = [...path, node.value]
+    if (node.children?.length) visit(node.children, next)
+    else paths.push(next)
+  })
+  visit(options)
+  assert.ok(paths.length > 3000)
+  assert.ok(paths.every(path => path.length === 3))
+  const special = paths.filter(path => ['香港特别行政区', '澳门特别行政区'].includes(path[0]))
+  assert.equal(special.length, 26)
+  assert.ok(special.every(path => path[0] === path[1] && path[2]))
+})
+
+test('area initialization and submission preserve the three declared columns', async () => {
+  const utils = await loadComposable('../utils/admin-resource-utils.js', {})
+  const area = { field: 'province', type: 'cascader', props: { area: true, targetFields: ['province', 'city', 'district'] } }
+  for (const [province, district] of [['香港特别行政区', '中西區'], ['澳门特别行政区', '花地瑪堂區']]) {
+    const canonical = [province, province, district]
+    assert.deepEqual(normalizeAreaValues([province, district]), [province, district, ''])
+    assert.deepEqual(normalizeAreaValues(canonical), canonical)
+    const model = {}
+    utils.initAreaModel(area, model, { province, city: province, district })
+    assert.deepEqual([model.province, model.city, model.district], canonical)
+    const payload = utils.buildSubmitPayload([area], { province, city: province, district })
+    assert.deepEqual([payload.province, payload.city, payload.district], canonical)
+  }
+  assert.deepEqual(normalizeAreaValues(['北京市', '市辖区', '东城区']), ['北京市', '市辖区', '东城区'])
+  assert.deepEqual(normalizeAreaValues(['香港特别行政区', '香港特别行政区', '']), ['香港特别行政区', '香港特别行政区', ''])
+  assert.deepEqual(normalizeAreaValues([]), ['', '', ''])
+})
+
+test('schema honors the configured expanded filter panel', async () => {
+  const module = await loadComposable('useAdminResourceSchema.js', { getAdminxSchema: async () => ({ schema: { filter: { expanded: true } } }) })
+  const expanded = ref(false)
+  const loader = module.useAdminResourceSchema({
+    filterFields: ref([]), formFields: ref([]), formModel: {}, isSearchExpanded: expanded,
+    initColumnVisibility() {}, loadError: ref(''), loading: ref(false),
+    loadList: async () => {}, invalidateList() {}, loadSelectOptionFields: async () => {},
+    pagination: { page: 1, pageSize: 20 }, resetSearchForm() {},
+    schema: ref(null), schemaUrl: ref('/schema'), searchForm: {}, sortState: {}
+  })
+  await loader.loadSchema()
+  assert.equal(expanded.value, true)
+})
+
+test('attachment deletion requests the resource endpoint and propagates permission failures', async () => {
+  let sent
+  await removeUploadedFile('/test/upload/', 'local://upload/image.png', async input => { sent = input; return {} })
+  assert.equal(sent.url, '/test/upload/delete')
+  assert.equal(sent.data.ref, 'local://upload/image.png')
+  await assert.rejects(removeUploadedFile('/test/upload', 'local://upload/file.png', async () => {
+    throw new Error('permission denied')
+  }), /permission denied/)
+  await removeUploadedFile('/test/upload', 'data:image/png;base64,AAAA', () => assert.fail('unsaved image has no server file'))
+})
+
+function deferred() {
+  let resolve, reject
+  const promise = new Promise((yes, no) => { resolve = yes; reject = no })
+  return { promise, resolve, reject }
+}
+
+// Load the production composables unchanged, substituting only HTTP and UI
+// dependencies. No browser, bundler, or live backend is needed.
+async function loadComposable(filename, api, globals = {}, overrides = {}) {
+  const context = createContext({
+    console: { error() {} }, Blob, AbortController,
+    window: { clearTimeout, setTimeout, URL: { createObjectURL: () => 'blob:test', revokeObjectURL() {} } },
+    document: { createElement: () => ({ click() {} }), body: { appendChild() {}, removeChild() {} } },
+    ...globals
+  })
+  const cache = new Map()
+  const mocks = {
+    '@/platform/adminx/api/adminx': api,
+    '@/common/http/request': { isAuthExpiredError: () => false, default() {} },
+    'element-plus': { ElMessage: { success() {}, error() {} }, ElMessageBox: {} },
+    'vue': { ref, computed: getter => ({ get value() { return getter() } }) },
+    ...overrides
+  }
+  async function load(path) {
+    if (cache.has(path)) return cache.get(path)
+    const module = new SourceTextModule(await readFile(path, 'utf8'), { context, identifier: path })
+    cache.set(path, module)
+    await module.link(async (specifier, parent) => {
+      if (mocks[specifier]) {
+        const exports = mocks[specifier]
+        return new SyntheticModule(Object.keys(exports), function () {
+          for (const [key, value] of Object.entries(exports)) this.setExport(key, value)
+        }, { context })
+      }
+      return load(resolve(dirname(parent.identifier), specifier.endsWith('.js') ? specifier : `${specifier}.js`))
+    })
+    return module
+  }
+  const module = await load(resolve(sourceDir, filename))
+  await module.evaluate()
+  return module.namespace
+}
+
+function listFixture() {
+  return {
+    baseUrl: ref('/first'), listUrl: ref('/first/list'),
+    filterFields: ref([]), gridFooter: ref(null), gridHeader: ref(null),
+    loadError: ref(''), loading: ref(false),
+    hasLoadedList: ref(false),
+    pagination: { page: 1, pageSize: 20, total: 0 }, props: {},
+    resetSearchForm() {}, schema: ref(null), searchForm: {},
+    selectedRows: ref([]), sortState: {}, tableData: ref([])
+  }
+}
+
+test('resource buttons and inline editing follow query/update/delete/export permissions', () => {
+  const schema = {
+    permission: 'admin:shop:goods',
+    actions: { create: true, edit: true, delete: true, batchDelete: true, detail: true, export: true },
+    export: { enabled: true }, grid: { columns: [{ field: 'name', editable: true }] }
+  }
+  const readonly = applyResourcePermissions(schema, permission => permission.endsWith(':query'))
+  assert.equal(readonly.actions.detail, true)
+  for (const action of ['create', 'edit', 'delete', 'batchDelete', 'export']) assert.equal(readonly.actions[action], false)
+  assert.equal(readonly.grid.columns[0].editable, false)
+  assert.equal(readonly.export.enabled, false)
+  const editor = applyResourcePermissions(schema, permission => /:(query|update)$/.test(permission))
+  assert.equal(editor.actions.edit, true)
+  assert.equal(editor.grid.columns[0].editable, true)
+  assert.equal(editor.actions.create, false)
+  assert.equal(editor.actions.delete, false)
+  const disabled = applyResourcePermissions({ ...schema, actions: { ...schema.actions, edit: false } }, () => true)
+  assert.equal(disabled.grid.columns[0].editable, false)
+  assert.equal(schema.grid.columns[0].editable, true)
+  assert.equal(schema.actions.delete, true)
+})
+
+test('inline saves carry client lock tokens and refresh hook-transformed values', async () => {
+  let submitted, reloads = 0
+  const module = await loadComposable('useAdminResourceInlineEdit.js', {
+    updateAdminxInlineCell: async (url, id, input) => {
+      submitted = { url, id, input }
+      return { message: 'hook result' }
+    }
+  })
+  const inlineEdit = { rowId: 1, field: 'name', value: 'changed', saving: false }
+  const editor = module.useAdminResourceInlineEdit({
+    baseUrl: ref('/test'), formFields: ref([{ field: 'updatedAt', optimisticLock: true }]),
+    inlineEdit, loadSelectOptionFields: async () => {}, loadList: async () => { reloads++ }
+  })
+  await editor.submitInlineEdit({ id: 1, name: 'old', updatedAt: 'client-token' }, { field: 'name' })
+  assert.equal(submitted.input.locks.updatedAt, 'client-token')
+  assert.equal(submitted.input.value, 'changed')
+  assert.equal(reloads, 1)
+  assert.equal(inlineEdit.saving, false)
+})
+
+function formFixture() {
+  return {
+    actionContext: ref(null), actionDialogVisible: ref(false), actionSubmitting: ref(false),
+    currentAction: ref(null), currentActionRow: ref(null), actionFormFields: ref([{ field: 'name', type: 'text' }]),
+    actionFormModel: {}, actionFormRef: ref({ validate: async () => {}, clearValidate() {} }),
+    searchForm: {}, selectedRows: ref([]), visibleFormFields: ref([]), visibleActionFormFields: ref([]),
+    baseUrl: ref('/resource'), schema: ref({}), activeQuery: ref({}),
+    formFields: ref([{ field: 'name', type: 'text' }]), formModel: {},
+    dialogMode: ref(''), dialogVisible: ref(false), editingId: ref(null),
+    formRef: ref({ validate: async () => {}, clearValidate() {} }),
+    submitting: ref(false), loadList() {}, loadSelectOptionFields: async () => {},
+    showActionResultDialog: () => false
+  }
+}
+
+function actionFixture() {
+  const fixture = formFixture()
+  return Object.assign(fixture, {
+    resetActionResultDialog() {},
+    resetActionFormModel(action, row) {
+      Object.keys(fixture.actionFormModel).forEach(key => { delete fixture.actionFormModel[key] })
+      fixture.actionFormModel.name = row?.name || 'default'
+      fixture.actionFormFields.value = action.form.fields
+    }
+  })
+}
+
+const actionApi = {
+  getAdminxDetail() {}, createAdminxRecord() {}, updateAdminxRecord() {}, deleteAdminxRecord() {}, runAdminxAction() {}
+}
+
+test('resource invalidation stops pending row, header and batch confirmations', async () => {
+  for (const scope of ['row', 'header', 'batch']) {
+    const confirmation = deferred(), calls = []
+    const module = await loadComposable('useAdminResourceActions.js', { runAdminxAction: (...args) => { calls.push(args); return {} } }, {}, {
+      'element-plus': { ElMessage: {}, ElMessageBox: { confirm: () => confirmation.promise } }
+    })
+    const fixture = actionFixture(), actions = module.useAdminResourceActions(fixture)
+    fixture.selectedRows.value = [{ id: 7 }]
+    const action = { name: 'approve', scope, confirm: 'confirm?' }
+    const pending = scope === 'row' ? actions.handleRowAction(action, { id: 7 })
+      : scope === 'batch' ? actions.handleBatchAction(action) : actions.handleHeaderAction(action)
+    actions.invalidateActions() // Same URL can also represent a new query/resource instance.
+    confirmation.resolve()
+    await pending
+    assert.equal(calls.length, 0)
+  }
+})
+
+test('batch confirmation retains the original selection and ignores stale responses', async () => {
+  const confirmation = deferred(), response = deferred(), calls = []
+  let loads = 0
+  const module = await loadComposable('useAdminResourceActions.js', { runAdminxAction: (...args) => { calls.push(args); return response.promise } }, {}, {
+    'element-plus': { ElMessage: { success() {} }, ElMessageBox: { confirm: () => confirmation.promise } }
+  })
+  const fixture = actionFixture()
+  fixture.loadList = () => { loads++ }
+  const boundActions = module.useAdminResourceActions(fixture)
+  fixture.selectedRows.value = [{ id: 7 }]
+  fixture.searchForm.status = [0, 1]
+  const pending = boundActions.handleBatchAction({ name: 'approve', scope: 'batch', confirm: 'confirm?' })
+  fixture.selectedRows.value = [{ id: 9 }]
+  fixture.searchForm.status.push(2)
+  confirmation.resolve()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(Array.from(calls[0][2].ids), [7])
+  assert.deepEqual(Array.from(calls[0][2].filters.status), [0, 1])
+  assert.equal(calls[0][0], '/resource')
+  boundActions.invalidateActions()
+  response.resolve({ message: 'old action' })
+  await pending
+  assert.equal(loads, 0)
+})
+
+test('action dialog result takes precedence over message and immediate refresh', async () => {
+  const dialog = {
+    title: '查询有效余额',
+    summary: [
+      { label: '账面余额', value: '30' },
+      { label: '有效余额', value: '20' }
+    ]
+  }
+  const toasts = []
+  let loads = 0, resets = 0
+  const module = await loadComposable('useAdminResourceActions.js', {
+    runAdminxAction: async () => ({ dialog, message: '不应显示', refreshGrid: true })
+  }, {}, {
+    'element-plus': { ElMessage: { success: message => { toasts.push(message) } }, ElMessageBox: {} }
+  })
+  const fixture = actionFixture()
+  fixture.loadList = () => { loads++ }
+  fixture.resetActionResultDialog = () => { resets++ }
+  fixture.showActionResultDialog = response => {
+    fixture.presentedDialog = response?.dialog
+    return Boolean(response?.dialog)
+  }
+  const actions = module.useAdminResourceActions(fixture)
+  await actions.handleRowAction({ name: 'queryValidBalance', scope: 'row' }, { id: 7 })
+  assert.equal(fixture.presentedDialog, dialog)
+  assert.equal(toasts.length, 0)
+  assert.equal(loads, 0)
+  actions.invalidateActions()
+  assert.equal(resets, 2)
+})
+
+test('action result dialog refreshes once only when closed by the user', async () => {
+  let loads = 0
+  const module = await loadComposable('useAdminActionResult.js', {})
+  const result = module.useAdminActionResult(() => { loads++ })
+  const refreshDialog = { title: '导入完成', refreshOnClose: true, summary: [] }
+
+  assert.equal(result.show({ dialog: refreshDialog }), true)
+  assert.equal(result.visible.value, true)
+  result.visible.value = false
+  result.handleClosed(refreshDialog)
+  assert.equal(loads, 1)
+  assert.equal(result.dialog.value, null)
+
+  const quietDialog = { title: '查询结果', refreshOnClose: false, summary: [] }
+  result.show({ dialog: quietDialog })
+  result.visible.value = false
+  result.handleClosed(quietDialog)
+  assert.equal(loads, 1)
+
+  const staleDialog = { title: '旧结果', refreshOnClose: true, summary: [] }
+  result.show({ dialog: staleDialog })
+  result.reset()
+  result.handleClosed(staleDialog)
+  assert.equal(loads, 1)
+  assert.equal(result.visible.value, false)
+  assert.equal(result.dialog.value, null)
+})
+
+test('late action options cannot overwrite a new dialog or reopen after invalidation', async () => {
+  const options = deferred()
+  const module = await loadComposable('useAdminResourceActions.js', { runAdminxAction() {} })
+  const fixture = actionFixture()
+  fixture.loadSelectOptionFields = async (_fields, model) => {
+    if (model.name === 'old') { await options.promise; model.name = 'stale' }
+  }
+  const actions = module.useAdminResourceActions(fixture)
+  const action = { name: 'approve', form: { fields: [{ field: 'name', type: 'text' }] } }
+  const pending = actions.handleRowAction(action, { id: 1, name: 'old' })
+  await actions.handleRowAction(action, { id: 2, name: 'new' })
+  options.resolve()
+  await pending
+  assert.equal(fixture.actionFormModel.name, 'new')
+  assert.equal(fixture.currentActionRow.value.id, 2)
+  actions.invalidateActions()
+  assert.equal(fixture.actionDialogVisible.value, false)
+  assert.equal(fixture.currentAction.value, null)
+})
+
+test('action submit stops after resource switches during validation, confirmation or upload', async () => {
+  for (const phase of ['validation', 'confirmation', 'upload']) {
+    const gate = deferred(), calls = [], uploads = []
+    const fixture = actionFixture()
+    const overrides = {
+      'element-plus': { ElMessage: { success() {} }, ElMessageBox: { confirm: () => gate.promise } },
+      '@/common/http/request': { isAuthExpiredError: () => false, default: request => { uploads.push(request); return gate.promise } }
+    }
+    const formModule = await loadComposable('useAdminResourceForm.js', { ...actionApi, runAdminxAction: (...args) => { calls.push(args); return {} } }, {}, overrides)
+    const actionsModule = await loadComposable('useAdminResourceActions.js', { runAdminxAction() {} })
+    const actions = actionsModule.useAdminResourceActions(fixture)
+    const action = { name: 'approve', form: { fields: fixture.actionFormFields.value }, ...(phase === 'confirmation' ? { confirm: 'confirm?' } : {}) }
+    await actions.handleRowAction(action, { id: 7, name: phase === 'upload' ? 'data:image/png;base64,dGVzdA==' : 'original' })
+    if (phase === 'validation') fixture.actionFormRef.value.validate = () => gate.promise
+    const form = formModule.useAdminResourceForm(fixture)
+    const pending = form.handleActionSubmit()
+    await new Promise(resolve => setImmediate(resolve))
+    actions.invalidateActions()
+    fixture.baseUrl.value = '/other-resource'
+    gate.resolve({ url: '/uploaded.png' })
+    await pending
+    assert.equal(calls.length, 0, phase)
+    assert.equal(fixture.actionSubmitting.value, false)
+    if (phase === 'upload') assert.equal(uploads[0].url, '/resource/action/approve/upload')
+  }
+})
+
+test('old action completion cannot close or unlock a newer action dialog', async () => {
+  const response = deferred(), calls = []
+  let loads = 0
+  const fixture = actionFixture()
+  fixture.loadList = () => { loads++ }
+  const actionsModule = await loadComposable('useAdminResourceActions.js', { runAdminxAction() {} })
+  const formModule = await loadComposable('useAdminResourceForm.js', {
+    ...actionApi, runAdminxAction: (...args) => { calls.push(args); return response.promise }
+  })
+  const actions = actionsModule.useAdminResourceActions(fixture), form = formModule.useAdminResourceForm(fixture)
+  const action = { name: 'approve', form: { fields: fixture.actionFormFields.value } }
+  await actions.handleRowAction(action, { id: 7, name: 'original' })
+  const pending = form.handleActionSubmit()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(calls[0][2].id, 7)
+  assert.equal(calls[0][2].payload.name, 'original')
+  actions.invalidateActions()
+  await actions.handleRowAction(action, { id: 9, name: 'new' })
+  fixture.actionSubmitting.value = true
+  response.resolve({ message: 'old response' })
+  await pending
+  assert.equal(fixture.actionDialogVisible.value, true)
+  assert.equal(fixture.actionSubmitting.value, true)
+  assert.equal(fixture.currentActionRow.value.id, 9)
+  assert.equal(loads, 0)
+})
+
+test('current action form submits once and closes normally after success', async () => {
+  const fixture = actionFixture(), calls = []
+  let loads = 0
+  fixture.loadList = () => { loads++ }
+  fixture.selectedRows.value = [{ id: 7 }, { id: 8 }]
+  const actionsModule = await loadComposable('useAdminResourceActions.js', { runAdminxAction() {} })
+  const formModule = await loadComposable('useAdminResourceForm.js', {
+    ...actionApi, runAdminxAction: async (...args) => { calls.push(args); return {} }
+  })
+  const actions = actionsModule.useAdminResourceActions(fixture), form = formModule.useAdminResourceForm(fixture)
+  await actions.handleBatchAction({ name: 'approve', scope: 'batch', form: { fields: fixture.actionFormFields.value } })
+  fixture.selectedRows.value = [{ id: 9 }]
+  fixture.actionFormModel.name = 'reason'
+  const submit = form.handleActionSubmit()
+  await form.handleActionSubmit()
+  await submit
+  assert.equal(calls.length, 1)
+  assert.deepEqual(Array.from(calls[0][2].ids), [7, 8])
+  assert.equal(calls[0][2].payload.name, 'reason')
+  assert.equal(fixture.actionDialogVisible.value, false)
+  assert.equal(fixture.actionSubmitting.value, false)
+  assert.equal(loads, 1)
+})
+
+test('form action result dialog closes the form and defers refresh until dialog close', async () => {
+  const fixture = actionFixture()
+  const dialog = { title: '导入完成', refreshOnClose: true, summary: [] }
+  let loads = 0, presented
+  fixture.loadList = () => { loads++ }
+  fixture.showActionResultDialog = response => {
+    if (!response?.dialog) return false
+    presented = response.dialog
+    return true
+  }
+  const actionsModule = await loadComposable('useAdminResourceActions.js', { runAdminxAction() {} })
+  const formModule = await loadComposable('useAdminResourceForm.js', {
+    ...actionApi,
+    runAdminxAction: async () => ({ dialog, message: '不应显示', refreshGrid: true })
+  })
+  const actions = actionsModule.useAdminResourceActions(fixture), form = formModule.useAdminResourceForm(fixture)
+  await actions.handleRowAction({
+    name: 'import',
+    form: { fields: [{ field: 'name', type: 'text' }] }
+  }, { id: 7, name: 'file.xlsx' })
+  await form.handleActionSubmit()
+  assert.equal(fixture.actionDialogVisible.value, false)
+  assert.equal(presented, dialog)
+  assert.equal(loads, 0)
+})
+
+test('late edit details cannot overwrite a newer row or its save payload', async () => {
+  const first = deferred(), second = deferred(), saved = []
+  const module = await loadComposable('useAdminResourceForm.js', {
+    getAdminxDetail: (_url, id) => id === 1 ? first.promise : second.promise,
+    updateAdminxRecord: async (_url, id, payload) => { saved.push({ id, payload }); return {} },
+    createAdminxRecord() {}, deleteAdminxRecord() {}, runAdminxAction() {}
+  })
+  const fixture = formFixture(), form = module.useAdminResourceForm(fixture)
+  const a = form.handleEdit({ id: 1 }), b = form.handleEdit({ id: 2 })
+  await form.handleSubmit()
+  assert.equal(saved.length, 0)
+  second.resolve({ name: 'row B' })
+  await b
+  first.resolve({ name: 'row A' })
+  await a
+  await form.handleSubmit()
+  assert.equal(fixture.formModel.name, 'row B')
+  assert.equal(saved[0].id, 2)
+  assert.equal(saved[0].payload.name, 'row B')
+})
+
+test('late edit option initialization uses an isolated model', async () => {
+  const options = deferred()
+  const module = await loadComposable('useAdminResourceForm.js', {
+    getAdminxDetail: async (_url, id) => ({ name: `row ${id}` }),
+    updateAdminxRecord() {}, createAdminxRecord() {}, deleteAdminxRecord() {}, runAdminxAction() {}
+  })
+  const fixture = formFixture()
+  fixture.loadSelectOptionFields = async (_fields, model) => {
+    if (model.name === 'row 1') { await options.promise; model.name = 'stale options' }
+  }
+  const form = module.useAdminResourceForm(fixture)
+  const a = form.handleEdit({ id: 1 })
+  await new Promise(resolve => setImmediate(resolve))
+  await form.handleEdit({ id: 2 })
+  options.resolve()
+  await a
+  assert.equal(fixture.formModel.name, 'row 2')
+  assert.equal(fixture.editingId.value, 2)
+  assert.equal(form.formLoading.value, false)
+})
+
+test('late detail responses cannot replace a newer detail or reopen an invalidated dialog', async () => {
+  const first = deferred(), invalidated = deferred()
+  const module = await loadComposable('useAdminResourceForm.js', {
+    ...actionApi,
+    getAdminxDetail: (_url, id) => ({ 1: first.promise, 2: { name: 'row B' }, 3: invalidated.promise })[id]
+  })
+  const fixture = Object.assign(formFixture(), {
+    detailFields: ref([{ field: 'name', type: 'text' }]), detailModel: {}, detailVisible: ref(false)
+  })
+  const form = module.useAdminResourceForm(fixture)
+  const a = form.handleDetail({ id: 1 })
+  await form.handleDetail({ id: 2 })
+  first.resolve({ name: 'row A' })
+  await a
+  assert.equal(fixture.detailModel.name, 'row B')
+
+  fixture.detailVisible.value = false
+  const c = form.handleDetail({ id: 3 })
+  form.invalidateDetailRequests()
+  invalidated.resolve({ name: 'row C' })
+  await c
+  assert.equal(fixture.detailVisible.value, false)
+})
+
+test('closing a form invalidates pending details and pending submit validation', async () => {
+  const first = deferred(), validation = deferred()
+  let writes = 0
+  const module = await loadComposable('useAdminResourceForm.js', {
+    getAdminxDetail: (_url, id) => id === 1 ? first.promise : Promise.resolve({ name: 'row B' }),
+    updateAdminxRecord: async () => { writes++; return {} },
+    createAdminxRecord() {}, deleteAdminxRecord() {}, runAdminxAction() {}
+  })
+  const fixture = formFixture(), form = module.useAdminResourceForm(fixture)
+  const a = form.handleEdit({ id: 1 })
+  form.handleDialogClose()
+  first.resolve({ name: 'row A' })
+  await a
+  assert.equal(fixture.dialogVisible.value, false)
+  await form.handleEdit({ id: 2 })
+  fixture.formRef.value.validate = () => validation.promise
+  const submit = form.handleSubmit()
+  form.invalidateFormRequests()
+  validation.resolve()
+  await submit
+  assert.equal(writes, 0)
+})
+
+test('mapped date ranges initialize validation values and submit only target fields', async () => {
+  const utils = await loadComposable('../utils/admin-resource-utils.js', {})
+  const rangeUtils = await loadComposable('../utils/admin-form-utils.js', {})
+  const field = { field: 'activeTime', type: 'datetime_range', required: true, props: { rangeFields: ['startAt', 'endAt'] } }
+  const model = {}
+  rangeUtils.initDateRangeModel(field, model, { startAt: '2026-11-01', endAt: '2026-11-03' })
+  assert.deepEqual(Array.from(model.activeTime), ['2026-11-01', '2026-11-03'])
+  const payload = utils.buildSubmitPayload([field], model)
+  assert.equal(payload.startAt, '2026-11-01')
+  assert.equal(payload.endAt, '2026-11-03')
+  assert.equal(payload.activeTime, undefined)
+  rangeUtils.initDateRangeModel(field, model, {})
+  assert.equal(model.activeTime.length, 0)
+})
+
+test('superseded and invalidated list requests abort their network signal', async () => {
+  const pending = [deferred(), deferred()]
+  const signals = []
+  const module = await loadComposable('useAdminResourceList.js', {
+    getAdminxList: (_url, _params, signal) => {
+      signals.push(signal)
+      return pending[signals.length - 1].promise
+    },
+    batchDeleteAdminxRecords() {}
+  })
+  const fixture = listFixture()
+  const loader = module.useAdminResourceList(fixture)
+  const first = loader.loadList()
+  const second = loader.loadList()
+  assert.equal(signals[0].aborted, true)
+  assert.equal(signals[1].aborted, false)
+  loader.invalidateList()
+  assert.equal(signals[1].aborted, true)
+  pending[0].reject(new Error('canceled'))
+  pending[1].reject(new Error('canceled'))
+  await Promise.all([first, second])
+  assert.equal(fixture.loading.value, false)
+  assert.equal(fixture.loadError.value, '')
+})
+
+test('old list completion cannot overwrite results or end the current loading state', async () => {
+  const first = deferred(), second = deferred()
+  const queue = [first, second]
+  const module = await loadComposable('useAdminResourceList.js', {
+    getAdminxList: () => queue.shift().promise, batchDeleteAdminxRecords() {}
+  })
+  const fixture = listFixture()
+  const loader = module.useAdminResourceList(fixture)
+  const a = loader.loadList(), b = loader.loadList()
+  first.resolve({ list: [{ id: 1 }], total: 1 })
+  await a
+  assert.equal(fixture.tableData.value.length, 0)
+  assert.equal(fixture.loading.value, true)
+  second.resolve({ list: [{ id: 2 }], total: 2 })
+  await b
+  assert.equal(fixture.tableData.value[0].id, 2)
+  assert.equal(fixture.pagination.total, 2)
+  assert.equal(fixture.loading.value, false)
+})
+
+test('old list errors do not replace a newer successful result', async () => {
+  const first = deferred(), second = deferred()
+  const queue = [first, second]
+  const module = await loadComposable('useAdminResourceList.js', {
+    getAdminxList: () => queue.shift().promise, batchDeleteAdminxRecords() {}
+  })
+  const fixture = listFixture()
+  const loader = module.useAdminResourceList(fixture)
+  const a = loader.loadList(), b = loader.loadList()
+  second.resolve({ list: [{ id: 2 }] })
+  await b
+  first.reject(new Error('old error'))
+  await a
+  assert.equal(fixture.loadError.value, '')
+  assert.equal(fixture.tableData.value[0].id, 2)
+})
+
+test('manual list refresh replaces the previous success message without a repeat count', async () => {
+  const messages = []
+  const module = await loadComposable('useAdminResourceList.js', {
+    getAdminxList: async () => ({ list: [] }), batchDeleteAdminxRecords() {}
+  }, {}, {
+    'element-plus': {
+      ElMessage: {
+        success(message) {
+          const entry = { message, closed: false }
+          messages.push(entry)
+          return { close: () => { entry.closed = true } }
+        },
+        warning() {},
+        error() {}
+      },
+      ElMessageBox: {}
+    }
+  })
+  const fixture = listFixture()
+  const loader = module.useAdminResourceList(fixture)
+
+  await loader.loadList({ notifyOnSuccess: true })
+  await loader.loadList({ notifyOnSuccess: true })
+
+  assert.deepEqual(messages.map(message => message.message), ['列表已刷新', '列表已刷新'])
+  assert.equal(messages[0].closed, true)
+  assert.equal(messages[1].closed, false)
+})
+
+test('resource invalidation rejects late responses even when the URL is unchanged', async () => {
+  const pending = deferred()
+  const module = await loadComposable('useAdminResourceList.js', {
+    getAdminxList: () => pending.promise, batchDeleteAdminxRecords() {}
+  })
+  const fixture = listFixture()
+  const loader = module.useAdminResourceList(fixture)
+  const request = loader.loadList()
+  loader.invalidateList()
+  pending.resolve({ list: [{ id: 1 }] })
+  await request
+  assert.equal(fixture.tableData.value.length, 0)
+  assert.equal(fixture.loading.value, false)
+})
+
+test('schema loading only initializes and loads the latest resource', async () => {
+  const first = deferred(), second = deferred()
+  const queue = [first, second]
+  const module = await loadComposable('useAdminResourceSchema.js', { getAdminxSchema: () => queue.shift().promise })
+  let listLoads = 0, invalidations = 0
+  const fixture = {
+    filterFields: ref([]), formFields: ref([]), formModel: {},
+    initColumnVisibility() {}, loadError: ref(''), loading: ref(false),
+    loadList: async () => { listLoads++ }, invalidateList: () => { invalidations++ },
+    loadSelectOptionFields: async () => {}, pagination: { page: 5, pageSize: 20 },
+    resetSearchForm() {}, schema: ref(null), schemaUrl: ref('/schema'), searchForm: {}, sortState: {}
+  }
+  const loader = module.useAdminResourceSchema(fixture)
+  const a = loader.loadSchema(), b = loader.loadSchema()
+  second.resolve({ schema: { key: 'new', grid: { pageSize: 50 } } })
+  await b
+  first.resolve({ schema: { key: 'old' } })
+  await a
+  assert.equal(fixture.schema.value.key, 'new')
+  assert.equal(fixture.pagination.page, 1)
+  assert.equal(fixture.pagination.pageSize, 50)
+  assert.equal(listLoads, 1)
+  assert.equal(invalidations, 2)
+  assert.equal(fixture.loading.value, false)
+})
+
+test('a superseded schema stops after pending option initialization', async () => {
+  const options = deferred()
+  const module = await loadComposable('useAdminResourceSchema.js', {
+    getAdminxSchema: async () => ({ schema: { key: 'first' } })
+  })
+  let listLoads = 0, optionLoads = 0
+  const fixture = {
+    filterFields: ref([]), formFields: ref([]), formModel: {},
+    initColumnVisibility() {}, loadError: ref(''), loading: ref(false),
+    loadList: async () => { listLoads++ }, invalidateList() {},
+    loadSelectOptionFields: () => { optionLoads++; return options.promise },
+    pagination: {}, resetSearchForm() {}, schema: ref(null), schemaUrl: ref('/schema'), searchForm: {}, sortState: {}
+  }
+  const loader = module.useAdminResourceSchema(fixture)
+  const pending = loader.loadSchema()
+  await new Promise(resolve => setImmediate(resolve))
+  loader.invalidateSchema()
+  options.resolve()
+  await pending
+  assert.equal(optionLoads, 1)
+  assert.equal(listLoads, 0)
+})
+
+test('remote options ignore stale responses and reset caches across resources', async () => {
+  const first = deferred(), second = deferred()
+  const queue = [first, second]
+  let requests = 0
+  const module = await loadComposable('useAdminResourceOptions.js', {
+    getAdminxOptions: () => { requests++; return queue.shift().promise }
+  })
+  const fixture = { baseUrl: ref('/first'), selectOptions: {}, selectLoading: {}, selectSearchTimers: {} }
+  const loader = module.useAdminResourceOptions(fixture)
+  const fields = [{ field: 'category', props: { source: { type: 'table' } } }]
+  const model = { category: 2 }
+  const a = loader.loadSelectOptionFields(fields, model, 'form', { preserveValue: true })
+  loader.invalidateOptions()
+  fixture.baseUrl.value = '/second'
+  const b = loader.loadSelectOptionFields(fields, model, 'form', { preserveValue: true })
+  second.resolve({ options: [{ value: 2, label: 'new' }] })
+  await b
+  first.resolve({ options: [{ value: 1, label: 'old' }] })
+  await a
+  assert.equal(fixture.selectOptions['form:category'][0].label, 'new')
+  assert.equal(fixture.selectLoading['form:category'], false)
+  assert.equal(model.category, 2)
+  assert.equal(requests, 2)
+})
+
+test('async filter options normalize URL values and cached reset values to option types', async () => {
+  let requests = 0
+  const module = await loadComposable('useAdminResourceOptions.js', {
+    getAdminxOptions: async () => {
+      requests++
+      return { options: [{ value: 0, label: '禁用' }, { value: 1, label: '启用' }] }
+    }
+  })
+  const loader = module.useAdminResourceOptions({ baseUrl: ref('/resource'), selectOptions: {}, selectLoading: {}, selectSearchTimers: {} })
+  const fields = [
+    { field: 'status', type: 'radio', props: { source: { type: 'table' } } },
+    { field: 'kinds', type: 'checkbox', props: { source: { type: 'table' } } }
+  ]
+  const query = { status: '0', kinds: ['0', '1'] }
+  const model = Object.fromEntries(fields.map(field => [field.field, initialFilterValue(field, query)]))
+  await loader.loadSelectOptionFields(fields, model, 'filter')
+  assert.equal(model.status, 0)
+  assert.deepEqual(Array.from(model.kinds), [0, 1])
+  assert.deepEqual(serializeFilters(fields, model, {}), { status: 0, kinds: model.kinds })
+
+  // Reset restores URL strings; cached options must normalize them again.
+  fields.forEach(field => { model[field.field] = initialFilterValue(field, query) })
+  await loader.loadSelectOptionFields(fields, model, 'filter')
+  assert.equal(requests, 2)
+  assert.equal(model.status, 0)
+  assert.deepEqual(Array.from(model.kinds), [0, 1])
+})
+
+test('partial option responses normalize matches while preserving other selected values', async () => {
+  const module = await loadComposable('useAdminResourceOptions.js', {
+    getAdminxOptions: async () => ({ options: [{ value: 0, label: '禁用' }] })
+  })
+  const loader = module.useAdminResourceOptions({ baseUrl: ref('/resource'), selectOptions: {}, selectLoading: {}, selectSearchTimers: {} })
+  const fields = [
+    { field: 'status', type: 'radio', props: { source: { type: 'table' } } },
+    { field: 'kinds', type: 'checkbox', props: { source: { type: 'table' } } },
+    { field: 'missing', type: 'radio', props: { source: { type: 'table' } } }
+  ]
+  const model = { status: '0', kinds: ['0', '2'], missing: '2' }
+  await loader.loadSelectOptionFields(fields, model, 'filter', { preserveValue: true })
+  assert.equal(model.status, 0)
+  assert.deepEqual(Array.from(model.kinds), [0, '2'])
+  assert.equal(model.missing, '2')
+
+  await loader.loadSelectOptionFields(fields, model, 'filter')
+  assert.deepEqual(Array.from(model.kinds), [0])
+  assert.equal(model.missing, '')
+})
+
+test('file exports retain visible columns, filters and selected IDs', async () => {
+  const requests = []
+  const module = await loadComposable('useAdminResourceExport.js', {
+    exportAdminxRecords: async (url, params) => { requests.push({ url, params }); return new Blob(['CSV']) }
+  })
+  const loader = module.useAdminResourceExport({
+    baseUrl: ref('/resource'), schema: ref({ title: 'test' }),
+    gridColumns: ref([{ field: 'id' }, { field: 'name' }]),
+    selectedRows: ref([{ id: 1 }, { id: 3 }]),
+    buildQueryParamsWithoutPage: () => ({ status: 1, sortBy: 'name', sortDir: 'asc' })
+  })
+  await loader.handleExport()
+  await loader.handleExportSelectedRows()
+  assert.equal(requests.length, 2)
+  assert.equal(requests[0].params.columns, 'id,name')
+  assert.equal(requests[0].params.status, 1)
+  assert.equal(requests[1].params.ids, '1,3')
+  assert.equal(requests[1].params.sortBy, 'name')
+})
+
+
+test('CSV exports omit forbidden columns and escape formulas and header punctuation', async () => {
+  const blobs = [], links = []
+  const module = await loadComposable('useAdminResourceExport.js', {
+    exportAdminxRecords: async () => ({ list: [{ name: '=1+1', secret: 'private' }] })
+  }, {
+    window: { URL: { createObjectURL: blob => { blobs.push(blob); return 'blob:test' }, revokeObjectURL() {} } },
+    document: { createElement: () => { const link = { click() {} }; links.push(link); return link }, body: { appendChild() {}, removeChild() {} } }
+  })
+  const columns = [{ field: 'name', label: 'Name, label' }, { field: 'secret', label: 'Secret', exportable: false }]
+  const exporter = module.useAdminResourceExport({ baseUrl: ref('/resource'), schema: ref({ title: 'report' }), gridColumns: ref(columns), selectedRows: ref([]), buildQueryParamsWithoutPage: () => ({}) })
+  await exporter.handleExport()
+  assert.equal(await blobs[0].text(), `"Name, label"\n'=1+1`)
+  assert.equal(links[0].download, 'report.csv')
+})
+
+test('download filenames preserve UTF-8 names and custom Excel extensions', async () => {
+  const { downloadFilename } = await import('../src/platform/adminx/utils/download-filename.js')
+  assert.equal(downloadFilename("attachment; filename=report.xlsx; filename*=UTF-8''%E6%8A%A5%E8%A1%A8.xlsx"), '报表.xlsx')
+  assert.equal(downloadFilename('attachment; filename="report.xlsx"'), 'report.xlsx')
+  assert.equal(downloadFilename("attachment; filename=report.xlsx; filename*=UTF-8''%xx"), 'report.xlsx')
+  const links = []
+  const module = await loadComposable('useAdminResourceExport.js', {
+    exportAdminxRecords: async () => ({ blob: new Blob(['excel']), disposition: 'attachment; filename="report.xlsx"' })
+  }, { document: { createElement: () => { const link = { click() {} }; links.push(link); return link }, body: { appendChild() {}, removeChild() {} } } })
+  const exporter = module.useAdminResourceExport({ baseUrl: ref('/resource'), schema: ref({}), gridColumns: ref([]), selectedRows: ref([{ id: 1 }]), buildQueryParamsWithoutPage: () => ({}) })
+  await exporter.handleExport()
+  await exporter.handleExportSelectedRows()
+  assert.deepEqual(links.map(link => link.download), ['report.xlsx', 'report.xlsx'])
+})
+
+test('checkbox editors normalize stored values and CSV retains negative numbers', async () => {
+  const utils = await loadComposable('../utils/admin-resource-utils.js', {})
+  const column = { type: 'checkbox', options: [{ value: 0 }, { value: 2 }] }
+  for (const stored of ['[0,2]', '0,2', ['0', '2']]) {
+    assert.deepEqual(Array.from(utils.normalizeFormFieldValue(column, stored)), [0, 2])
+  }
+  assert.equal(utils.formatCsvCell(-12.5), '-12.5')
+  assert.equal(utils.formatCsvCell('@SUM(A1)'), "'@SUM(A1)")
+})
