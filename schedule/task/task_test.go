@@ -17,7 +17,7 @@ func TestNewTaskDefaults(t *testing.T) {
 	if task.Command != "point:expire" {
 		t.Fatalf("Command = %q, want point:expire", task.Command)
 	}
-	if !task.Enabled || task.Mode != consts.ModeNormal || !task.NoOverlap || !task.SingleNode {
+	if !task.Enabled || task.Mode != consts.ModeNormal || !task.NoOverlap || !task.SingleNode || task.Critical {
 		t.Fatalf("unexpected defaults: %+v", task)
 	}
 	if task.MaxRuntime != 5*time.Minute {
@@ -62,5 +62,18 @@ func TestRegisteredBuilderUsesFinalDefinition(t *testing.T) {
 	}
 	if got := builder.Build(); got.Envs[0] != "prod" || got.RunWindow.Start != "01:00" {
 		t.Fatalf("built task shares mutable configuration with builder: %+v", got)
+	}
+}
+
+func TestCriticalBuilder(t *testing.T) {
+	builder := New("ops.monitor", "关键监控", func(context.Context) error { return nil })
+	if builder.Build().Critical {
+		t.Fatal("ordinary tasks must be the default")
+	}
+	if builder.Critical().EveryMinute() != builder {
+		t.Fatal("critical configuration must preserve the registered builder")
+	}
+	if !builder.Build().Critical {
+		t.Fatal("critical flag not present in final task definition")
 	}
 }

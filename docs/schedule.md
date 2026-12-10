@@ -26,6 +26,7 @@ func Register() {
 | `Mode` | `normal` |
 | `NoOverlap` | `true`（重叠时跳过） |
 | `SingleNode` | `true`（集群内单节点执行） |
+| `Critical` | `false`（普通任务） |
 | `MaxRuntime` | 5 分钟 |
 | `Command` | 编码中的 `.` 换成 `:`（如 `example:report`） |
 
@@ -40,6 +41,7 @@ func Register() {
 | `Times(n)` | 指定次数模式（等价 `Mode(times).Times(n)`） |
 | `AllowOverlap()` | 允许并发（取消重叠跳过） |
 | `EveryNode()` | 每个节点都执行（取消单节点限制） |
+| `Critical()` | 标记关键任务，可使用预留的并发名额 |
 | `Timeout(d)` | 单次最长运行时间 |
 | `Between("01:00", "05:00")` | 允许执行的时间窗口 |
 | `Environments("prod", "staging")` | 仅在指定环境注册 |
@@ -65,6 +67,28 @@ func Register() {
 
 轮询（`schedule.pollInterval`）与请求心跳都是固定的后台查询，开启 `database.debug` 时会反复刷屏，
 因此它们使用降噪数据库日志器：只忽略 Debug 级别，`logger.level` 设为 `info` 以上即安静；任务处理器的 SQL 不受影响。
+
+## 关键任务与并发名额
+
+业务自行声明哪些任务是关键任务，框架不识别任何特定任务编码或分组：
+
+```go
+module.Task("ops.monitor", "关键监控", monitor).
+	EveryMinute().
+	Critical()
+```
+
+```yaml
+schedule:
+  maxConcurrent: 5
+  criticalReserved: 1
+```
+
+- 有关键任务时：普通任务最多同时占用 4 个名额，关键任务可使用所有剩余名额，总并发仍不超过 5。
+- 没有启用模块注册关键任务时：不预留名额，普通任务可使用全部 5 个名额。
+- `criticalReserved` 为 0 时取消预留；最大值限制为 `maxConcurrent - 1`，至少保留一个普通任务可用名额。
+- 关键分类属于代码定义，修改后台任务分组、名称、默认启用状态不能改变分类。任务可在运行时被后台启用，故已注册且所属模块未停用的关键任务会保留预留名额。
+- 定时触发和手动执行共用同一并发限制；预留不抢占已运行任务，也不增加总并发。
 
 ## 状态与常量
 

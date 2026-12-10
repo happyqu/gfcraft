@@ -27,6 +27,7 @@ type Task struct {
 	Times      int
 	NoOverlap  bool
 	SingleNode bool
+	Critical   bool // 关键任务可使用为其预留的并发名额。
 	MaxRuntime time.Duration
 	RunWindow  *RunWindow
 	Envs       []string
@@ -140,6 +141,12 @@ func (b *Builder) AllowOverlap() *Builder {
 
 func (b *Builder) EveryNode() *Builder {
 	b.task.SingleNode = false
+	return b
+}
+
+// Critical 标记关键任务；默认任务为普通任务。
+func (b *Builder) Critical() *Builder {
+	b.task.Critical = true
 	return b
 }
 

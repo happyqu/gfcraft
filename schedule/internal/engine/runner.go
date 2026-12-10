@@ -342,16 +342,6 @@ func (s *Scheduler) recordResult(ctx context.Context, task Task, trigger string,
 	}
 }
 
-// Critical classification is code-owned, not an editable display group.
-func criticalTask(task Task) bool {
-	switch task.Code {
-	case "shop.wxpay-query-refund", "shop.cancel-timeout-unpaid-order":
-		return true
-	default:
-		return false
-	}
-}
-
 func (s *Scheduler) acquireSlot(ctx context.Context, task Task) bool {
 	if ctx.Err() != nil {
 		return false
@@ -361,7 +351,7 @@ func (s *Scheduler) acquireSlot(ctx context.Context, task Task) bool {
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, s.config.BusyWaitTimeout)
 	defer cancel()
-	if !criticalTask(task) {
+	if !task.Critical {
 		select {
 		case s.normalSem <- struct{}{}:
 		case <-waitCtx.Done():
@@ -376,7 +366,7 @@ func (s *Scheduler) acquireSlot(ctx context.Context, task Task) bool {
 		}
 		return true
 	case <-waitCtx.Done():
-		if !criticalTask(task) {
+		if !task.Critical {
 			<-s.normalSem
 		}
 		return false
@@ -384,7 +374,7 @@ func (s *Scheduler) acquireSlot(ctx context.Context, task Task) bool {
 }
 
 func (s *Scheduler) tryAcquireSlot(task Task) bool {
-	if !criticalTask(task) {
+	if !task.Critical {
 		select {
 		case s.normalSem <- struct{}{}:
 		default:
@@ -395,7 +385,7 @@ func (s *Scheduler) tryAcquireSlot(task Task) bool {
 	case s.sem <- struct{}{}:
 		return true
 	default:
-		if !criticalTask(task) {
+		if !task.Critical {
 			<-s.normalSem
 		}
 		return false
@@ -404,7 +394,7 @@ func (s *Scheduler) tryAcquireSlot(task Task) bool {
 
 func (s *Scheduler) releaseSlot(task Task) {
 	<-s.sem
-	if !criticalTask(task) {
+	if !task.Critical {
 		<-s.normalSem
 	}
 }
