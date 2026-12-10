@@ -7,6 +7,7 @@ import (
 
 	"github.com/gogf/gf/v2/net/ghttp"
 
+	"github.com/happyqu/gfcraft/adminx"
 	"github.com/happyqu/gfcraft/schedule/task"
 )
 
@@ -61,5 +62,54 @@ func TestInvalidModules(t *testing.T) {
 		if err := ConfigureModules(modules); err == nil {
 			t.Fatalf("accepted invalid modules: %+v", modules)
 		}
+	}
+}
+
+func TestModuleGlobalActions(t *testing.T) {
+	ctx := context.Background()
+	if got := (moduleCatalog{}).routerOptions(ctx).GlobalActions; len(got) != 0 {
+		t.Fatalf("framework registered default global actions: %v", got)
+	}
+
+	calls := 0
+	first := adminx.GlobalAction("ops-refresh", "刷新索引").
+		Access(adminx.Permission("ops:index:refresh")).
+		Confirm("确认刷新？").
+		Handler(func(context.Context, *adminx.ActionRequest) (*adminx.ActionResult, error) {
+			return &adminx.ActionResult{Message: "done"}, nil
+		})
+	second := adminx.GlobalAction("reports-sync", "同步报表").
+		Access(adminx.Permission("reports:sync"))
+	modules := moduleCatalog{
+		{Key: "ops", GlobalActions: func() []*adminx.Action {
+			calls++
+			return []*adminx.Action{first}
+		}},
+		{Key: "disabled", Disabled: true, GlobalActions: func() []*adminx.Action {
+			t.Fatal("disabled module's global actions were built")
+			return nil
+		}},
+		{Key: "reports", GlobalActions: func() []*adminx.Action {
+			calls++
+			return []*adminx.Action{second}
+		}},
+		{Key: "empty"},
+	}
+	options := modules.routerOptions(ctx)
+	if calls != 2 || !slices.Equal(options.GlobalActions, []*adminx.Action{first, second}) {
+		t.Fatalf("unexpected global actions: %v, builders called %d times", options.GlobalActions, calls)
+	}
+	if !slices.Equal(options.DisabledModules, []string{"disabled"}) {
+		t.Fatalf("disabled modules: %v", options.DisabledModules)
+	}
+	action := options.GlobalActions[0]
+	if action.ScopeValue != adminx.ActionScopeGlobal ||
+		action.AccessFor("sys:globalAction").Permission != "ops:index:refresh" ||
+		action.ConfirmText != "确认刷新？" {
+		t.Fatal("action configuration was not preserved")
+	}
+	result, err := action.HandlerValue(ctx, &adminx.ActionRequest{})
+	if err != nil || result == nil || result.Message != "done" {
+		t.Fatalf("business action handler result: %v, %v", result, err)
 	}
 }

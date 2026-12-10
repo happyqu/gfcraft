@@ -4,11 +4,12 @@
 
 ```go
 type Module struct {
-	Key      string                 // 稳定标识：路由前缀 + 菜单归属
-	Disabled bool                   // 停用后不注册 API/Admin 路由，但保留在停用列表
-	API      func(*ghttp.RouterGroup)
-	Admin    func(*ghttp.RouterGroup)
-	Tasks    func() []task.Task
+	Key           string                 // 稳定标识：路由前缀 + 菜单归属
+	Disabled      bool                   // 停用后不注册 API/Admin 路由及全局操作
+	API           func(*ghttp.RouterGroup)
+	Admin         func(*ghttp.RouterGroup)
+	Tasks         func() []task.Task
+	GlobalActions func() []*adminx.Action // 可选：后台顶部栏全局操作
 }
 ```
 
@@ -62,11 +63,15 @@ func RegisterAdmin(g *ghttp.RouterGroup) {
 | --- | --- |
 | `sys:user:query` / `create` / `update` / `delete` / `export` | 用户管理各操作 |
 | `sys:role:*`、`sys:menu:*`、`sys:permission:*` | 角色、菜单、权限 |
-| `sys:globalAction:clearCache` | 顶部栏全局操作 |
+| `sys:globalAction:{name}` | 全局操作默认权限；建议业务使用显式业务权限码 |
 
 `rbac.ResourceRouter`（系统模块内部使用）会把 `prefix + ":" + action` 作为资源操作的权限码；AdminX 页面也沿用同一规则，见 [adminx.md](adminx.md#权限)。
 
 超管角色 `admin:administrator` 拥有 `admin:*`，前端 `hasPerm` 对 `*` 结尾的策略会做前缀匹配。
+
+## 全局操作
+
+模块可通过 `GlobalActions` 注册后台顶部栏 Action，使用 `adminx.GlobalAction(name, label)` 声明确认框、表单、业务权限和处理函数。框架自动合并已启用模块的操作并提供统一 schema 与执行接口；没有注册时顶部栏不显示业务操作。全局操作名称必须唯一。详见 [AdminX 全局操作](adminx.md#全局操作)。
 
 ## 菜单配置
 

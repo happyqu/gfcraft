@@ -9,6 +9,8 @@ package router
 
 import (
 	"github.com/gogf/gf/v2/net/ghttp"
+
+	"github.com/happyqu/gfcraft/adminx"
 )
 
 type ModuleRoute struct {
@@ -19,6 +21,7 @@ type ModuleRoute struct {
 type Options struct {
 	API, Admin      []ModuleRoute
 	DisabledModules []string
+	GlobalActions   []*adminx.Action
 	// HealthEnabled 为 false 时不注册 /healthz 与 /readyz。
 	// 仍需探针的场景（容器编排、负载均衡摘流）保持默认开启即可。
 	HealthEnabled bool

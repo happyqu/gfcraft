@@ -32,7 +32,7 @@
 | `/admin/user/*`、`/admin/role/*`、`/admin/menu/*` | 系统管理控制器路由 |
 | `/admin/adminx/*` | 系统配置型页面（权限、操作日志、计划任务、用户、角色等） |
 | `/admin/system/*` | 独立表单页（站点配置） |
-| `/admin/global-action/action/{name}` | 全局操作 |
+| `/admin/global-action/schema`、`/admin/global-action/action/{name}` | 业务模块注册的顶部栏全局操作（默认空列表，需登录及相应权限） |
 | `/admin/<module>` | 业务模块后台路由 |
 | `/api/<module>` | 业务模块 API 路由 |
 
@@ -72,7 +72,7 @@
 
 - 会话存储：Redis，key 前缀 `redis.prefix + app.env + ":session"`，有效期 `session.lifetime`。
 - Cookie：默认 HttpOnly、SameSite=Lax；生产建议 `session.secure: true` 与固定天 `session.domain`。
-- 缓存：`cache` 包提供带前缀的缓存操作；后台全局操作"清空缓存"调用 `cache.Flush`，只清理当前应用环境的默认 `cache:` 命名空间。自定义缓存用途可通过 `cache.Prefix(...)` 显式选择清理范围；禁止空用途批量清理。使用 SCAN + 分批 UNLINK（Redis 4.0+），不会执行 FLUSHDB；清理并非原子快照，并发写入的缓存可能保留。
+- 缓存：`cache` 包提供带前缀的缓存操作；`cache.Flush` 只清理当前应用环境的默认 `cache:` 命名空间；框架不内置清空缓存的后台业务操作。自定义缓存用途可通过 `cache.Prefix(...)` 显式选择清理范围；禁止空用途批量清理。使用 SCAN + 分批 UNLINK（Redis 4.0+），不会执行 FLUSHDB；清理并非原子快照，并发写入的缓存可能保留。
 - 登录限流使用独立的 `login-rate:` 命名空间，不受普通缓存清理影响。升级时旧限流计数最多保留一分钟，应统一升级所有实例，避免新旧版本分别计数。
 - 分布式锁：`redislock`（租约 ID + Lua 脚本原子释放/续期），默认组 `redis.default`。
 

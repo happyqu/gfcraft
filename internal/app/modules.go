@@ -7,16 +7,18 @@ import (
 
 	"github.com/gogf/gf/v2/net/ghttp"
 
+	"github.com/happyqu/gfcraft/adminx"
 	"github.com/happyqu/gfcraft/schedule/task"
 )
 
 // Module 声明一个业务模块。Key 是稳定的路由前缀和菜单归属。
 type Module struct {
-	Key      string
-	Disabled bool
-	API      func(*ghttp.RouterGroup)
-	Admin    func(*ghttp.RouterGroup)
-	Tasks    func() []task.Task
+	Key           string
+	Disabled      bool
+	API           func(*ghttp.RouterGroup)
+	Admin         func(*ghttp.RouterGroup)
+	Tasks         func() []task.Task
+	GlobalActions func() []*adminx.Action // 后台顶部栏操作，仅在模块启用时注册。
 }
 
 type moduleCatalog []Module
