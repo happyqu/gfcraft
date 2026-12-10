@@ -37,33 +37,33 @@ import (
 )
 
 func main() {
-	gfcraft.Run(
-		gfcraft.WithModules(example.Module()),
-	)
+	example.Register()
+	gfcraft.Run()
 }
 ```
 
-模块在自己的包中声明需要的功能：
+模块在自己的包中主动注册需要的功能：
 
 ```go
-// internal/module/example/module.go
+// internal/module/example/register.go
 package example
 
 import "github.com/happyqu/gfcraft"
 
-func Module() gfcraft.Module {
-	return gfcraft.NewModule("example",
-		gfcraft.WithAPI(RegisterAPI),
-		gfcraft.WithAdmin(RegisterAdmin),
-		gfcraft.WithTasks(Tasks),
-	)
+func Register() {
+	module := gfcraft.RegisterModule("example")
+	module.API(RegisterAPI)
+	module.Admin(RegisterAdmin)
+	module.Task("example.cleanup", "清理任务", cleanup).DailyAt("02:30")
 }
 ```
 
-也可以直接使用 `gfcraft.WithModule("example", gfcraft.WithAdmin(example.RegisterAdmin))` 添加单个模块；没有业务模块时调用 `gfcraft.Run()`。
+其中 `RegisterAPI`、`RegisterAdmin` 和 `cleanup` 由业务实现。没有业务模块时，直接调用 `gfcraft.Run()`。
 
-- 模块标识作为路由前缀；`gfcraft.WithDisabled(true)` 停用模块路由和全局操作，但仍参与菜单过滤。
-- 每个进程只能调用一次 `Run`；失败时打印错误并以退出码 1 结束。
+- 注册过程只声明定义，不连接数据库或启动服务；路由注册函数在 HTTP 初始化时执行。
+- 模块标识作为路由前缀；`module.Disable()` 停用模块路由和任务，但仍参与菜单过滤。
+- 全局操作由应用独立注册，见 [AdminX 全局操作](adminx.md#全局操作)。
+- 所有注册必须在 `Run` 前串行完成；每个进程只能调用一次 `Run`，启动失败以退出码 1 结束。
 
 ## 3. 准备配置
 

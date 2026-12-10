@@ -15,9 +15,11 @@ GFCraft 是一个**框架型 Go 模块**（`github.com/happyqu/gfcraft`），不
 
 ```
 业务项目（main 包 + 业务模块）
-        │  gfcraft.Run(WithModules(...))
+        │  显式 Register() → gfcraft.Run()
         ▼
-gfcraft.go           进程入口、全局选项装配
+gfcraft.go           进程入口、启动校验
+├── module.go        业务模块主动注册
+├── action.go        应用级全局 Action 注册
 ├── config/          配置解析（--env/--config、环境变量展开）、会话、时区、Redis 前缀
 ├── internal/app/    运行模式（http/schedule/all）、模块装配、任务注册、信号与退出
 ├── internal/router/ 路由注册：/admin/*、/api/*、健康检查
@@ -39,7 +41,7 @@ gfcraft.go           进程入口、全局选项装配
 
 | 路径 | 说明 |
 | --- | --- |
-| `gfcraft.go` | 模块入口，导出 `Run(Options)`、`Module` |
+| `gfcraft.go` / `module.go` / `action.go` | 应用入口 `Run()`、`RegisterModule()` 和 `GlobalActions()` |
 | `config/` | 配置文件加载与 `app`/`session`/`redis` 相关配置处理 |
 | `manifest/config/` | 配置文件存放位置（`config.<env>.yaml`，示例文件名 `*.yaml.example`，真实配置不入库） |
 | `manifest/migrations/` | 框架自带的六位版本号 SQL 迁移，随版本发布、只追加不修改 |

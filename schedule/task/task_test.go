@@ -44,3 +44,23 @@ func TestBuilderOverrides(t *testing.T) {
 		t.Fatalf("MaxRuntime = %s, want 10m", task.MaxRuntime)
 	}
 }
+
+func TestRegisteredBuilderUsesFinalDefinition(t *testing.T) {
+	builder := New("shop.cleanup", "清理订单", func(context.Context) error { return nil })
+	builder.DailyAt("02:30").Timeout(2 * time.Minute).Environments("prod").Between("01:00", "05:00")
+	definition := builder.Build()
+	if definition.Cron != "0 30 02 * * *" || definition.MaxRuntime != 2*time.Minute {
+		t.Fatalf("final builder settings lost: %+v", definition)
+	}
+	builder.EveryMinute().Timeout(time.Minute)
+	next := builder.Build()
+	next.Envs[0] = "test"
+	next.RunWindow.Start = "03:00"
+	if definition.Cron != "0 30 02 * * *" || definition.MaxRuntime != 2*time.Minute ||
+		definition.Envs[0] != "prod" || definition.RunWindow.Start != "01:00" {
+		t.Fatalf("built task was mutated: %+v", definition)
+	}
+	if got := builder.Build(); got.Envs[0] != "prod" || got.RunWindow.Start != "01:00" {
+		t.Fatalf("built task shares mutable configuration with builder: %+v", got)
+	}
+}

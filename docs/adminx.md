@@ -316,38 +316,38 @@ func auditAction(ctx context.Context, req *adminx.ActionRequest) (*adminx.Action
 
 ### 全局操作
 
-框架默认不提供任何业务全局操作。业务模块通过 `Module.GlobalActions` 声明后台顶部栏操作，框架统一挂载 schema 和执行接口，不需要额外注册前端组件或 HTTP 路由。
+框架默认不提供任何业务全局操作。业务通过应用级 `gfcraft.GlobalActions()` 取得统一的 Action 注册器，使用与 Page Action 相同的 Builder。
 
 ```go
-func GlobalActions() []*adminx.Action {
-	return []*adminx.Action{
-		adminx.GlobalAction("ops-refreshIndex", "刷新索引").
-			Icon("Refresh").
-			Type(adminx.ActionType.Warning).
-			Access(adminx.Permission("ops:index:refresh")).
-			Confirm("确认刷新业务索引？").
-			Handler(refreshIndex), // 业务自行实现
-	}
+// internal/actions/register.go
+func Register() {
+	actions := gfcraft.GlobalActions()
+	actions.Action("clearCache", "清空缓存").
+		Icon("Delete").
+		Type(adminx.ActionType.Warning).
+		Access(adminx.Permission("ops:cache:clear")).
+		Confirm("确认清空缓存？").
+		Handler(clearCache) // 业务自行实现
 }
-
-// 在业务模块中注册全局操作。
-func Module() gfcraft.Module {
-	return gfcraft.NewModule("ops",
-		gfcraft.WithGlobalActions(GlobalActions),
-	)
-}
-
-// main 中通过 gfcraft.WithModules(ops.Module()) 接入。
 ```
 
-也可以用 `adminx.NewGlobalActions()` 收集多个操作，返回 `actions.Items()`。
+在应用入口调用：
 
-- 所有启用模块的全局 Action 按模块声明顺序合并；名称须全局唯一，重复名称会在路由注册时被拒绝。建议用模块名前缀区分。
-- `/admin/global-action/schema` 返回当前已登录用户有权限看到的操作；没有注册任何操作时返回空列表。
+```go
+func main() {
+	shop.Register()
+	actions.Register()
+	gfcraft.Run()
+}
+```
+
+- 全局操作不属于 Module，按注册顺序显示；名称必须全局唯一，启动时校验名称、作用域及重复注册。
+- `GET /admin/global-action/schema` 返回当前已登录用户有权限看到的操作；未注册任何操作时返回空列表。
 - `POST /admin/global-action/action/{name}` 执行操作，保留原有登录、RBAC、表单验证和操作日志。
-- 推荐通过 `Access(adminx.Permission("模块:资源:操作"))` 指定业务权限，或使用已有的角色规则；未显式声明时仍使用默认权限 `sys:globalAction:{name}`。业务自行配置和授权权限码。
-- 模块停用后，其全局操作不会注册。清空缓存、同步索引等业务行为由业务自己的 Handler 实现，框架不内置这些行为。
-- 保留已有顶部栏显示、确认框、表单、链接和结果反馈能力。
+- 推荐通过 `Access(adminx.Permission("模块:资源:操作"))` 指定业务权限，或使用已有角色规则；未显式声明时仍使用默认权限 `sys:globalAction:{name}`。业务自行配置和授权权限码。
+- 所有 Action 定义在 Run 前完成，不支持运行时动态注册或修改配置对象。
+- 模块停用只影响模块路由及任务，不影响应用级操作；操作依赖的业务模块可用性由业务 Handler 自行校验。
+- 清空缓存、同步索引等具体行为由业务实现，框架只提供 Action 能力。前端沿用既有动态渲染、确认框、表单和结果反馈机制。
 
 ## 详情
 

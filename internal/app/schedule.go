@@ -10,6 +10,7 @@ import (
 
 	appconfig "github.com/happyqu/gfcraft/config"
 	"github.com/happyqu/gfcraft/schedule"
+	"github.com/happyqu/gfcraft/schedule/task"
 )
 
 // PrepareTasks 设置应用时区并注册模块任务，不建表或写入数据库。
@@ -18,6 +19,14 @@ func PrepareTasks(ctx context.Context) error {
 		return err
 	}
 	tasks := KnownTasks()
+	if err := validateTaskDefinitions(tasks); err != nil {
+		return err
+	}
+	schedule.RegisterAll(tasks)
+	return nil
+}
+
+func validateTaskDefinitions(tasks []task.Task) error {
 	codes := make(map[string]struct{}, len(tasks))
 	for _, definition := range tasks {
 		if definition.Code == "" || strings.TrimSpace(definition.Code) != definition.Code {
@@ -31,7 +40,6 @@ func PrepareTasks(ctx context.Context) error {
 		}
 		codes[definition.Code] = struct{}{}
 	}
-	schedule.RegisterAll(tasks)
 	return nil
 }
 

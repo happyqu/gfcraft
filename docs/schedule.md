@@ -2,25 +2,19 @@
 
 ## 任务定义
 
-`schedule/task` 提供声明式 Builder，业务模块只写差异项：
+业务直接在模块中注册任务，使用 `schedule/task` 的 Builder，不再返回任务集合或传入任务定义回调：
 
 ```go
-import (
-	"time"
-	"github.com/happyqu/gfcraft/schedule/task"
-)
-
-func Tasks() []task.Task {
-	return task.BuildAll(
-		task.New("example.report", "日报生成", func(ctx context.Context) error {
-			return generateDailyReport(ctx)
-		}).
-			DailyAt("03:00").
-			Timeout(10*time.Minute).
-			Remark("生成前一日数据"),
-	)
+func Register() {
+	module := gfcraft.RegisterModule("example")
+	module.Task("example.report", "日报生成", generateDailyReport).
+		DailyAt("03:00").
+		Timeout(10 * time.Minute).
+		Remark("生成前一日数据")
 }
 ```
+
+`module.Task` 返回同一个可链式配置的任务 Builder，`Run` 时才生成最终定义；无需调用 `Build()`。保留 `task.New` 和 `task.BuildAll` 供独立任务定义使用。Builder 为可变指针对象，需要分别配置的任务应分别创建。
 
 `task.New(code, name, handler)` 的默认值：
 
@@ -52,12 +46,12 @@ func Tasks() []task.Task {
 | `AsCommand("example:report")` | 手动执行时使用的命令名 |
 | `Remark(text)` | 备注 |
 
-约束（`PrepareTasks` 在启动时校验）：
+约束（应用启动时校验，`PrepareTasks` 在调度装配时再次检查）：
 
 - `Code` 非空、无首尾空白、全局不重复，否则启动失败；
 - `Handler` 与 `Command` 至少要有一个。
 
-模块 `Disabled` 时其任务仍会被收集，但标记为 `ModuleDisabled`，执行时被拒绝、列表显示 `module-disabled`。
+调用 `module.Disable()` 后其任务仍会被收集，但标记为 `ModuleDisabled`，执行时被拒绝、列表显示 `module-disabled`。
 
 ## 运行模式
 

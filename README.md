@@ -46,6 +46,19 @@ func main() {
 }
 ```
 
+业务模块和应用级全局操作通过独立的注册函数声明：
+
+```go
+func main() {
+	shop.Register()
+	actions.Register()
+	gfcraft.Run()
+}
+```
+
+模块使用 `gfcraft.RegisterModule("shop")` 注册路由和任务；全局操作使用 `gfcraft.GlobalActions().Action(...)`。
+注册完成后再启动，不需要配置集合或启动参数。详见 [业务模块接入](docs/modules.md)。
+
 ### 2. 初始化
 
 ```bash

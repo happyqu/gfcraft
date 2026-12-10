@@ -1,54 +1,47 @@
 # 业务模块接入
 
-## 函数式模块注册
+## 主动模块注册
 
-每个业务模块在自己的包内声明模块，应用入口只需组合模块，不必维护大型结构体配置。
+每个业务模块在自己的包内显式注册，入口只负责组装应用。
 
 ```go
-// 业务模块 ops/module.go
-func Module() gfcraft.Module {
-	return gfcraft.NewModule("ops",
-		gfcraft.WithAdmin(RegisterAdmin),
-		gfcraft.WithTasks(Tasks),
-		gfcraft.WithGlobalActions(GlobalActions),
-	)
+// internal/module/shop/register.go
+func Register() {
+	module := gfcraft.RegisterModule("shop")
+	module.API(RegisterAPI)
+	module.Admin(RegisterAdmin)
+	module.Task("shop.cleanup", "清理订单", cleanup).
+		DailyAt("02:30")
 }
 ```
 
 ```go
 // cmd/server/main.go
-gfcraft.Run(
-	gfcraft.WithModules(shop.Module(), ops.Module()),
-)
-```
-
-单个简单模块也可直接使用 `gfcraft.WithModule("ops", gfcraft.WithGlobalActions(ops.GlobalActions))`。
-支持 `WithAPI`、`WithAdmin`、`WithTasks`、`WithGlobalActions` 和 `WithDisabled`；不使用的能力无需声明。
-模块按声明顺序追加，重复或非法 Key 仍由原有启动校验拒绝。
-函数式选项只保存注册函数，不提前运行这些函数。
-
-## Module 定义
-
-```go
-type Module struct {
-	Key           string                 // 稳定标识：路由前缀 + 菜单归属
-	Disabled      bool                   // 停用后不注册 API/Admin 路由及全局操作
-	API           func(*ghttp.RouterGroup)
-	Admin         func(*ghttp.RouterGroup)
-	Tasks         func() []task.Task
-	GlobalActions func() []*adminx.Action // 可选：后台顶部栏全局操作
+func main() {
+	shop.Register()
+	member.Register()
+	actions.Register()
+	gfcraft.Run()
 }
 ```
 
-约束（启动前校验，失败直接退出）：
+| 模块方法 | 用途 |
+| --- | --- |
+| `gfcraft.RegisterModule(key)` | 创建并注册一个业务模块 |
+| `module.API(register)` | API 路由注册函数 |
+| `module.Admin(register)` | 后台路由注册函数 |
+| `module.Task(code, name, handler)` | 直接注册任务，返回现有任务 Builder |
+| `module.Disable()` | 停用模块路由和任务 |
 
-- `Key` 只允许 `[A-Za-z0-9_-]`，1–80 字符；
-- 不能使用保留 Key：`system`、`user`、`role`、`menu`、`adminx`、`global-action`；
-- 不能重复。
+- 未使用的能力无需注册；API、Admin 各允许一个非空路由注册函数，内部仍使用 GoFrame 原生路由。
+- 模块 key 只允许 `[A-Za-z0-9_-]`，1–80 字符，不能重复，不能使用保留 key：`system`、`user`、`role`、`menu`、`adminx`、`global-action`。
+- 在 `Run` 前串行注册，启动时统一校验并生成运行期定义，不支持热注册。
+- 注册时不读取运行配置、不连接数据库；路由注册函数延迟到 HTTP 初始化执行，任务和 Action Handler 延迟到实际触发时执行。
+- Global Action 属于应用级注册，不属于 Module。
 
 ## 路由挂载
 
-`Module.API` 挂到 `/api/<Key>`，`Module.Admin` 挂到 `/admin/<Key>`（`/admin` 组内已注册系统模块的路由，业务前缀不会冲突）：
+`module.API(...)` 挂到 `/api/<key>`，`module.Admin(...)` 挂到 `/admin/<key>`（`/admin` 组内已注册系统模块的路由，业务前缀不会冲突）：
 
 ```go
 func RegisterAPI(g *ghttp.RouterGroup) {
@@ -98,7 +91,7 @@ func RegisterAdmin(g *ghttp.RouterGroup) {
 
 ## 全局操作
 
-模块可通过 `GlobalActions` 注册后台顶部栏 Action，使用 `adminx.GlobalAction(name, label)` 声明确认框、表单、业务权限和处理函数。框架自动合并已启用模块的操作并提供统一 schema 与执行接口；没有注册时顶部栏不显示业务操作。全局操作名称必须唯一。详见 [AdminX 全局操作](adminx.md#全局操作)。
+全局操作在应用级注册，不依附任何业务模块。通过 `gfcraft.GlobalActions().Action(name, label)` 使用与 Page Action 相同的 Builder，应用入口显式调用全局操作注册函数。框架默认不提供业务全局操作，模块停用不会自动移除应用级操作。详见 [AdminX 全局操作](adminx.md#全局操作)。
 
 ## 菜单配置
 
@@ -195,14 +188,13 @@ app menu:sync               # 写入
 ## 任务
 
 ```go
-func Tasks() []task.Task {
-	return task.BuildAll(
-		task.New("example.cleanup", "示例清理任务", func(ctx context.Context) error {
-			return nil
-		}).DailyAt("02:30"),
-	)
+func RegisterTasks(module *gfcraft.Module) {
+	module.Task("example.cleanup", "示例清理任务", cleanup).
+		DailyAt("02:30")
 }
 ```
+
+也可以直接在模块的 `Register()` 中声明任务。无需返回任务数组或提供构造回调，启动时读取 Builder 的最终定义。
 
 任务编码全局唯一（重复会导致启动失败）；模块停用后其任务仍可列出但会被标记为 `module-disabled`。详见 [schedule.md](schedule.md)。
 

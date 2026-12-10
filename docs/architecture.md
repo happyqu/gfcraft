@@ -4,9 +4,9 @@
 
 ## 启动顺序
 
-`gfcraft.Run(opts ...Option)` → `run()`：
+业务先显式注册模块与应用级 Action，再调用 `gfcraft.Run()` → `run()`：
 
-1. `app.ConfigureModules`：校验并保存 `Modules` 配置。
+1. `app.FreezeRegistrations`：校验模块 key、任务编码与全局 Action 名称及作用域，生成运行期定义；拒绝后续注册。
 2. `config.Parse`：剔除全局 `--env`/`--config`，生成本次加载的配置路径。
 3. 若非 `--help`：`config.Initialize`：读取并展开配置、设置全局适配器，打印 `app_name/environment/config`。
    （`install` 等离线命令跳过此步。）
@@ -32,7 +32,7 @@
 | `/admin/user/*`、`/admin/role/*`、`/admin/menu/*` | 系统管理控制器路由 |
 | `/admin/adminx/*` | 系统配置型页面（权限、操作日志、计划任务、用户、角色等） |
 | `/admin/system/*` | 独立表单页（站点配置） |
-| `/admin/global-action/schema`、`/admin/global-action/action/{name}` | 业务模块注册的顶部栏全局操作（默认空列表，需登录及相应权限） |
+| `/admin/global-action/schema`、`/admin/global-action/action/{name}` | 应用级注册的顶部栏全局操作（默认空列表，需登录及相应权限） |
 | `/admin/<module>` | 业务模块后台路由 |
 | `/api/<module>` | 业务模块 API 路由 |
 

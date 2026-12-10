@@ -254,15 +254,8 @@ func registerActionRoutes(group *ghttp.RouterGroup, page pageconfig.Page) {
 // Action routes are keyed by name, not scope. Reject ambiguous configuration
 // before the HTTP server starts instead of relying on router registration order.
 func validateActionRoutes(actions []*pageconfig.Action) {
-	seen := map[string]bool{}
-	for _, action := range actions {
-		if action == nil || strings.TrimSpace(action.Name) == "" || strings.ContainsAny(action.Name, "/{}:*?#\\") {
-			panic("adminx: invalid action route name")
-		}
-		if seen[action.Name] {
-			panic("adminx: duplicate action route: " + action.Name)
-		}
-		seen[action.Name] = true
+	if err := pageconfig.ValidateActionRoutes(actions); err != nil {
+		panic(err)
 	}
 }
 
