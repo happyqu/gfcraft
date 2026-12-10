@@ -1,8 +1,16 @@
 {
     "name": "@gfcraft/admin",
-    "version": "0.0.0",
-    "private": true,
+    "version": "0.1.0",
+    "description": "基于 Vue 3 + Element Plus 的 GFCraft 管理后台前端套件",
     "type": "module",
+    "keywords": [
+        "gfcraft",
+        "admin",
+        "vue",
+        "element-plus",
+        "adminx"
+    ],
+    "license": "MIT",
     "scripts": {
         "dev": "vite",
         "build": "vite build",
@@ -13,26 +21,34 @@
         "build:lib": "vite build --config vite.lib.config.js",
         "prepack": "npm run build:lib"
     },
-    "dependencies": {
+    "peerDependencies": {
         "@element-plus/icons-vue": "^2.3.2",
         "axios": "^1.7.0",
+        "element-plus": "^2.14.1",
+        "pinia": "^3.0.4",
+        "vue": "^3.5.25",
+        "vue-router": "^4.6.3"
+    },
+    "dependencies": {
         "china-area-data": "^5.0.1",
         "cropperjs": "^2.1.1",
         "dayjs": "^1.11.18",
-        "element-plus": "^2.14.1",
         "lodash": "^4.17.21",
-        "pinia": "^3.0.4",
         "qrcode": "^1.5.4",
-        "vue": "^3.5.25",
-        "vue-router": "^4.6.3",
         "vuedraggable": "^4.1.0",
         "xlsx": "^0.18.5"
     },
     "devDependencies": {
+        "@element-plus/icons-vue": "^2.3.2",
         "@vitejs/plugin-vue": "^6.0.2",
+        "axios": "^1.7.0",
+        "element-plus": "^2.14.1",
         "less": "^4.0.0",
+        "pinia": "^3.0.4",
         "playwright": "^1.59.1",
-        "vite": "^7.2.4"
+        "vite": "^7.2.4",
+        "vue": "^3.5.25",
+        "vue-router": "^4.6.3"
     },
     "main": "./dist-lib/index.js",
     "module": "./dist-lib/index.js",
@@ -42,5 +58,11 @@
     },
     "files": [
         "dist-lib"
-    ]
+    ],
+    "sideEffects": [
+        "*.css"
+    ],
+    "engines": {
+        "node": ">=18"
+    }
 }

@@ -3,10 +3,46 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
 // 共享运行时依赖由业务项目统一安装，避免多个 Vue/Router/Pinia 实例。
-const shared = ['vue', 'vue-router', 'pinia', 'element-plus', '@element-plus/icons-vue', 'axios']
+// 这份列表必须与 package.json 的 peerDependencies 保持一致。
+const peerDependencies = [
+  '@element-plus/icons-vue',
+  'axios',
+  'element-plus',
+  'pinia',
+  'vue',
+  'vue-router'
+]
+
+// 仅本包内部使用、允许打进产物的依赖。出现此列表之外的裸模块导入说明
+// package.json 与构建配置已脱节，构建应当失败而不是产出残缺包。
+const bundled = ['china-area-data', 'cropperjs', 'dayjs', 'lodash', 'qrcode', 'vuedraggable', 'xlsx']
+
+function matches(id, names) {
+  return names.some(name => id === name || id.startsWith(name + '/'))
+}
+
+function isBareImport(id) {
+  return !id.startsWith('.') && !id.startsWith('\0') && !id.startsWith('/') && !/^[A-Za-z]:/.test(id)
+}
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [
+    vue(),
+    {
+      name: 'gfcraft-lib-dependency-check',
+      buildEnd(error) {
+        if (error) return
+        for (const id of this.getModuleIds()) {
+          if (!isBareImport(id) || id.endsWith('.css')) continue
+          if (matches(id, peerDependencies) || matches(id, bundled)) continue
+          this.error(
+            `dependency "${id}" is neither external (peerDependencies) nor bundled; ` +
+            'add it to one of the lists in vite.lib.config.js and package.json'
+          )
+        }
+      }
+    }
+  ],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url))
@@ -24,14 +60,7 @@ export default defineConfig({
     },
     rollupOptions: {
       external(id) {
-        return !id.endsWith('.css') && shared.some(name => id === name || id.startsWith(name + '/'))
-      },
-      output: {
-        manualChunks(id) {
-          const path = id.replace(/\\/g, '/')
-          if (path.includes('/node_modules/xlsx/')) return 'vendor-excel'
-          if (path.includes('/node_modules/china-area-data/')) return 'vendor-area-data'
-        }
+        return !id.endsWith('.css') && matches(id, peerDependencies)
       }
     }
   }
