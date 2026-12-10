@@ -32,27 +32,38 @@ replace github.com/happyqu/gfcraft => ../gfcraft
 package main
 
 import (
-
 	"github.com/happyqu/gfcraft"
-	"github.com/happyqu/gfcraft/schedule/task"
 	"myapp/internal/module/example"
 )
 
 func main() {
-	gfcraft.Run(gfcraft.Options{
-		Modules: []gfcraft.Module{
-			{
-				Key:   "example",
-				API:   example.RegisterAPI,   // 挂载到 /api/example
-				Admin: example.RegisterAdmin, // 挂载到 /admin/example
-				Tasks: func() []task.Task { return example.Tasks() },
-			},
-		},
-	})
+	gfcraft.Run(
+		gfcraft.WithModules(example.Module()),
+	)
 }
 ```
 
-- `Modules` 中每个 `Module.Key` 会作为路由前缀；`Disabled: true` 的模块不注册路由，但仍参与菜单过滤。
+模块在自己的包中声明需要的功能：
+
+```go
+// internal/module/example/module.go
+package example
+
+import "github.com/happyqu/gfcraft"
+
+func Module() gfcraft.Module {
+	return gfcraft.NewModule("example",
+		gfcraft.WithAPI(RegisterAPI),
+		gfcraft.WithAdmin(RegisterAdmin),
+		gfcraft.WithTasks(Tasks),
+	)
+}
+```
+
+也可以直接使用 `gfcraft.WithModule("example", gfcraft.WithAdmin(example.RegisterAdmin))` 添加单个模块；没有业务模块时调用 `gfcraft.Run()`。
+
+- 模块标识作为路由前缀；`gfcraft.WithDisabled(true)` 停用模块路由和全局操作，但仍参与菜单过滤。
+- 旧的 `gfcraft.Run(gfcraft.Options{Modules: ...})` 调用仍兼容。
 - 每个进程只能调用一次 `Run`；失败时打印错误并以退出码 1 结束。
 
 ## 3. 准备配置

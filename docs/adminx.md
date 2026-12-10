@@ -330,11 +330,14 @@ func GlobalActions() []*adminx.Action {
 	}
 }
 
-// 在 gfcraft.Options.Modules 中注册业务模块。
-gfcraft.Module{
-	Key: "ops",
-	GlobalActions: GlobalActions,
+// 在业务模块中注册全局操作。
+func Module() gfcraft.Module {
+	return gfcraft.NewModule("ops",
+		gfcraft.WithGlobalActions(GlobalActions),
+	)
 }
+
+// main 中通过 gfcraft.WithModules(ops.Module()) 接入。
 ```
 
 也可以用 `adminx.NewGlobalActions()` 收集多个操作，返回 `actions.Items()`。

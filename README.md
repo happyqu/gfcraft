@@ -42,7 +42,7 @@ package main
 import "github.com/happyqu/gfcraft"
 
 func main() {
-	gfcraft.Run(gfcraft.Options{})
+	gfcraft.Run()
 }
 ```
 

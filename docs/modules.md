@@ -1,5 +1,34 @@
 # 业务模块接入
 
+## 函数式模块注册
+
+每个业务模块在自己的包内声明模块，应用入口只需组合模块，不必维护大型结构体配置。
+
+```go
+// 业务模块 ops/module.go
+func Module() gfcraft.Module {
+	return gfcraft.NewModule("ops",
+		gfcraft.WithAdmin(RegisterAdmin),
+		gfcraft.WithTasks(Tasks),
+		gfcraft.WithGlobalActions(GlobalActions),
+	)
+}
+```
+
+```go
+// cmd/server/main.go
+gfcraft.Run(
+	gfcraft.WithModules(shop.Module(), ops.Module()),
+)
+```
+
+单个简单模块也可直接使用 `gfcraft.WithModule("ops", gfcraft.WithGlobalActions(ops.GlobalActions))`。
+支持 `WithAPI`、`WithAdmin`、`WithTasks`、`WithGlobalActions` 和 `WithDisabled`；不使用的能力无需声明。
+模块按声明顺序追加，重复或非法 Key 仍由原有启动校验拒绝。
+函数式选项只保存注册函数，不提前运行这些函数。
+
+旧的 `gfcraft.Run(gfcraft.Options{Modules: ...})` 形式仍兼容。
+
 ## Module 定义
 
 ```go
