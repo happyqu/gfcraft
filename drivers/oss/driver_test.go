@@ -13,6 +13,8 @@ import (
 	"time"
 
 	aliyun "github.com/aliyun/aliyun-oss-go-sdk/oss"
+	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/os/gcfg"
 
 	"github.com/happyqu/gfcraft/storage"
 )
@@ -135,5 +137,49 @@ func TestDriverAgainstMockOSS(t *testing.T) {
 	}
 	if _, err := driver.Stat(ctx, "upload/a.txt"); !errors.Is(err, storage.ErrNotFound) {
 		t.Fatalf("Stat after delete = %v", err)
+	}
+}
+
+func TestExplicitRegistration(t *testing.T) {
+	adapter, err := gcfg.NewAdapterContent(`
+storage:
+  default: cloud
+  disks:
+    cloud:
+      driver: oss
+      endpoint: https://oss-cn-hangzhou.aliyuncs.com
+      accessKeyID: test-id
+      accessKeySecret: test-secret
+      bucket: test-bucket
+      prefix: uploads
+      publicBaseURL: https://cdn.example.com
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := g.Cfg().GetAdapter()
+	g.Cfg().SetAdapter(adapter)
+	restore := storage.UseManagerForTest("cloud")
+	t.Cleanup(func() {
+		restore()
+		g.Cfg().SetAdapter(previous)
+	})
+	ctx := context.Background()
+	if _, err := storage.Default(ctx); !errors.Is(err, storage.ErrDriverNotFound) {
+		t.Fatalf("import unexpectedly registered OSS: %v", err)
+	}
+	Register()
+	disk, err := storage.Default(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if value, err := disk.URL(ctx, "a.txt"); err != nil || value != "https://cdn.example.com/uploads/a.txt" {
+		t.Fatalf("configured OSS disk = %q, %v", value, err)
+	}
+}
+
+func TestNewRejectsIncompleteConfig(t *testing.T) {
+	if _, err := New(context.Background(), storage.DiskConfig{Driver: "oss"}); err == nil {
+		t.Fatal("incomplete OSS configuration accepted")
 	}
 }

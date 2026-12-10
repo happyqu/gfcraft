@@ -114,17 +114,6 @@ storage:
       driver: local
       root: resource/public
       publicBaseURL: ""
-    oss:
-      driver: oss
-      # Optional OSS disk used server-side; leave credentials empty to skip it. Env vars must be referenced explicitly as ${VAR}.
-      endpoint: "${ALIYUN_OSS_ENDPOINT}"
-      accessKeyID: "${ALIYUN_OSS_ACCESS_KEY_ID}"
-      accessKeySecret: "${ALIYUN_OSS_ACCESS_KEY_SECRET}"
-      securityToken: ""
-      bucket: "${ALIYUN_OSS_BUCKET}"
-      prefix: go-admin/prod
-      publicBaseURL: ""
-      signedURLTTL: 15m
 
 # ===== 后台界面（adminx）：标题、密码强度、上传 =====
 adminx:

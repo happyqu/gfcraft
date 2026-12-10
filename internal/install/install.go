@@ -136,7 +136,6 @@ func Run(options Options) (Result, error) {
 		return Result{}, err
 	}
 	configBody = applyIdentity(configBody, env, appName)
-	configBody = disableUnusedOSS(configBody)
 
 	// 覆盖已有配置时必须保留原密码密钥：密钥变化会让库中所有已存的
 	// 密码哈希失去校验能力，等同于全员无法登录。
@@ -239,30 +238,11 @@ func configTemplate(env string) ([]byte, error) {
 	return []byte(strings.ReplaceAll(string(content), "\r\n", "\n")), nil
 }
 
-// applyIdentity 把模板里的占位应用名与存储前缀替换成实际值。
+// applyIdentity 把模板里的占位应用名和环境替换成实际值。
 func applyIdentity(content []byte, env, appName string) []byte {
 	text := string(content)
 	text = strings.ReplaceAll(text, `app_name: &appName "go-admin"`, `app_name: &appName "`+appName+`"`)
 	text = strings.ReplaceAll(text, `env: "local"`, `env: "`+env+`"`)
-	text = strings.ReplaceAll(text, "prefix: go-admin/local", "prefix: "+appName+"/local")
-	return []byte(text)
-}
-
-// disableUnusedOSS 清空未启用的 OSS 凭据占位符。
-//
-// 模板里 OSS 的每个字段都是 ${VAR}，而配置加载会对缺失的环境变量直接报错，
-// 即便该磁盘并未使用。本地安装通常只用 local 磁盘，因此这里把它们置空，
-// 使用者启用 OSS 时再改成真实值或环境变量引用。
-func disableUnusedOSS(content []byte) []byte {
-	text := string(content)
-	for _, placeholder := range []string{
-		"${ALIYUN_OSS_ENDPOINT}",
-		"${ALIYUN_OSS_ACCESS_KEY_ID}",
-		"${ALIYUN_OSS_ACCESS_KEY_SECRET}",
-		"${ALIYUN_OSS_BUCKET}",
-	} {
-		text = strings.ReplaceAll(text, `"`+placeholder+`"`, `""`)
-	}
 	return []byte(text)
 }
 

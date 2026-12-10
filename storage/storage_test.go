@@ -250,7 +250,7 @@ storage:
 		t.Fatal(err)
 	}
 	for _, key := range []string{"accessKeyID", "accessKeySecret", "securityToken", "bucket"} {
-		if configString(cfg, key) != "" {
+		if value, _ := cfg.Options[key].(string); value != "" {
 			t.Fatalf("empty or absent field %s must not read environment variables", key)
 		}
 	}
@@ -311,5 +311,61 @@ func TestLocalDiskRejectsSymlinkOperations(t *testing.T) {
 	}
 	if got, err := os.ReadFile(secret); err != nil || string(got) != "secret" {
 		t.Fatalf("outside file changed: %q, %v", got, err)
+	}
+}
+
+func TestOSSDriverIsNotBuiltIn(t *testing.T) {
+	adapter, err := gcfg.NewAdapterContent("storage:\n  default: local\n  disks:\n    oss:\n      driver: oss\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := g.Cfg().GetAdapter()
+	g.Cfg().SetAdapter(adapter)
+	restore := UseManagerForTest("local")
+	t.Cleanup(func() {
+		restore()
+		g.Cfg().SetAdapter(previous)
+	})
+	if _, err := DiskFor(context.Background(), "oss"); !errors.Is(err, ErrDriverNotFound) {
+		t.Fatalf("unregistered external driver: %v", err)
+	}
+}
+
+func TestBusinessStorageDriverRegistration(t *testing.T) {
+	root := t.TempDir()
+	const name = "test_business_disk"
+	adapter, err := gcfg.NewAdapterContent("storage:\n  default: archive\n  disks:\n    archive:\n      driver: " + name + "\n      customOption: example\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := g.Cfg().GetAdapter()
+	g.Cfg().SetAdapter(adapter)
+	restore := UseManagerForTest("archive")
+	t.Cleanup(func() {
+		restore()
+		g.Cfg().SetAdapter(previous)
+		factoryMu.Lock()
+		delete(factories, name)
+		factoryMu.Unlock()
+	})
+	Register(name, func(ctx context.Context, cfg DiskConfig) (Driver, error) {
+		if cfg.Options["customOption"] != "example" {
+			t.Fatalf("driver did not receive business options: %v", cfg.Options)
+		}
+		return &localDriver{root: root}, nil
+	})
+	ctx := context.Background()
+	disk, err := Default(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if disk.Name() != "archive" {
+		t.Fatalf("wrong disk: %s", disk.Name())
+	}
+	if err := disk.Put(ctx, "a.txt", strings.NewReader("custom")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := disk.Read(ctx, "a.txt"); err != nil || string(got) != "custom" {
+		t.Fatalf("custom driver read = %q, %v", got, err)
 	}
 }

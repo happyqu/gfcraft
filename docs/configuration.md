@@ -101,23 +101,17 @@ storage:
       root: resource/public      # 本地磁盘根目录
       prefix: upload             # 逻辑路径前缀
       publicBaseURL: https://cdn.example.com
-    oss:
-      driver: oss
-      prefix: upload
-      signedURLTTL: 15m
-      accessKeyID: ${OSS_ACCESS_KEY_ID}
-      accessKeySecret: ${OSS_ACCESS_KEY_SECRET}
-      bucket: my-bucket
-      endpoint: https://oss-cn-hangzhou.aliyuncs.com
 ```
 
 | 键 | 说明 |
 | --- | --- |
-| `storage.disks.<name>.driver` | `local` / `oss`；只有 `local` 允许省略 driver |
+| `storage.disks.<name>.driver` | 已注册的驱动名称；框架仅内置 `local`，仅名为 `local` 的磁盘可省略 driver |
 | `root` | 仅 local 使用，实际存储根目录 |
 | `prefix` | 逻辑路径前缀，做安全校验 |
-| `publicBaseURL` | 公开访问域名（local 驱动生成 URL 时使用） |
+| `publicBaseURL` | 公开访问域名（由对应驱动用于生成 URL） |
 | `signedURLTTL` | 私有磁盘签名 URL 有效期，默认 `15m`，必须大于 0 且不超过 `24h` |
+
+其他驱动的专属配置放在 `storage.disks.<name>` 中，由业务注册的 Factory 读取 `DiskConfig.Options`。框架不会解释云存储厂商字段或隐式读取环境变量。使用阿里云 OSS 时，业务自行导入并注册 [独立驱动](../drivers/oss/README.md)，再添加对应磁盘配置。默认模板不含 OSS 配置。
 
 ### version
 

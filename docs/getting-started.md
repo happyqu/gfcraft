@@ -73,7 +73,7 @@ func Register() {
 app install
 ```
 
-它会落地 `manifest/config/config.local.yaml`（含随机密码密钥、清空的未启用 OSS 凭据）、
+它会落地 `manifest/config/config.local.yaml`（含随机密码密钥、仅配置本地存储）、
 `manifest/casbin/model.conf`。详见 [commands.md](commands.md#初始化项目)。
 
 生成后只需确认数据库连接：

@@ -44,7 +44,7 @@ manifest/casbin/model.conf          权限模型（启动必需）
 
 - `app.app_name` 取当前目录名，`env` 取 `--env` 指定的环境；
 - `app.password.key` 写入**随机密钥**，无需再设置 `APP_PASSWORD_KEY`；
-- 未启用的 OSS 凭据被清空，本地运行不需要 `ALIYUN_OSS_*` 变量；
+- 默认只生成本地磁盘配置，不需要任何云存储凭据；
 - 数据库连接保留 `${DB_DSN}`，因为只有使用者知道自己要连哪个库。
 
 选项：

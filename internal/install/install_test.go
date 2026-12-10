@@ -60,7 +60,7 @@ func TestRunWritesValidYAML(t *testing.T) {
 }
 
 // TestRunConfigLoadsWithoutCredentialEnv 只需要 DB_DSN 即可加载配置，
-// install 生成的随机密钥与清空的 OSS 字段使其余环境变量不再必需。
+// install 生成随机密钥，默认仅配置本地磁盘，其余凭据不再必需。
 func TestRunConfigLoadsWithoutCredentialEnv(t *testing.T) {
 	root := t.TempDir()
 	if _, err := Run(Options{Root: root}); err != nil {
@@ -100,17 +100,15 @@ func TestRunInjectsRandomPasswordKey(t *testing.T) {
 	}
 }
 
-// TestRunClearsUnusedOSSCredentials 本地安装不应要求 OSS 环境变量。
-func TestRunClearsUnusedOSSCredentials(t *testing.T) {
+// TestRunOmitsOptionalStorageDriver 默认安装不包含可选驱动配置。
+func TestRunOmitsOptionalStorageDriver(t *testing.T) {
 	root := t.TempDir()
 	if _, err := Run(Options{Root: root}); err != nil {
 		t.Fatal(err)
 	}
 	content := readProject(t, root, filepath.Join(ConfigDir, "config.local.yaml"))
-	for _, name := range []string{"ALIYUN_OSS_ENDPOINT", "ALIYUN_OSS_ACCESS_KEY_ID", "ALIYUN_OSS_ACCESS_KEY_SECRET", "ALIYUN_OSS_BUCKET"} {
-		if strings.Contains(content, "${"+name+"}") {
-			t.Fatalf("%s placeholder should be cleared for local install", name)
-		}
+	if strings.Contains(content, "driver: oss") || strings.Contains(content, "ALIYUN_OSS_") {
+		t.Fatal("default install contains optional OSS configuration")
 	}
 }
 

@@ -158,7 +158,8 @@ gfcraft/
 ├── manifest/       配置模板、casbin 模型、菜单与迁移 SQL
 ├── redislock/      分布式锁
 ├── schedule/       定时任务
-├── storage/        本地磁盘与 OSS
+├── storage/        通用文件存储与内置 local 驱动
+├── drivers/oss/    可选 OSS 扩展（独立 Go module）
 ├── utils/          工具库
 └── web/            后台前端（@happyqu/gfcraft-admin）
 ```
@@ -186,6 +187,9 @@ go build ./...      # 构建
 go vet ./...        # 静态检查
 go test ./...       # 单元测试
 ```
+
+可选存储驱动由业务显式注册，核心不依赖云存储 SDK。阿里云 OSS 驱动已移至独立 module，
+见 [drivers/oss/README.md](drivers/oss/README.md)，驱动测试单独执行 `cd drivers/oss && go test ./...`。
 
 需要 MySQL / Redis 的集成测试通过环境变量启用（如 `GOADMIN_BOOTSTRAP_TEST_DSN`），
 未设置时自动跳过。

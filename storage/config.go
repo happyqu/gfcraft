@@ -3,8 +3,6 @@ package storage
 import (
 	"context"
 	"fmt"
-	"net/url"
-	"strings"
 	"time"
 
 	"github.com/gogf/gf/v2/container/gvar"
@@ -22,51 +20,8 @@ type DiskConfig struct {
 	Options       map[string]any
 }
 
-type OSSDirectCredentials struct {
-	AccessID      string
-	Secret        string
-	SecurityToken string
-	Bucket        string
-	UploadURL     string
-	CallbackURL   string
-}
-
 func DiskConfigFor(ctx context.Context, name string) (DiskConfig, error) {
 	return loadDiskConfig(ctx, name)
-}
-
-func OSSCredentials(config DiskConfig) (OSSDirectCredentials, error) {
-	if config.Driver != "oss" {
-		return OSSDirectCredentials{}, fmt.Errorf("storage driver %s is not oss", config.Driver)
-	}
-	credentials := OSSDirectCredentials{
-		AccessID:      configString(config, "accessKeyID"),
-		Secret:        configString(config, "accessKeySecret"),
-		SecurityToken: configString(config, "securityToken"),
-		Bucket:        configString(config, "bucket"),
-		CallbackURL:   configString(config, "callbackURL"),
-	}
-	uploadURL, err := ossUploadURL(configString(config, "endpoint"), configString(config, "bucket"))
-	if err != nil {
-		return OSSDirectCredentials{}, err
-	}
-	credentials.UploadURL = uploadURL
-	if credentials.AccessID == "" || credentials.Secret == "" || credentials.CallbackURL == "" {
-		return OSSDirectCredentials{}, fmt.Errorf("oss direct upload credentials or callback URL is incomplete")
-	}
-	return credentials, nil
-}
-
-func ossUploadURL(endpoint, bucket string) (string, error) {
-	parsed, err := url.Parse(endpoint)
-	if err != nil || bucket == "" || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" || parsed.User != nil {
-		return "", fmt.Errorf("oss endpoint or bucket is invalid")
-	}
-	if parsed.RawQuery != "" || parsed.Fragment != "" || strings.Trim(parsed.Path, "/") != "" {
-		return "", fmt.Errorf("oss endpoint must not contain a path, query or fragment")
-	}
-	parsed.Host = bucket + "." + parsed.Host
-	return strings.TrimRight(parsed.String(), "/"), nil
 }
 
 func Environment(ctx context.Context) string {
@@ -126,7 +81,3 @@ func configValue(ctx context.Context, key string, fallback any) (*gvar.Var, erro
 	return value, nil
 }
 
-func configString(config DiskConfig, key string) string {
-	value, _ := config.Options[key].(string)
-	return value
-}
