@@ -82,7 +82,9 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown, ArrowUp, Delete, Plus, Rank } from '@element-plus/icons-vue'
-import draggable from 'vuedraggable'
+// vuedraggable 4.x 仅提供 UMD/CJS 产物，打包进库会引入 `import vue from "vue"` 的默认导入，
+// 导致使用方构建失败；改用原生 ESM 的 vue-draggable-next，它只提供具名导出。
+import { VueDraggableNext as draggable } from 'vue-draggable-next'
 import Cropper from 'cropperjs'
 import request from '@/common/http/request'
 import { removeUploadedFile } from '../utils/upload-removal'

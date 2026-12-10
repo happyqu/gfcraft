@@ -15,7 +15,7 @@ const peerDependencies = [
 
 // 仅本包内部使用、允许打进产物的依赖。出现此列表之外的裸模块导入说明
 // package.json 与构建配置已脱节，构建应当失败而不是产出残缺包。
-const bundled = ['china-area-data', 'cropperjs', 'dayjs', 'lodash', 'qrcode', 'vuedraggable', 'xlsx']
+const bundled = ['china-area-data', 'cropperjs', 'dayjs', 'lodash', 'qrcode', 'vue-draggable-next', 'xlsx']
 
 function matches(id, names) {
   return names.some(name => id === name || id.startsWith(name + '/'))
