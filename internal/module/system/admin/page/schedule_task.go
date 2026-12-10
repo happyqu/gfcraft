@@ -99,6 +99,14 @@ func (p *ScheduleTaskPage) Hooks() *adminx.Hooks {
 			return schedule.ValidateRunWindow(data.String(cols.RunWindowStart), data.String(cols.RunWindowEnd))
 		}).
 		Committed(func(ctx context.Context, tx gdb.TX, data adminx.ModelData) (*adminx.FormResult, error) {
+			// 修改执行配置后重置已领取次数，使 once / times 模式重新可用。
+			// 早期由数据库触发器隐式完成，现改为在此显式调用。
+			code := fmt.Sprint(data[dao.SysScheduleTask.Columns().Code])
+			if code != "" && code != "<nil>" {
+				if err := schedule.ResetLimitedRun(ctx, code); err != nil {
+					return nil, err
+				}
+			}
 			return &adminx.FormResult{Message: "保存成功，执行器将自动加载配置", RefreshGrid: adminx.Bool(true)}, nil
 		})
 }

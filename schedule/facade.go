@@ -51,6 +51,13 @@ func RunNow(ctx context.Context, code string) error { return engine.Default().Ru
 
 func SyncKnownTasks(ctx context.Context) error { return engine.Default().SyncKnownTasks(ctx) }
 
+// ResetLimitedRun 清空指定任务已领取的执行次数并推进执行代次。
+//
+// 用于手工修改数据库中的执行配置后，让 once / times 模式的任务重新可用。
+func ResetLimitedRun(ctx context.Context, code string) error {
+	return engine.Default().ResetLimitedRun(ctx, code)
+}
+
 // RequestRun queues a manual execution for a worker; it never executes in HTTP.
 func RequestRun(ctx context.Context, code string) (int64, error) { return engine.RequestRun(ctx, code) }
 
