@@ -9,15 +9,19 @@ import (
 )
 
 func readHistory(ctx context.Context, conn *sql.Conn) (map[string]migrationRecord, error) {
+	return readNamedHistory(ctx, conn, systemHistoryName)
+}
+
+func readNamedHistory(ctx context.Context, conn *sql.Conn, table string) (map[string]migrationRecord, error) {
 	var exists int
-	if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='sys_schema_migration'`).Scan(&exists); err != nil {
+	if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=?`, table).Scan(&exists); err != nil {
 		return nil, err
 	}
 	result := map[string]migrationRecord{}
 	if exists == 0 {
 		return result, nil
 	}
-	rows, err := conn.QueryContext(ctx, "SELECT version,name,checksum,state,statement_index FROM sys_schema_migration ORDER BY version")
+	rows, err := conn.QueryContext(ctx, "SELECT version,name,checksum,state,statement_index FROM "+table+" ORDER BY version")
 	if err != nil {
 		return nil, err
 	}
@@ -66,12 +70,16 @@ func MigrationStatuses(ctx context.Context, db *sql.DB) ([]MigrationStatus, erro
 	if err != nil {
 		return nil, err
 	}
+	return historyStatuses(ctx, db, all, systemHistoryName)
+}
+
+func historyStatuses(ctx context.Context, db *sql.DB, all []Migration, table string) ([]MigrationStatus, error) {
 	conn, err := db.Conn(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer conn.Close()
-	records, err := readHistory(ctx, conn)
+	records, err := readNamedHistory(ctx, conn, table)
 	if err != nil {
 		return nil, err
 	}
