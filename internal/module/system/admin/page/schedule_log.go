@@ -4,12 +4,12 @@ import (
 	"context"
 	"time"
 
-	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/util/gconv"
 
 	"github.com/happyqu/gfcraft/adminx"
 	"github.com/happyqu/gfcraft/internal/dao"
 	"github.com/happyqu/gfcraft/schedule"
+	"github.com/happyqu/gfcraft/utils/exception"
 )
 
 type ScheduleLogPage struct{ adminx.BasePage }
@@ -91,7 +91,7 @@ func scheduleLogClearForm() *adminx.Form {
 func scheduleLogClearBeforeDaysAction(ctx context.Context, req *adminx.ActionRequest) (*adminx.ActionResult, error) {
 	days := gconv.Int(req.Payload["days"])
 	if days <= 0 {
-		return nil, gerror.New("天数必须大于 0")
+		return nil, exception.Error("天数必须大于 0")
 	}
 
 	cutoff := time.Now().AddDate(0, 0, -days)

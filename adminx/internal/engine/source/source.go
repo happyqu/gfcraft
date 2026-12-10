@@ -6,12 +6,10 @@ package source
 
 import (
 	"context"
-
-	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
-
 	"github.com/gogf/gf/v2/database/gdb"
-	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
+	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
+	"github.com/happyqu/gfcraft/utils/exception"
 )
 
 // DAOModel 是 AdminX 接受的 GoFrame DAO 查询能力。
@@ -72,11 +70,11 @@ func Model(ctx context.Context, page any, value any, table, group string) (*gdb.
 	}
 	dao, ok := value.(DAOModel)
 	if !ok {
-		return nil, gerror.New("数据来源DAO不支持查询模型")
+		return nil, exception.Error("数据来源DAO不支持查询模型")
 	}
 	model := dao.Ctx(ctx)
 	if model == nil {
-		return nil, gerror.New("数据来源DAO未返回查询模型")
+		return nil, exception.Error("数据来源DAO未返回查询模型")
 	}
 	if group == "" {
 		group = PageGroup(page)
@@ -90,7 +88,7 @@ func Model(ctx context.Context, page any, value any, table, group string) (*gdb.
 // ApplyScope 将页面声明的数据范围应用到查询模型。
 func ApplyScope(ctx context.Context, page any, scope pageconfig.ModelScope, model *gdb.Model) (*gdb.Model, error) {
 	if model == nil {
-		return nil, gerror.New("数据来源未返回查询模型")
+		return nil, exception.Error("数据来源未返回查询模型")
 	}
 	if scoped, ok := page.(pageconfig.ScopePage); ok {
 		var err error
@@ -99,7 +97,7 @@ func ApplyScope(ctx context.Context, page any, scope pageconfig.ModelScope, mode
 			return nil, err
 		}
 		if model == nil {
-			return nil, gerror.New("数据范围回调未返回查询模型")
+			return nil, exception.Error("数据范围回调未返回查询模型")
 		}
 	}
 	return model, nil
@@ -110,7 +108,7 @@ func RequireWritableRecords(ctx context.Context, tx gdb.TX, model *gdb.Model, id
 	unique := map[int]bool{}
 	for _, id := range ids {
 		if id <= 0 {
-			return gerror.New("缺少有效记录ID")
+			return exception.Error("缺少有效记录ID")
 		}
 		unique[id] = true
 	}
@@ -119,7 +117,7 @@ func RequireWritableRecords(ctx context.Context, tx gdb.TX, model *gdb.Model, id
 		return err
 	}
 	if len(records) != len(unique) {
-		return gerror.New("记录不存在或无权操作")
+		return exception.Error("记录不存在或无权操作")
 	}
 	return nil
 }

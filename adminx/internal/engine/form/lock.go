@@ -3,13 +3,11 @@ package form
 import (
 	"context"
 	"fmt"
-
+	"github.com/gogf/gf/v2/database/gdb"
+	"github.com/gogf/gf/v2/util/gconv"
 	"github.com/happyqu/gfcraft/adminx/internal/engine/source"
 	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
-
-	"github.com/gogf/gf/v2/database/gdb"
-	"github.com/gogf/gf/v2/errors/gerror"
-	"github.com/gogf/gf/v2/util/gconv"
+	"github.com/happyqu/gfcraft/utils/exception"
 )
 
 // ApplyOptimisticLocks 将表单声明的乐观锁值加入更新条件。
@@ -28,7 +26,7 @@ func ApplyOptimisticLocks(ctx context.Context, page pageconfig.Page, model *gdb.
 			if message == "" {
 				message = fmt.Sprintf("缺少%s乐观锁值", field.Label)
 			}
-			return nil, gerror.New(message)
+			return nil, exception.Error(message)
 		}
 		model = model.Where(pageconfig.FieldColumn(field.Field), value)
 	}

@@ -8,13 +8,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gogf/gf/v2/database/gdb"
+	"github.com/gogf/gf/v2/util/gconv"
+
 	"github.com/happyqu/gfcraft/adminx/internal/access"
 	"github.com/happyqu/gfcraft/adminx/internal/engine/dto"
 	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
-
-	"github.com/gogf/gf/v2/database/gdb"
-	"github.com/gogf/gf/v2/errors/gerror"
-	"github.com/gogf/gf/v2/util/gconv"
+	"github.com/happyqu/gfcraft/utils/exception"
 )
 
 // ApplyFilters 应用快捷搜索、预设范围和字段筛选。
@@ -45,14 +45,14 @@ func ApplyFilters(ctx context.Context, model *gdb.Model, page pageconfig.Page, f
 			}
 		}
 		if scope == nil || scope.Handler == nil {
-			return nil, gerror.New("预设筛选不存在")
+			return nil, exception.Error("预设筛选不存在")
 		}
 		model, err = scope.Handler(ctx, model)
 		if err != nil {
 			return nil, err
 		}
 		if model == nil {
-			return nil, gerror.New("预设筛选未返回查询模型")
+			return nil, exception.Error("预设筛选未返回查询模型")
 		}
 	}
 	if filter == nil {
@@ -83,7 +83,7 @@ func ApplyFilters(ctx context.Context, model *gdb.Model, page pageconfig.Page, f
 			return nil, err
 		}
 		if model == nil {
-			return nil, gerror.Newf("筛选字段 %s 未返回查询模型", field.Label)
+			return nil, exception.Errorf("筛选字段 %s 未返回查询模型", field.Label)
 		}
 	}
 	return model, nil
@@ -173,7 +173,7 @@ func applyFilterPredicate(model *gdb.Model, page pageconfig.Page, field *pagecon
 	case pageconfig.FilterEndsWith:
 		return model.WhereLike(column, "%"+gconv.String(value)), nil
 	default:
-		return nil, gerror.Newf("筛选字段 %s 的操作符 %s 不受支持", field.Label, field.Operator)
+		return nil, exception.Errorf("筛选字段 %s 的操作符 %s 不受支持", field.Label, field.Operator)
 	}
 }
 
@@ -186,7 +186,7 @@ func filterRangeValues(field *pageconfig.FilterField, req *dto.ListInput) (any, 
 	if pair, ok := req.Filters[pageconfig.ClientFieldName(field.Name)]; ok && !pageconfig.IsEmptyValue(pair) && start == nil && end == nil {
 		values := reflect.ValueOf(pair)
 		if (values.Kind() != reflect.Array && values.Kind() != reflect.Slice) || values.Len() != 2 {
-			return nil, nil, gerror.Newf("%s的范围必须包含起始值和结束值", field.Label)
+			return nil, nil, exception.Errorf("%s的范围必须包含起始值和结束值", field.Label)
 		}
 		start, end = values.Index(0).Interface(), values.Index(1).Interface()
 	}
@@ -264,10 +264,10 @@ func applyBetweenFilter(model *gdb.Model, page pageconfig.Page, field *pageconfi
 	}
 	if hasStart && hasEnd {
 		if (field.Type == pageconfig.FilterFieldNumberRange || field.Type == pageconfig.FormFieldNumber) && low > high {
-			return nil, gerror.Newf("%s的起始值不能大于结束值", field.Label)
+			return nil, exception.Errorf("%s的起始值不能大于结束值", field.Label)
 		}
 		if !startTime.IsZero() && startTime.After(endTime) {
-			return nil, gerror.Newf("%s的开始时间不能晚于结束时间", field.Label)
+			return nil, exception.Errorf("%s的开始时间不能晚于结束时间", field.Label)
 		}
 	}
 	if hasStart {
@@ -303,19 +303,19 @@ func applyDateFilter(model *gdb.Model, column, operator string, input any) (*gdb
 	case pageconfig.FilterLte:
 		return model.WhereLT(column, next), nil
 	default:
-		return nil, gerror.New("日期筛选不支持该操作符")
+		return nil, exception.Error("日期筛选不支持该操作符")
 	}
 }
 
 func filterScalar(value any) (any, error) {
 	if value == nil {
-		return nil, gerror.New("筛选值不能为空")
+		return nil, exception.Error("筛选值不能为空")
 	}
 	switch reflect.TypeOf(value).Kind() {
 	case reflect.String, reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Float32, reflect.Float64:
 		return value, nil
 	default:
-		return nil, gerror.New("筛选值必须是单个值")
+		return nil, exception.Error("筛选值必须是单个值")
 	}
 }
 
@@ -331,7 +331,7 @@ func filterList(value any) ([]any, error) {
 	}
 	list := reflect.ValueOf(value)
 	if list.Kind() != reflect.Slice && list.Kind() != reflect.Array {
-		return nil, gerror.New("多选筛选必须是数组")
+		return nil, exception.Error("多选筛选必须是数组")
 	}
 	values := make([]any, 0, list.Len())
 	for index := 0; index < list.Len(); index++ {
@@ -351,7 +351,7 @@ func filterList(value any) ([]any, error) {
 func filterDate(value any) (time.Time, error) {
 	parsed, err := time.ParseInLocation("2006-01-02", gconv.String(value), time.Local)
 	if err != nil {
-		return time.Time{}, gerror.New("日期格式必须为 YYYY-MM-DD")
+		return time.Time{}, exception.Error("日期格式必须为 YYYY-MM-DD")
 	}
 	return parsed, nil
 }
@@ -362,7 +362,7 @@ func filterDatetime(value any) (time.Time, error) {
 			return parsed.In(time.Local), nil
 		}
 	}
-	return time.Time{}, gerror.New("时间格式必须为 YYYY-MM-DD HH:mm:ss 或 RFC3339")
+	return time.Time{}, exception.Error("时间格式必须为 YYYY-MM-DD HH:mm:ss 或 RFC3339")
 }
 
 func filterTime(value any) (time.Time, error) {
@@ -370,7 +370,7 @@ func filterTime(value any) (time.Time, error) {
 	text := gconv.String(value)
 	parsed, err := time.Parse(layout, text)
 	if err != nil || parsed.Format(layout) != text {
-		return time.Time{}, gerror.New("时刻格式必须为 HH:mm:ss")
+		return time.Time{}, exception.Error("时刻格式必须为 HH:mm:ss")
 	}
 	return parsed, nil
 }
@@ -378,7 +378,7 @@ func filterTime(value any) (time.Time, error) {
 func filterNumber(value any) (float64, error) {
 	number, err := strconv.ParseFloat(gconv.String(value), 64)
 	if err != nil || math.IsNaN(number) || math.IsInf(number, 0) {
-		return 0, gerror.New("数值筛选必须是有效数字")
+		return 0, exception.Error("数值筛选必须是有效数字")
 	}
 	return number, nil
 }

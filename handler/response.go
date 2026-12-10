@@ -1,10 +1,9 @@
 package handler
 
 import (
+	"errors"
 	"time"
 
-	"github.com/gogf/gf/v2/errors/gcode"
-	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/util/gvalid"
 )
@@ -49,6 +48,10 @@ func Fail(code int, msg string, data interface{}, r *ghttp.Request) *resultData 
 }
 
 // ServiceError describes a business error, including errors wrapped by callers.
+//
+// 这里有意重复声明而非复用 exception.ServiceError：接口在消费侧定义可让 handler
+// 不依赖 utils 层，也允许任意类型（如测试桩）无需 import exception 就参与分派。
+// 两份接口的方法集必须保持一致，response_test.go 中的编译期断言负责守住这一点。
 type ServiceError interface {
 	error
 	Code() int
@@ -57,6 +60,9 @@ type ServiceError interface {
 }
 
 // FailByError applies the shared error policy for controllers and handler adapters.
+//
+// 注意：只有用 exception.Error / exception.Errorf 构造的业务错误才会把消息透给前端，
+// 裸 errors.New / fmt.Errorf 一律退化为 defaultMsg，避免内部细节泄漏。
 func FailByError(err error, defaultMsg string, r *ghttp.Request) *resultData {
 	if defaultMsg == "" {
 		defaultMsg = "系统错误"
@@ -66,17 +72,12 @@ func FailByError(err error, defaultMsg string, r *ghttp.Request) *resultData {
 	}
 
 	var serviceErr ServiceError
-	if gerror.As(err, &serviceErr) {
+	if errors.As(err, &serviceErr) {
 		return Fail(serviceErr.Code(), serviceErr.Message(), serviceErr.Detail(), r)
 	}
 	var validationErr gvalid.Error
-	if gerror.As(err, &validationErr) {
+	if errors.As(err, &validationErr) {
 		return Fail(50000, validationErr.Error(), nil, r)
-	}
-	// Explicit uncoded GoFrame errors are also used for user-facing adminx validation.
-	var frameworkErr *gerror.Error
-	if gerror.As(err, &frameworkErr) && gerror.Code(err) == gcode.CodeNil {
-		return Fail(50000, gerror.Current(err).Error(), nil, r)
 	}
 
 	return Fail(50000, defaultMsg, nil, r)

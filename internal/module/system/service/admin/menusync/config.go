@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"github.com/gogf/gf/v2/encoding/gyaml"
-	"github.com/gogf/gf/v2/errors/gerror"
 
+	"github.com/happyqu/gfcraft/utils/exception"
 	builtinmenu "github.com/happyqu/gfcraft/manifest/menu"
 )
 
@@ -68,7 +68,7 @@ func LoadWithOptions(ctx context.Context, options Options) (*Config, error) {
 	if options.Module == "" || options.Module == "system" {
 		var system ModuleConfig
 		if err := gyaml.DecodeTo(builtinmenu.System, &system); err != nil {
-			return nil, gerror.Wrap(err, "解析内置系统菜单失败")
+			return nil, exception.Wrap(err, "解析内置系统菜单失败")
 		}
 		system.Order = 10
 		config.Modules = append(config.Modules, &system)
@@ -86,18 +86,18 @@ func LoadWithOptions(ctx context.Context, options Options) (*Config, error) {
 			baseDir := filepath.Dir(indexPath)
 			for _, ref := range index.Modules {
 				if ref == nil {
-					return nil, gerror.New("菜单模块引用不能为空")
+					return nil, exception.Error("菜单模块引用不能为空")
 				}
 				key := strings.TrimSpace(ref.Key)
 				if key == "system" {
-					return nil, gerror.New("system 菜单由 GFCraft 内置，业务菜单不能重复注册")
+					return nil, exception.Error("system 菜单由 GFCraft 内置，业务菜单不能重复注册")
 				}
 				if options.Module != "" && key != options.Module {
 					continue
 				}
 				file := strings.TrimSpace(ref.File)
 				if file == "" {
-					return nil, gerror.Newf("菜单模块 %s 的 file 不能为空", ref.Key)
+					return nil, exception.Errorf("菜单模块 %s 的 file 不能为空", ref.Key)
 				}
 				modulePath := file
 				if !filepath.IsAbs(modulePath) {
@@ -111,7 +111,7 @@ func LoadWithOptions(ctx context.Context, options Options) (*Config, error) {
 					module.Key = ref.Key
 				}
 				if strings.TrimSpace(module.Key) == "system" {
-					return nil, gerror.New("system 菜单由 GFCraft 内置，业务菜单不能重复注册")
+					return nil, exception.Error("system 菜单由 GFCraft 内置，业务菜单不能重复注册")
 				}
 				if ref.Order > 0 {
 					module.Order = ref.Order
@@ -124,7 +124,7 @@ func LoadWithOptions(ctx context.Context, options Options) (*Config, error) {
 		}
 	}
 	if options.Module != "" && len(config.Modules) == 0 {
-		return nil, gerror.Newf("菜单模块不存在: %s", options.Module)
+		return nil, exception.Errorf("菜单模块不存在: %s", options.Module)
 	}
 	if err := Validate(ctx, config); err != nil {
 		return nil, err
@@ -135,12 +135,12 @@ func LoadWithOptions(ctx context.Context, options Options) (*Config, error) {
 func readYAML[T any](path string) (*T, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, gerror.Wrapf(err, "读取菜单配置失败: %s", path)
+		return nil, exception.Wrapf(err, "读取菜单配置失败: %s", path)
 	}
 
 	var value T
 	if err := gyaml.DecodeTo(data, &value); err != nil {
-		return nil, gerror.Wrapf(err, "解析菜单配置失败: %s", path)
+		return nil, exception.Wrapf(err, "解析菜单配置失败: %s", path)
 	}
 	return &value, nil
 }
@@ -156,7 +156,7 @@ func resolveIndexPath() (string, error) {
 		if _, err := os.Stat(path); err == nil {
 			return filepath.Abs(path)
 		} else if !os.IsNotExist(err) {
-			return "", gerror.Wrapf(err, "检查业务菜单配置失败: %s", path)
+			return "", exception.Wrapf(err, "检查业务菜单配置失败: %s", path)
 		}
 	}
 	// 没有业务菜单时，仍可使用内置系统菜单。

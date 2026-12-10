@@ -5,13 +5,11 @@ package relation
 
 import (
 	"context"
-
+	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/happyqu/gfcraft/adminx/internal/engine/form"
 	"github.com/happyqu/gfcraft/adminx/internal/engine/source"
 	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
-
-	"github.com/gogf/gf/v2/database/gdb"
-	"github.com/gogf/gf/v2/errors/gerror"
+	"github.com/happyqu/gfcraft/utils/exception"
 )
 
 // LoadValuesTx 读取详情表单中的一对一和一对多关联值。
@@ -39,7 +37,7 @@ func LoadValuesTx(ctx context.Context, tx gdb.TX, page pageconfig.Page, record g
 			if value, ok := record[parentKey]; ok {
 				foreignValue = value.Val()
 			} else {
-				return gerror.Newf("关联字段 %s 的主表字段 %s 未加载", field.Label, parentKey)
+				return exception.Errorf("关联字段 %s 的主表字段 %s 未加载", field.Label, parentKey)
 			}
 		}
 

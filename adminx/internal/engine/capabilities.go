@@ -2,8 +2,7 @@ package engine
 
 import (
 	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
-
-	"github.com/gogf/gf/v2/errors/gerror"
+	"github.com/happyqu/gfcraft/utils/exception"
 )
 
 // requirePageCapability is used at execution boundaries, so direct calls and
@@ -30,7 +29,7 @@ func requirePageCapability(page pageconfig.Page, operation string) error {
 		enabled = actions.ExportEnabled
 	}
 	if !enabled {
-		return gerror.New("页面未启用该操作")
+		return exception.Error("页面未启用该操作")
 	}
 	return nil
 }

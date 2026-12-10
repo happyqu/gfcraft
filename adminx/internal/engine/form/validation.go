@@ -7,13 +7,13 @@ import (
 	"regexp"
 	"strconv"
 
+	"github.com/gogf/gf/v2/database/gdb"
+	"github.com/gogf/gf/v2/util/gconv"
+
 	"github.com/happyqu/gfcraft/adminx/internal/access"
 	"github.com/happyqu/gfcraft/adminx/internal/engine/source"
 	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
-
-	"github.com/gogf/gf/v2/database/gdb"
-	"github.com/gogf/gf/v2/errors/gerror"
-	"github.com/gogf/gf/v2/util/gconv"
+	"github.com/happyqu/gfcraft/utils/exception"
 )
 
 // AllowedFormData 按表单声明生成可写入主表的字段集合。
@@ -116,7 +116,7 @@ func validateFormFields(ctx context.Context, tx gdb.TX, page pageconfig.Page, co
 			continue
 		}
 		if field.Required && (!ok || pageconfig.IsEmptyValue(value)) {
-			return gerror.New(fmt.Sprintf("%s不能为空", field.Label))
+			return exception.Error(fmt.Sprintf("%s不能为空", field.Label))
 		}
 		validateNested := ok
 		if len(nestedWrites) > 0 {
@@ -150,7 +150,7 @@ func validateNestedFormValue(ctx context.Context, tx gdb.TX, field *pageconfig.F
 		}
 		object, ok := value.(map[string]any)
 		if !ok {
-			return gerror.Newf("%s必须是对象", field.Label)
+			return exception.Errorf("%s必须是对象", field.Label)
 		}
 		if field.Type == pageconfig.FormFieldHasOne && len(object) == 0 {
 			return nil
@@ -165,10 +165,10 @@ func validateNestedFormValue(ctx context.Context, tx gdb.TX, field *pageconfig.F
 			return err
 		}
 		if min := gconv.Int(field.Props["min"]); min > 0 && len(items) < min {
-			return gerror.Newf("%s至少需要 %d 条记录", field.Label, min)
+			return exception.Errorf("%s至少需要 %d 条记录", field.Label, min)
 		}
 		if max := gconv.Int(field.Props["max"]); max > 0 && len(items) > max {
-			return gerror.Newf("%s最多允许 %d 条记录", field.Label, max)
+			return exception.Errorf("%s最多允许 %d 条记录", field.Label, max)
 		}
 		for _, item := range items {
 			if err := validateFormFields(ctx, tx, nil, &pageconfig.Form{Fields: SchemaFormFields(field.Props)}, item, 0); err != nil {
@@ -185,17 +185,17 @@ func validateFieldRules(field *pageconfig.FormField, value any) error {
 		if rule.Name == "min" && field.Type == pageconfig.FormFieldNumber {
 			minimum, err := strconv.ParseFloat(gconv.String(rule.Value), 64)
 			if err != nil || math.IsNaN(minimum) || math.IsInf(minimum, 0) {
-				return gerror.Newf("%s校验规则无效", field.Label)
+				return exception.Errorf("%s校验规则无效", field.Label)
 			}
 			number, err := strconv.ParseFloat(text, 64)
 			if err != nil || math.IsNaN(number) || math.IsInf(number, 0) {
-				return gerror.Newf("%s必须是有效数值", field.Label)
+				return exception.Errorf("%s必须是有效数值", field.Label)
 			}
 			if number < minimum {
 				if rule.Message != "" {
-					return gerror.New(rule.Message)
+					return exception.Error(rule.Message)
 				}
-				return gerror.Newf("%s不能小于%s", field.Label, gconv.String(rule.Value))
+				return exception.Errorf("%s不能小于%s", field.Label, gconv.String(rule.Value))
 			}
 			continue
 		}
@@ -208,13 +208,13 @@ func validateFieldRules(field *pageconfig.FormField, value any) error {
 		}
 		matched, err := regexp.MatchString(pattern, text)
 		if err != nil {
-			return gerror.New(fmt.Sprintf("%s校验规则无效", field.Label))
+			return exception.Error(fmt.Sprintf("%s校验规则无效", field.Label))
 		}
 		if !matched {
 			if rule.Message != "" {
-				return gerror.New(rule.Message)
+				return exception.Error(rule.Message)
 			}
-			return gerror.New(fmt.Sprintf("%s格式不正确", field.Label))
+			return exception.Error(fmt.Sprintf("%s格式不正确", field.Label))
 		}
 	}
 	return nil
@@ -241,7 +241,7 @@ func validateUniqueFieldValue(ctx context.Context, tx gdb.TX, page pageconfig.Pa
 		if message == "" {
 			message = fmt.Sprintf("%s已存在", field.Label)
 		}
-		return gerror.New(message)
+		return exception.Error(message)
 	}
 	return nil
 }

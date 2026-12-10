@@ -131,7 +131,8 @@ func currentUserId(r *ghttp.Request) (int, bool) {
 	var user *entity.SysUser
 	err = dao.SysUser.Ctx(r.Context()).Fields("id", "password").Where("id", userId).Where("status", 1).Scan(&user)
 	if err != nil {
-		handler.WriteError(r, exception.Error("账号状态检查失败"))
+		// 数据库故障属于内部错误：用 Wrap 保留原因，响应侧统一显示"系统错误"，不向前端透出细节。
+		handler.WriteError(r, exception.Wrap(err, "账号状态检查失败"))
 		return 0, false
 	}
 	if user == nil || r.Session.MustGet("passwordVersion").String() != hashutil.SHA256(user.Password) {

@@ -2,15 +2,13 @@ package engine
 
 import (
 	"context"
-
 	"github.com/happyqu/gfcraft/adminx/internal/access"
 	"github.com/happyqu/gfcraft/adminx/internal/engine/form"
 	"github.com/happyqu/gfcraft/adminx/internal/engine/query"
 	"github.com/happyqu/gfcraft/adminx/internal/engine/record"
 	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
 	"github.com/happyqu/gfcraft/adminx/internal/upload"
-
-	"github.com/gogf/gf/v2/errors/gerror"
+	"github.com/happyqu/gfcraft/utils/exception"
 )
 
 // GetFormValue 读取独立表单页面的初始化数据。
@@ -50,7 +48,7 @@ func SubmitForm(ctx context.Context, page pageconfig.AdminFormPage, input map[st
 	ctx = upload.WithUploadResource(ctx, page.Key())
 	submitPage, ok := page.(pageconfig.FormSubmitPage)
 	if !ok {
-		return nil, gerror.New("页面未配置提交处理")
+		return nil, exception.Error("页面未配置提交处理")
 	}
 	ctx = access.WithFieldAuthorization(ctx)
 	configured := page.Form()

@@ -5,16 +5,14 @@ package export
 
 import (
 	"context"
-
+	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/happyqu/gfcraft/adminx/internal/access"
 	"github.com/happyqu/gfcraft/adminx/internal/engine/dto"
 	"github.com/happyqu/gfcraft/adminx/internal/engine/query"
 	"github.com/happyqu/gfcraft/adminx/internal/engine/record"
 	"github.com/happyqu/gfcraft/adminx/internal/engine/source"
 	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
-
-	"github.com/gogf/gf/v2/errors/gerror"
-	"github.com/gogf/gf/v2/net/ghttp"
+	"github.com/happyqu/gfcraft/utils/exception"
 )
 
 // Data 按列表筛选条件生成默认导出数据。
@@ -42,7 +40,7 @@ func Data(ctx context.Context, page pageconfig.Page, req *dto.ListInput) (*dto.E
 		return nil, err
 	}
 	if len(records) > limit {
-		return nil, gerror.Newf("导出数据超过 %d 条，请缩小筛选范围或使用自定义分批导出", limit)
+		return nil, exception.Errorf("导出数据超过 %d 条，请缩小筛选范围或使用自定义分批导出", limit)
 	}
 	list, err := record.NormalizeBatch(ctx, page, records, record.ExportFields(page))
 	if err != nil {

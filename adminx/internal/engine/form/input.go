@@ -7,12 +7,12 @@ import (
 	"context"
 	"strings"
 
-	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
-	"github.com/happyqu/gfcraft/adminx/internal/upload"
-
-	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/util/gconv"
+
+	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
+	"github.com/happyqu/gfcraft/adminx/internal/upload"
+	"github.com/happyqu/gfcraft/utils/exception"
 )
 
 // ClientFormData 复制客户端输入并移除不可编辑字段，供 Hook 前使用。
@@ -88,7 +88,7 @@ func CleanNestedObject(ctx context.Context, field *pageconfig.FormField, data ma
 		}
 		value, ok := InputFieldValue(child, data)
 		if child.Required && (!ok || pageconfig.IsEmptyValue(value)) {
-			return nil, gerror.Newf("%s.%s不能为空", field.Label, child.Label)
+			return nil, exception.Errorf("%s.%s不能为空", field.Label, child.Label)
 		}
 		if !ok {
 			continue
@@ -117,7 +117,7 @@ func CleanNestedValue(ctx context.Context, field *pageconfig.FormField, value an
 		}
 		data, ok := value.(map[string]any)
 		if !ok {
-			return nil, gerror.Newf("%s必须是对象", field.Label)
+			return nil, exception.Errorf("%s必须是对象", field.Label)
 		}
 		if len(data) == 0 {
 			return map[string]any{}, nil
@@ -132,10 +132,10 @@ func CleanNestedValue(ctx context.Context, field *pageconfig.FormField, value an
 			return nil, err
 		}
 		if min := gconv.Int(field.Props["min"]); min > 0 && len(items) < min {
-			return nil, gerror.Newf("%s至少需要 %d 条记录", field.Label, min)
+			return nil, exception.Errorf("%s至少需要 %d 条记录", field.Label, min)
 		}
 		if max := gconv.Int(field.Props["max"]); max > 0 && len(items) > max {
-			return nil, gerror.Newf("%s最多允许 %d 条记录", field.Label, max)
+			return nil, exception.Errorf("%s最多允许 %d 条记录", field.Label, max)
 		}
 		clean := make([]any, 0, len(items))
 		for _, item := range items {
@@ -161,13 +161,13 @@ func NestedObjectList(field *pageconfig.FormField, raw any) ([]map[string]any, e
 		for _, item := range items {
 			data, ok := item.(map[string]any)
 			if !ok {
-				return nil, gerror.Newf("%s的每条记录必须是对象", field.Label)
+				return nil, exception.Errorf("%s的每条记录必须是对象", field.Label)
 			}
 			result = append(result, data)
 		}
 		return result, nil
 	default:
-		return nil, gerror.Newf("%s必须是对象数组", field.Label)
+		return nil, exception.Errorf("%s必须是对象数组", field.Label)
 	}
 }
 

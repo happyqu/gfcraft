@@ -1,21 +1,20 @@
 package upload
 
 import (
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
 	"bytes"
 	"context"
 	"encoding/hex"
 	"errors"
 	"image"
-	_ "image/gif"
-	_ "image/jpeg"
-	_ "image/png"
 	"io"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/gogf/gf/v2/encoding/gbase64"
-	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/os/gfile"
@@ -23,6 +22,7 @@ import (
 	"github.com/gogf/gf/v2/util/grand"
 
 	"github.com/happyqu/gfcraft/storage"
+	"github.com/happyqu/gfcraft/utils/exception"
 )
 
 type UploadReq struct {
@@ -67,12 +67,12 @@ func WithUploadResource(ctx context.Context, resource string) context.Context {
 func uploadResourcePrefix(ctx context.Context) (string, error) {
 	resource, bound := ctx.Value(uploadResourceContextKey{}).(string)
 	if !bound {
-		return "", gerror.New("未绑定上传资源")
+		return "", exception.Error("未绑定上传资源")
 	}
 	parts := strings.Split(resource, ":")
 	for i, part := range parts {
 		if part == "" {
-			return "", gerror.New("上传资源标识不能为空")
+			return "", exception.Error("上传资源标识不能为空")
 		}
 		var encoded strings.Builder
 		for _, b := range []byte(part) {
@@ -112,7 +112,7 @@ func uploadWithContext(ctx context.Context, request *ghttp.Request) (*UploadRes,
 		return nil, err
 	}
 	if req.Data == "" {
-		return nil, gerror.New("请选择上传文件")
+		return nil, exception.Error("请选择上传文件")
 	}
 
 	path, err := SaveUploadBase64(ctx, req.Type, req.Name, req.Data)
@@ -145,7 +145,7 @@ func SaveUploadBase64(ctx context.Context, kind, name, value string) (string, er
 
 func SaveUploadFile(ctx context.Context, kind string, file *ghttp.UploadFile) (string, error) {
 	if file == nil {
-		return "", gerror.New("请选择上传文件")
+		return "", exception.Error("请选择上传文件")
 	}
 	uploadKind := normalizeUploadKind(kind)
 	ext := strings.ToLower(gfile.Ext(file.Filename))
@@ -153,7 +153,7 @@ func SaveUploadFile(ctx context.Context, kind string, file *ghttp.UploadFile) (s
 		return "", err
 	}
 	if uploadKind == "image" && !isImageExt(ext) {
-		return "", gerror.New("仅支持上传图片文件")
+		return "", exception.Error("仅支持上传图片文件")
 	}
 	if err := validateUploadSize(ctx, file.Size); err != nil {
 		return "", err
@@ -173,7 +173,7 @@ func SaveUploadFile(ctx context.Context, kind string, file *ghttp.UploadFile) (s
 	}
 	if uploadKind == "image" {
 		if _, _, err := image.DecodeConfig(bytes.NewReader(data)); err != nil {
-			return "", gerror.New("图片内容无效")
+			return "", exception.Error("图片内容无效")
 		}
 	}
 	filename := strings.ToLower(time.Now().Format("150405") + grand.S(8) + ext)
@@ -183,14 +183,14 @@ func SaveUploadFile(ctx context.Context, kind string, file *ghttp.UploadFile) (s
 func deleteUpload(ctx context.Context, value string) error {
 	value = strings.TrimSpace(value)
 	if value == "" {
-		return gerror.New("缺少文件地址")
+		return exception.Error("缺少文件地址")
 	}
 	ref, err := storage.ParseRef(value)
 	if err != nil {
 		return err
 	}
 	if !isAllowedUploadPath(ctx, ref.Path) {
-		return gerror.New("文件地址不允许删除")
+		return exception.Error("文件地址不允许删除")
 	}
 	disk, err := storage.DiskFor(ctx, ref.Disk)
 	if err != nil {
@@ -207,14 +207,14 @@ func saveUploadBytes(ctx context.Context, kind string, data []byte, ext string) 
 		return "", err
 	}
 	if kind == "image" && !isImageExt(ext) {
-		return "", gerror.New("仅支持上传图片文件")
+		return "", exception.Error("仅支持上传图片文件")
 	}
 	if err := validateUploadSize(ctx, int64(len(data))); err != nil {
 		return "", err
 	}
 	if kind == "image" {
 		if _, _, err := image.DecodeConfig(bytes.NewReader(data)); err != nil {
-			return "", gerror.New("图片内容无效")
+			return "", exception.Error("图片内容无效")
 		}
 	}
 	relativeDir, err := resolveUploadDir(ctx, kind)
@@ -248,7 +248,7 @@ func saveUploadStream(ctx context.Context, relativeDir, filename string, source 
 func validateUploadSize(ctx context.Context, size int64) error {
 	maxSize := g.Cfg().MustGet(ctx, "adminx.upload.maxFileSize", 20*1024*1024).Int64()
 	if size <= 0 || size > maxSize {
-		return gerror.New("上传文件为空或超过大小限制")
+		return exception.Error("上传文件为空或超过大小限制")
 	}
 	return nil
 }
@@ -260,7 +260,7 @@ func resolveUploadDir(ctx context.Context, kind string) (string, error) {
 	}
 	relativeDir := prefix + "/" + kind + "s/" + time.Now().Format("20060102")
 	if _, err := normalizeUploadPath(relativeDir); err != nil {
-		return "", gerror.New("上传目录配置不能为空")
+		return "", exception.Error("上传目录配置不能为空")
 	}
 	return relativeDir, nil
 }
@@ -287,7 +287,7 @@ func NormalizeUploadRef(ctx context.Context, value any) (any, error) {
 	case map[string]any:
 		ref, exists := typed["ref"]
 		if !exists {
-			return nil, gerror.New("文件引用不能为空")
+			return nil, exception.Error("文件引用不能为空")
 		}
 		return normalizeUploadPathString(ctx, gconv.String(ref))
 	case []any:
@@ -301,7 +301,7 @@ func NormalizeUploadRef(ctx context.Context, value any) (any, error) {
 		}
 		return result, nil
 	default:
-		return nil, gerror.New("文件引用格式错误")
+		return nil, exception.Error("文件引用格式错误")
 	}
 }
 
@@ -314,7 +314,7 @@ func normalizeUploadPathString(ctx context.Context, value string) (string, error
 		return "", err
 	}
 	if !isAllowedUploadPath(ctx, ref.Path) {
-		return "", gerror.New("文件引用不属于当前资源")
+		return "", exception.Error("文件引用不属于当前资源")
 	}
 	return ref.String(), nil
 }
@@ -360,7 +360,7 @@ func decodeUploadBase64(value, name string) ([]byte, string, error) {
 	}
 	data, err := gbase64.DecodeString(payload)
 	if err != nil {
-		return nil, "", gerror.New("上传文件内容格式错误")
+		return nil, "", exception.Error("上传文件内容格式错误")
 	}
 	if ext == "" {
 		ext = ".bin"
@@ -417,7 +417,7 @@ func isImageExt(ext string) bool {
 func validateUploadExt(ext string) error {
 	ext = strings.ToLower(strings.TrimSpace(ext))
 	if blockedUploadExt[ext] {
-		return gerror.New("不允许上传该类型文件")
+		return exception.Error("不允许上传该类型文件")
 	}
 	return nil
 }

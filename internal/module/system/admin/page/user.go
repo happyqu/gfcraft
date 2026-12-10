@@ -5,14 +5,14 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/util/gconv"
 
-	v1 "github.com/happyqu/gfcraft/api/admin/system/v1"
 	"github.com/happyqu/gfcraft/adminx"
 	"github.com/happyqu/gfcraft/internal/dao"
 	"github.com/happyqu/gfcraft/internal/module/system/service/admin/password"
+	"github.com/happyqu/gfcraft/utils/exception"
 	adminUser "github.com/happyqu/gfcraft/internal/module/system/service/admin/user"
+	v1 "github.com/happyqu/gfcraft/api/admin/system/v1"
 )
 
 type UserPage struct{ adminx.BasePage }
@@ -180,7 +180,7 @@ func userPasswordForm(passwordPolicy password.Policy) *adminx.Form {
 	form.Password("confirmPassword", "确认密码").Required()
 	form.Validator(func(ctx context.Context, data adminx.FormData) error {
 		if data.String("newPassword") != data.String("confirmPassword") {
-			return gerror.New("两次输入的密码不一致")
+			return exception.Error("两次输入的密码不一致")
 		}
 		return nil
 	})

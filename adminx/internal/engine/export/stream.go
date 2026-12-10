@@ -12,16 +12,16 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/gogf/gf/v2/database/gdb"
+	"github.com/gogf/gf/v2/util/gconv"
+
 	"github.com/happyqu/gfcraft/adminx/internal/access"
 	"github.com/happyqu/gfcraft/adminx/internal/engine/dto"
 	"github.com/happyqu/gfcraft/adminx/internal/engine/query"
 	"github.com/happyqu/gfcraft/adminx/internal/engine/record"
 	"github.com/happyqu/gfcraft/adminx/internal/engine/source"
 	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
-
-	"github.com/gogf/gf/v2/database/gdb"
-	"github.com/gogf/gf/v2/errors/gerror"
-	"github.com/gogf/gf/v2/util/gconv"
+	"github.com/happyqu/gfcraft/utils/exception"
 )
 
 const defaultExportBatchSize = 1000
@@ -32,7 +32,7 @@ var activeStreamExports atomic.Int64
 func tryAcquireStreamSlot(limit int) (func(), error) {
 	if activeStreamExports.Add(1) > int64(limit) {
 		activeStreamExports.Add(-1)
-		return nil, gerror.New("导出任务繁忙，请稍后重试")
+		return nil, exception.Error("导出任务繁忙，请稍后重试")
 	}
 	var once sync.Once
 	return func() {
@@ -155,7 +155,7 @@ func prepareStream(ctx context.Context, page pageconfig.Page, req *dto.ListInput
 	model = model.OrderAsc(pageconfig.QueryMainColumnName(page, "id"))
 	columns := access.AuthorizedExportColumns(ctx, page, streamExportColumns(page, configured, req))
 	if len(columns) == 0 {
-		return nil, gerror.New("未配置导出列")
+		return nil, exception.Error("未配置导出列")
 	}
 	// 从生成临时文件到下载结束占用一个槽位，限制快照和临时文件数量。
 	release, err := tryAcquireStreamSlot(source.ConfiguredLimit(ctx, "adminx.export.maxConcurrentStreams", 2))
@@ -250,7 +250,7 @@ func writeStreamCSV(ctx context.Context, output io.Writer, page pageconfig.Page,
 			return err
 		}
 		if written+len(records) > maxRows {
-			return gerror.Newf("分批导出超过 %d 条，请缩小筛选范围", maxRows)
+			return exception.Errorf("分批导出超过 %d 条，请缩小筛选范围", maxRows)
 		}
 		rows, err := record.NormalizeBatch(ctx, page, records, fields)
 		if err != nil {
@@ -283,7 +283,7 @@ func writeStreamCSV(ctx context.Context, output io.Writer, page pageconfig.Page,
 		if cursor {
 			value, ok := records[len(records)-1]["id"]
 			if !ok || value.IsNil() {
-				return gerror.New("游标导出需要主表id")
+				return exception.Error("游标导出需要主表id")
 			}
 			lastID = value.Val()
 		}

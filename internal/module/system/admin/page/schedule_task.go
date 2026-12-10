@@ -6,12 +6,12 @@ import (
 	"strings"
 
 	"github.com/gogf/gf/v2/database/gdb"
-	"github.com/gogf/gf/v2/errors/gerror"
 
 	"github.com/happyqu/gfcraft/adminx"
 	"github.com/happyqu/gfcraft/internal/dao"
 	"github.com/happyqu/gfcraft/internal/model/entity"
 	"github.com/happyqu/gfcraft/schedule"
+	"github.com/happyqu/gfcraft/utils/exception"
 )
 
 type ScheduleTaskPage struct{ adminx.BasePage }
@@ -152,7 +152,7 @@ func scheduleTaskCodeByID(ctx context.Context, id int) (string, error) {
 		return "", err
 	}
 	if task == nil || strings.TrimSpace(task.Code) == "" {
-		return "", gerror.New("计划任务不存在")
+		return "", exception.Error("计划任务不存在")
 	}
 	return task.Code, nil
 }

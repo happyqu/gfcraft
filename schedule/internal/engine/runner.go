@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/os/gtime"
 
-	appconfig "github.com/happyqu/gfcraft/config"
 	"github.com/happyqu/gfcraft/internal/dao"
 	"github.com/happyqu/gfcraft/redislock"
+	"github.com/happyqu/gfcraft/utils/exception"
+	appconfig "github.com/happyqu/gfcraft/config"
 )
 
 func Start(ctx context.Context) error {
@@ -24,10 +24,10 @@ func (s *Scheduler) PrepareExecution(ctx context.Context) error {
 	s.lifecycle.Lock()
 	defer s.lifecycle.Unlock()
 	if s.stopping {
-		return gerror.New("schedule is shutting down")
+		return exception.Error("schedule is shutting down")
 	}
 	if s.ready {
-		return gerror.New("schedule execution already prepared")
+		return exception.Error("schedule execution already prepared")
 	}
 	s.SetRuntimeConfig(loadRuntimeConfig(ctx))
 	if err := s.ensureRedisLock(ctx); err != nil {
@@ -42,11 +42,11 @@ func (s *Scheduler) Start(ctx context.Context) (err error) {
 		return err
 	}
 	if !s.beginWork() {
-		return gerror.New("schedule is shutting down")
+		return exception.Error("schedule is shutting down")
 	}
 	defer s.work.Done()
 	if !s.config.Enabled {
-		return gerror.New("schedule.enabled=false: executor is disabled")
+		return exception.Error("schedule.enabled=false: executor is disabled")
 	}
 	s.cron.Stop()
 	defer func() {
@@ -72,7 +72,7 @@ func (s *Scheduler) Start(ctx context.Context) (err error) {
 	if s.stopping || ctx.Err() != nil {
 		s.lifecycle.Unlock()
 		cancel()
-		return gerror.New("schedule startup cancelled")
+		return exception.Error("schedule startup cancelled")
 	}
 	s.pollCancel = cancel
 	s.work.Add(1)
@@ -85,7 +85,7 @@ func (s *Scheduler) Start(ctx context.Context) (err error) {
 func (s *Scheduler) applyConfig(ctx context.Context, cfg taskConfig) error {
 	base, ok := s.Task(cfg.Code)
 	if !ok {
-		return gerror.Newf("计划任务不存在: %s", cfg.Code)
+		return exception.Errorf("计划任务不存在: %s", cfg.Code)
 	}
 	if err := validateConfig(cfg); err != nil {
 		return err
@@ -137,11 +137,11 @@ func (s *Scheduler) RunNow(ctx context.Context, code string) error {
 	ready := s.ready && !s.stopping
 	s.lifecycle.Unlock()
 	if !ready {
-		return gerror.New("schedule execution has not been prepared")
+		return exception.Error("schedule execution has not been prepared")
 	}
 	base, ok := s.Task(code)
 	if !ok {
-		return gerror.Newf("计划任务不存在: %s", code)
+		return exception.Errorf("计划任务不存在: %s", code)
 	}
 	configs, err := s.LoadTaskConfigs(ctx)
 	if err != nil {
@@ -149,7 +149,7 @@ func (s *Scheduler) RunNow(ctx context.Context, code string) error {
 	}
 	cfg, ok := configs[code]
 	if !ok {
-		return gerror.Newf("任务配置不存在: %s; run schedule:sync", code)
+		return exception.Errorf("任务配置不存在: %s; run schedule:sync", code)
 	}
 	if err := validateConfig(cfg); err != nil {
 		return err
@@ -157,10 +157,10 @@ func (s *Scheduler) RunNow(ctx context.Context, code string) error {
 	task := applyTaskConfig(base, cfg)
 	result := s.dispatchSync(ctx, task, TriggerManual)
 	if result.status == StatusFailed || result.status == StatusTimeout {
-		return gerror.New(firstNonEmpty(result.errText, result.message))
+		return exception.Error(firstNonEmpty(result.errText, result.message))
 	}
 	if result.status == StatusSkipped {
-		return gerror.New(firstNonEmpty(result.message, "任务已跳过"))
+		return exception.Error(firstNonEmpty(result.message, "任务已跳过"))
 	}
 	return nil
 }

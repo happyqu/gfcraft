@@ -5,13 +5,13 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gogf/gf/v2/database/gdb"
+	"github.com/gogf/gf/v2/util/gconv"
+
 	"github.com/happyqu/gfcraft/adminx/internal/engine/form"
 	"github.com/happyqu/gfcraft/adminx/internal/engine/source"
 	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
-
-	"github.com/gogf/gf/v2/database/gdb"
-	"github.com/gogf/gf/v2/errors/gerror"
-	"github.com/gogf/gf/v2/util/gconv"
+	"github.com/happyqu/gfcraft/utils/exception"
 )
 
 // SaveHasMany 保存一对多关联子表数据。
@@ -68,7 +68,7 @@ func SaveHasMany(ctx context.Context, tx gdb.TX, page pageconfig.Page, parentID 
 			existingIDs[row["id"].Int()] = true
 			key := childKeyValue(row, childKeys)
 			if _, exists := existingByKey[key]; exists {
-				return gerror.New("关联数据存在重复标识，请先修正子表数据")
+				return exception.Error("关联数据存在重复标识，请先修正子表数据")
 			}
 			existingByKey[key] = row
 		}
@@ -162,7 +162,7 @@ func validateSubmittedChildKeys(children []map[string]any, keys []string) error 
 		}
 		key := mapKeyValue(child, keys)
 		if seen[key] {
-			return gerror.New("关联数据不能包含重复标识")
+			return exception.Error("关联数据不能包含重复标识")
 		}
 		seen[key] = true
 	}
@@ -195,7 +195,7 @@ func SaveHasOne(ctx context.Context, tx gdb.TX, page pageconfig.Page, parentID i
 		}
 		childData, ok := raw.(map[string]any)
 		if raw != nil && !ok {
-			return gerror.Newf("%s必须是对象", field.Label)
+			return exception.Errorf("%s必须是对象", field.Label)
 		}
 		foreignValue, err := relationForeignKey(ctx, tx, page, parentID, field)
 		if err != nil {
@@ -234,7 +234,7 @@ func SaveHasOne(ctx context.Context, tx gdb.TX, page pageconfig.Page, parentID i
 					return err
 				}
 				if count == 0 {
-					return gerror.New("关联数据不存在或不属于当前记录")
+					return exception.Error("关联数据不存在或不属于当前记录")
 				}
 			}
 		} else {
@@ -263,7 +263,7 @@ func relationForeignKey(ctx context.Context, tx gdb.TX, page pageconfig.Page, pa
 		return nil, err
 	}
 	if value == nil || value.IsNil() {
-		return nil, gerror.New("主表关联值不存在")
+		return nil, exception.Error("主表关联值不存在")
 	}
 	return value.Val(), nil
 }

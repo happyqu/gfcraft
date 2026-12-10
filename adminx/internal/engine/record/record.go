@@ -5,14 +5,12 @@ package record
 
 import (
 	"context"
-
+	"github.com/gogf/gf/v2/database/gdb"
+	"github.com/gogf/gf/v2/util/gconv"
 	"github.com/happyqu/gfcraft/adminx/internal/access"
 	"github.com/happyqu/gfcraft/adminx/internal/engine/source"
 	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
-
-	"github.com/gogf/gf/v2/database/gdb"
-	"github.com/gogf/gf/v2/errors/gerror"
-	"github.com/gogf/gf/v2/util/gconv"
+	"github.com/happyqu/gfcraft/utils/exception"
 )
 
 // NormalizeRecords 将数据库记录转换为列表响应行，并应用字段查看权限。
@@ -239,12 +237,12 @@ func LoadBelongsTo(ctx context.Context, page pageconfig.Page, records []gdb.Reco
 	}
 	for _, relation := range relations.Items {
 		if relation == nil || relation.Type != "belongs_to" || relation.Name == "" || relation.DisplayFieldValue == "" {
-			return gerror.New("BelongsTo 关联配置不完整")
+			return exception.Error("BelongsTo 关联配置不完整")
 		}
 		dao, ok := relation.Dao.(source.DAOModel)
 		tableDAO, hasTable := relation.Dao.(source.TableProvider)
 		if !ok || !hasTable {
-			return gerror.Newf("关联 %s 未配置有效DAO", relation.Name)
+			return exception.Errorf("关联 %s 未配置有效DAO", relation.Name)
 		}
 		localKey, ownerKey := relation.LocalKeyValue, relation.OwnerKeyValue
 		if localKey == "" {
@@ -259,7 +257,7 @@ func LoadBelongsTo(ctx context.Context, page pageconfig.Page, records []gdb.Reco
 		for index, item := range records {
 			value, found := relationRecordValue(item, localKey)
 			if !found {
-				return gerror.Newf("关联 %s 的主表字段 %s 未加载", relation.Name, localKey)
+				return exception.Errorf("关联 %s 的主表字段 %s 未加载", relation.Name, localKey)
 			}
 			values[index] = value
 			key := gconv.String(value)
@@ -282,7 +280,7 @@ func LoadBelongsTo(ctx context.Context, page pageconfig.Page, records []gdb.Reco
 				owner, hasOwner := item[ownerKey]
 				label, hasLabel := item[relation.DisplayFieldValue]
 				if !hasOwner || !hasLabel {
-					return gerror.Newf("关联 %s 查询未返回配置字段", relation.Name)
+					return exception.Errorf("关联 %s 查询未返回配置字段", relation.Name)
 				}
 				labels[owner.String()] = label.Val()
 			}

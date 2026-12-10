@@ -53,8 +53,9 @@
 { "success": true, "code": 0, "msg": "OK", "data": {}, "timestamp": 1700000000 }
 ```
 
-- 业务错误用 `utils/exception.Error(msg, code...)`（默认码 `50000`）构造，`handler.WriteError` 会把自定义码与消息透出。
-- GoFrame 校验错误（`gvalid.Error`）与会话外无码的 `gerror` 也会把消息透给前端；其他内部错误统一显示"系统错误"，避免泄露细节。
+- 业务错误用 `utils/exception.Error(msg, code...)`（默认码 `50000`）或 `exception.Errorf` 构造，`handler.WriteError` 会把自定义码与消息透出。
+- GoFrame 校验错误（`gvalid.Error`）也会把消息透给前端；其他错误（含未加标注的内部错误）统一显示"系统错误"，避免泄露细节。
+- 需要给内部错误补充上下文时用 `exception.Wrap/Wrapf`：只做标注、保留原始错误链，不会把该错误变成业务错误，因此仍会退化为默认文案。
 - 前端 `request` 拦截器把 `code !== 0` 视为失败并弹提示；401 触发全局 `auth:expired` 事件。
 
 ## 数据库迁移
@@ -84,7 +85,7 @@ view, _ := storage.View(ctx, "local://upload/a.png")   // → {Ref, URL}
 ```
 
 - 引用格式 `disk://path`；`ResolveURL` 对公开磁盘直出 URL，对私有磁盘生成限时签名 URL。
-- 本地驱动默认根目录 `resource/public`，由 nginx 提供访问；OSS 驱动支持服务端签名直传凭证（`storage.OSSCredentials`）。
+- 本地驱动默认根目录 `resource/public`，由 nginx 提供访问；OSS 驱动由服务端负责上传与签名 URL，不提供浏览器直传凭证。
 - 上传目录按服务端资源前缀隔离，并拒绝可执行/主动文档类扩展名。
 
 ## 退出与信号

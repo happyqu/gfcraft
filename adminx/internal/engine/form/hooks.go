@@ -2,11 +2,9 @@ package form
 
 import (
 	"context"
-
-	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
-
 	"github.com/gogf/gf/v2/database/gdb"
-	"github.com/gogf/gf/v2/errors/gerror"
+	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
+	"github.com/happyqu/gfcraft/utils/exception"
 )
 
 func pageHooks(page pageconfig.Page) *pageconfig.Hooks {
@@ -37,7 +35,7 @@ func RunSavingHook(ctx context.Context, tx gdb.TX, page pageconfig.Page, data pa
 		return nil, err
 	}
 	if result != nil && result.Error != "" {
-		return nil, gerror.New(result.Error)
+		return nil, exception.Error(result.Error)
 	}
 	return result, nil
 }
@@ -53,7 +51,7 @@ func RunSavedHook(ctx context.Context, tx gdb.TX, page pageconfig.Page, data pag
 		return nil, err
 	}
 	if result != nil && result.Error != "" {
-		return nil, gerror.New(result.Error)
+		return nil, exception.Error(result.Error)
 	}
 	return result, nil
 }
@@ -69,7 +67,7 @@ func RunCommittedHook(ctx context.Context, page pageconfig.Page, data pageconfig
 		return nil, err
 	}
 	if result != nil && result.Error != "" {
-		return nil, gerror.New(result.Error)
+		return nil, exception.Error(result.Error)
 	}
 	return result, nil
 }

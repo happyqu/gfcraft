@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/gogf/gf/v2/database/gdb"
+	"github.com/gogf/gf/v2/frame/g"
+
 	"github.com/happyqu/gfcraft/adminx/internal/access"
 	"github.com/happyqu/gfcraft/adminx/internal/engine/export"
 	"github.com/happyqu/gfcraft/adminx/internal/engine/form"
@@ -14,10 +17,7 @@ import (
 	"github.com/happyqu/gfcraft/adminx/internal/engine/source"
 	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
 	"github.com/happyqu/gfcraft/adminx/internal/upload"
-
-	"github.com/gogf/gf/v2/database/gdb"
-	"github.com/gogf/gf/v2/errors/gerror"
-	"github.com/gogf/gf/v2/frame/g"
+	"github.com/happyqu/gfcraft/utils/exception"
 )
 
 // GetList 获取配置型列表。
@@ -151,7 +151,7 @@ func readRecord(ctx context.Context, page pageconfig.Page, req *DetailInput, edi
 		return nil, err
 	}
 	if len(item) == 0 {
-		return nil, gerror.New("记录不存在")
+		return nil, exception.Error("记录不存在")
 	}
 
 	formConfig := page.Form()
@@ -367,7 +367,7 @@ func updateRecord(ctx context.Context, page pageconfig.Page, req *UpdateInput, i
 					return err
 				}
 				if !matched {
-					return gerror.New("数据已被其他人修改，请刷新后重试")
+					return exception.Error("数据已被其他人修改，请刷新后重试")
 				}
 			}
 		}
@@ -403,15 +403,15 @@ func InlineUpdate(ctx context.Context, page pageconfig.Page, req *InlineUpdateIn
 		return nil, err
 	}
 	if req.ID <= 0 {
-		return nil, gerror.New("缺少记录ID")
+		return nil, exception.Error("缺少记录ID")
 	}
 	column := pageconfig.EditableGridColumn(page, req.Field)
 	if column == nil {
-		return nil, gerror.New("字段不允许在列表页编辑")
+		return nil, exception.Error("字段不允许在列表页编辑")
 	}
 	field := pageconfig.InlineFormField(page.Form(), column)
 	if field == nil {
-		return nil, gerror.New("行内编辑字段未在表单中声明或不允许编辑")
+		return nil, exception.Error("行内编辑字段未在表单中声明或不允许编辑")
 	}
 	ctx = access.WithFieldAuthorization(ctx)
 	if !access.CanEditGridField(ctx, page.Form(), column) {
@@ -500,10 +500,10 @@ func BatchDeleteRecord(ctx context.Context, page pageconfig.Page, req *BatchDele
 		return nil, err
 	}
 	if len(req.IDs) == 0 {
-		return nil, gerror.New("请选择要删除的记录")
+		return nil, exception.Error("请选择要删除的记录")
 	}
 	if len(req.IDs) > source.ConfiguredLimit(ctx, "adminx.maxBatchDelete", 500) {
-		return nil, gerror.New("批量删除记录数量超过限制")
+		return nil, exception.Error("批量删除记录数量超过限制")
 	}
 	ids := make([]int, 0, len(req.IDs))
 	seen := make(map[int]bool, len(req.IDs))

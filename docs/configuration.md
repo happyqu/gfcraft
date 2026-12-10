@@ -105,7 +105,6 @@ storage:
       accessKeySecret: ${OSS_ACCESS_KEY_SECRET}
       bucket: my-bucket
       endpoint: https://oss-cn-hangzhou.aliyuncs.com
-      callbackURL: https://api.example.com/oss/callback
 ```
 
 | 键 | 说明 |

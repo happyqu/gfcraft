@@ -3,13 +3,15 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sort"
 	"sync"
 	"time"
 
 	"github.com/gogf/gf/v2/database/gdb"
-	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/os/gcron"
+
+	"github.com/happyqu/gfcraft/utils/exception"
 )
 
 type Scheduler struct {
@@ -136,8 +138,9 @@ func (s *Scheduler) SetRedisLockGroup(group string) {
 }
 
 func normalizeTask(task Task) Task {
+	// 以下 panic 是注册期的编程错误，不用业务错误类型，避免被 recover 后误判为业务异常。
 	if task.Code == "" {
-		panic(gerror.New("schedule task code is required"))
+		panic(fmt.Errorf("schedule task code is required"))
 	}
 	if task.Name == "" {
 		task.Name = task.Code
@@ -154,11 +157,11 @@ func normalizeTask(task Task) Task {
 	if task.Handler == nil && task.Command != "" {
 		command := task.Command
 		task.Handler = func(ctx context.Context) error {
-			return gerror.Newf("schedule command %q has no handler bound", command)
+			return exception.Errorf("schedule command %q has no handler bound", command)
 		}
 	}
 	if task.Handler == nil {
-		panic(gerror.Newf("schedule task %q handler is required", task.Code))
+		panic(fmt.Errorf("schedule task %q handler is required", task.Code))
 	}
 	return task
 }

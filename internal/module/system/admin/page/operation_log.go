@@ -2,12 +2,10 @@ package page
 
 import (
 	"context"
-
-	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/util/gconv"
-
 	"github.com/happyqu/gfcraft/adminx"
 	"github.com/happyqu/gfcraft/internal/dao"
+	"github.com/happyqu/gfcraft/utils/exception"
 	adminOperationLog "github.com/happyqu/gfcraft/internal/module/system/service/admin/operationlog"
 )
 
@@ -105,7 +103,7 @@ func operationLogClearForm() *adminx.Form {
 func operationLogClearAction(ctx context.Context, req *adminx.ActionRequest) (*adminx.ActionResult, error) {
 	keepCount := gconv.Int(req.Payload["keepCount"])
 	if keepCount <= 0 {
-		return nil, gerror.New("保留数量必须大于 0")
+		return nil, exception.Error("保留数量必须大于 0")
 	}
 
 	if err := adminOperationLog.Clear(ctx, keepCount); err != nil {

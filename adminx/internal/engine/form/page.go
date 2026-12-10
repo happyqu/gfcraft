@@ -2,10 +2,8 @@ package form
 
 import (
 	"context"
-
 	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
-
-	"github.com/gogf/gf/v2/errors/gerror"
+	"github.com/happyqu/gfcraft/utils/exception"
 )
 
 // PrepareStandaloneData 为独立表单和 Action 表单准备已校验的提交数据。
@@ -41,7 +39,7 @@ func normalizeStandaloneUploads(ctx context.Context, configured *pageconfig.Form
 // ValidateFormResult 将页面处理器返回的显式错误提升为 Go error。
 func ValidateFormResult(result *pageconfig.FormResult) (*pageconfig.FormResult, error) {
 	if result != nil && result.Error != "" {
-		return nil, gerror.New(result.Error)
+		return nil, exception.Error(result.Error)
 	}
 	return result, nil
 }

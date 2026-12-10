@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/net/ghttp"
 
 	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
+	"github.com/happyqu/gfcraft/utils/exception"
 )
 
 func writeExportResult(request *ghttp.Request, result *pageconfig.ExportResult) error {
@@ -43,7 +43,7 @@ func writeExportResult(request *ghttp.Request, result *pageconfig.ExportResult) 
 		}
 	}
 	if reader == nil {
-		return gerror.New("自定义导出未返回文件内容")
+		return exception.Error("自定义导出未返回文件内容")
 	}
 	if filename == "" {
 		filename = fmt.Sprintf("export_%s", time.Now().Format("20060102150405"))
