@@ -2,33 +2,10 @@
 # 本文件是模板：所有凭据一律通过环境变量从外部注入，不要把真实密码写进本文件或提交到仓库。
 # 启动前请复制为 config.<env>.yaml（该文件已被 .gitignore 忽略）。
 # 发布版本号，version 命令直接读取。
+
 version: "v1.0.1"
 
-storage:
-  default: local
-  disks:
-    local:
-      driver: local
-      root: resource/public
-      publicBaseURL: ""
-    oss:
-      driver: oss
-      # Optional OSS disk: leave unused credentials empty. To inject an environment variable, use an explicit ${VAR} reference.
-      endpoint: "${ALIYUN_OSS_ENDPOINT}"
-      accessKeyID: "${ALIYUN_OSS_ACCESS_KEY_ID}"
-      accessKeySecret: "${ALIYUN_OSS_ACCESS_KEY_SECRET}"
-      securityToken: ""
-      bucket: "${ALIYUN_OSS_BUCKET}"
-      prefix: go-admin/prod
-      publicBaseURL: ""
-      callbackURL: "" # Optional for server-side operations; use ${ALIYUN_OSS_CALLBACK_URL} for explicit environment injection.
-      signedURLTTL: 15m
-
-server:
-  address:     ":8000"
-  openapiPath: "/api.json"
-  swaggerPath: "/swagger"
-
+# ===== 应用：环境、运行模式、时区（先确认这三项） =====
 app:
   app_name: &appName "go-admin" # 应用标识，显示在启动日志中
   env: "prod"
@@ -39,59 +16,9 @@ app:
   password:
     key: "${APP_PASSWORD_KEY}"
     cost: 12
+# 提示：mode 的多行说明要用引号包裹，否则 YAML 解析失败；password.key 等凭据一律由环境变量注入
 
-session:
-  driver: "redis"
-  lifetime: 86400
-  cookie: "gfsessionid"
-  path: "/"
-  domain: ""
-  secure: true
-  httpOnly: true
-  sameSite: "lax"  # lax、strict、none
-  expireOnClose: false
-  connection: "session"
-
-logger:
-  level : "info"
-  stdout: true
-
-schedule:
-  enabled: true
-  pollInterval: 3     # 执行器检查配置变更和手动请求的间隔秒数
-  maxConcurrent: 5
-  criticalReserved: 1 # 总并发内为支付和退款保留的名额
-  whenBusy: "skip"        # skip / wait
-  busyWaitTimeout: 30
-  redisGroup: "default"
-
-casbin:
-  redisGroup: "cache"
-  policyVersionCheckInterval: 2
-
-adminx:
-  title: "管理系统"
-  logo: ""
-  menuSearch: true
-  passwordComplexity:
-    enabled: false
-    minLength: 8
-    maxLength: 16
-    requireUpper: true
-    requireLower: true
-    requireNumber: true
-    requireSpecial: true
-  upload:
-    disk: local
-    maxFileSize: 20971520
-    cropper:
-      enabled: true
-      aspectRatio: 1
-      viewMode: 1
-      outputWidth: 0
-      outputHeight: 0
-
-# Database configuration
+# ===== 数据库：部署必填，DSN 只能由环境变量注入 =====
 database:
   default:
     # DSN 含口令，必须由环境变量 DB_DSN 注入，例如：
@@ -117,8 +44,9 @@ database:
     updatedAt: "updated_at"     # (可选)自动更新时间字段名称
     deletedAt: "deleted_at"     # (可选)软删除时间字段名称
     timeMaintainDisabled: false # (可选)是否完全关闭时间更新特性，为true时CreatedAt/UpdatedAt/DeletedAt都将失效
+# 提示：debug 打开会打印每次 SQL，生产请保持 false；连接池与超时按默认值即可
 
-# Redis configuration
+# ===== Redis：缓存、会话、调度共用的基础设施 =====
 redis:
   prefix: *appName # 引用 app.app_name，可填写独立前缀；程序自动追加环境和用途标识
   default:
@@ -136,5 +64,86 @@ redis:
     db: 8
     maintNotifications: false  # 禁用维护通知，解决低版本兼容问题
 
+# ===== 登录会话 =====
+session:
+  driver: "redis"
+  lifetime: 86400
+  cookie: "gfsessionid"
+  path: "/"
+  domain: ""
+  secure: true
+  httpOnly: true
+  sameSite: "lax"  # lax、strict、none
+  expireOnClose: false
+  connection: "session"
 
+# ===== 日志 =====
+logger:
+  level : "info"
+  stdout: true
 
+# ===== 计划任务执行器（仅 app.mode 含 schedule 时生效） =====
+schedule:
+  enabled: true
+  pollInterval: 3     # 执行器检查配置变更和手动请求的间隔秒数
+  maxConcurrent: 5
+  criticalReserved: 1 # 总并发内为支付和退款保留的名额
+  whenBusy: "skip"        # skip / wait
+  busyWaitTimeout: 30
+  redisGroup: "default"
+
+# ===== 权限策略（Casbin） =====
+casbin:
+  redisGroup: "cache"
+  policyVersionCheckInterval: 2
+
+# ===== HTTP 服务与健康探针（healthEnabled 控制 /healthz、/readyz） =====
+server:
+  address:     ":8000"
+  openapiPath: "/api.json"
+  swaggerPath: "/swagger"
+  healthEnabled: true  # 是否注册 /healthz、/readyz 探针；不需要时设为 false
+
+# ===== 文件存储 =====
+storage:
+  default: local
+  disks:
+    local:
+      driver: local
+      root: resource/public
+      publicBaseURL: ""
+    oss:
+      driver: oss
+      # Optional OSS disk: leave unused credentials empty. To inject an environment variable, use an explicit ${VAR} reference.
+      endpoint: "${ALIYUN_OSS_ENDPOINT}"
+      accessKeyID: "${ALIYUN_OSS_ACCESS_KEY_ID}"
+      accessKeySecret: "${ALIYUN_OSS_ACCESS_KEY_SECRET}"
+      securityToken: ""
+      bucket: "${ALIYUN_OSS_BUCKET}"
+      prefix: go-admin/prod
+      publicBaseURL: ""
+      callbackURL: "" # Optional for server-side operations; use ${ALIYUN_OSS_CALLBACK_URL} for explicit environment injection.
+      signedURLTTL: 15m
+
+# ===== 后台界面（adminx）：标题、密码强度、上传 =====
+adminx:
+  title: "管理系统"
+  logo: ""
+  menuSearch: true
+  passwordComplexity:
+    enabled: false
+    minLength: 8
+    maxLength: 16
+    requireUpper: true
+    requireLower: true
+    requireNumber: true
+    requireSpecial: true
+  upload:
+    disk: local
+    maxFileSize: 20971520
+    cropper:
+      enabled: true
+      aspectRatio: 1
+      viewMode: 1
+      outputWidth: 0
+      outputHeight: 0

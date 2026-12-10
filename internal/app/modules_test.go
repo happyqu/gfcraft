@@ -27,7 +27,7 @@ func TestModuleRegistration(t *testing.T) {
 		t.Fatal(err)
 	}
 	modules[0].Key = "changed"
-	options := businessModules.routerOptions()
+	options := businessModules.routerOptions(context.Background())
 	if !slices.Equal(options.DisabledModules, []string{"disabled"}) {
 		t.Fatalf("disabled modules: %v", options.DisabledModules)
 	}

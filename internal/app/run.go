@@ -45,7 +45,7 @@ func Run(ctx context.Context, mode string) (err error) {
 		g.Log().Warningf(ctx, "schedule.enabled=false: all 模式仅启动 HTTP，需要调度执行器请使用 --mode=schedule")
 	}
 	if mode == "http" || mode == "all" {
-		if httpServer, err = startHTTP(ctx, businessModules.routerOptions()); err != nil {
+		if httpServer, err = startHTTP(ctx, businessModules.routerOptions(ctx)); err != nil {
 			return err
 		}
 	}

@@ -110,7 +110,7 @@ func TestRequestAndDirectExecutionShareEligibility(t *testing.T) {
 				task.RunWindow = &RunWindow{Start: at, End: at}
 			}
 			direct := s.dispatchSync(context.Background(), task, TriggerManual)
-			queued := s.executeRequest(context.Background(), task, configFromTask(task), true)
+			queued := s.executeRequest(context.Background(), context.Background(), task, configFromTask(task), true)
 			if direct != queued {
 				t.Fatalf("direct=%+v queued=%+v", direct, queued)
 			}
@@ -140,7 +140,7 @@ func TestInvalidRequestConfigurationIsLogged(t *testing.T) {
 	for _, exists := range []bool{false, true} {
 		cfg := configFromTask(task)
 		cfg.Cron = "invalid"
-		result := s.executeRequest(context.Background(), task, cfg, exists)
+		result := s.executeRequest(context.Background(), context.Background(), task, cfg, exists)
 		if result.status != StatusFailed {
 			t.Fatalf("invalid request result: %+v", result)
 		}

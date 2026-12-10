@@ -54,6 +54,7 @@ func TestHTTPModeDoesNotRequireScheduleDependencies(t *testing.T) {
 server:
   address: "127.0.0.1:0"
   dumpRouterMap: false
+  healthEnabled: false
 app:
   timezone: "Asia/Shanghai"
   shutdownTimeout: 2
@@ -100,7 +101,13 @@ redis:
 	if err != nil || res.StatusCode != 200 || !strings.Contains(string(body), "Hello World!") {
 		t.Fatalf("HTTP response=%s err=%v", body, err)
 	}
-	for _, path := range []string{"/api/disabled-fixture/list", "/admin/disabled-fixture/schema"} {
+	for _, path := range []string{
+		"/api/disabled-fixture/list",
+		"/admin/disabled-fixture/schema",
+		// server.healthEnabled=false 时不注册探针路由。
+		"/healthz",
+		"/readyz",
+	} {
 		res, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d%s", g.Server().GetListenedPort(), path))
 		if err != nil {
 			t.Fatal(err)

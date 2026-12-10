@@ -12,8 +12,8 @@ import (
 )
 
 // routerOptions 汇集已启用模块的路由，并保留停用模块的 key 供后台过滤菜单。
-func (modules moduleCatalog) routerOptions() router.Options {
-	var options router.Options
+func (modules moduleCatalog) routerOptions(ctx context.Context) router.Options {
+	options := router.Options{HealthEnabled: healthEnabled(ctx)}
 	for _, module := range modules {
 		if module.Disabled {
 			options.DisabledModules = append(options.DisabledModules, module.Key)
@@ -28,6 +28,16 @@ func (modules moduleCatalog) routerOptions() router.Options {
 	}
 	sort.Strings(options.DisabledModules)
 	return options
+}
+
+// healthEnabled 读取探针开关，未配置时默认开启；显式配置会覆盖默认值。
+// 关闭后 /healthz 与 /readyz 不再注册（请求返回 404）。
+func healthEnabled(ctx context.Context) bool {
+	value, err := g.Cfg().Get(ctx, "server.healthEnabled", true)
+	if err != nil {
+		return true
+	}
+	return value.Bool()
 }
 
 // startHTTP 初始化并启动 HTTP，退出由根入口统一处理。

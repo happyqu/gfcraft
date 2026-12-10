@@ -124,6 +124,10 @@ storage:
 
 使用 GoFrame 标准结构。`database.default` 为默认组；配置型页面可通过 `WithDatabaseGroup` 指定其他组。
 
+`debug: true` 会把每条 SQL 以 Debug 级别打到日志。调度轮询与执行请求心跳每几秒执行一次，
+固定语句会淹没终端，因此这两类后台查询使用独立的数据库日志器，只忽略 Debug 级别：
+默认 `logger.level: all` 下仍能看到，设为 `info` 及以上时安静；接口与任务处理器自己的 SQL 不受影响。
+
 ## 部署建议
 
 - 开发、预发、生产各一份 `manifest/config/config.<env>.yaml`，不提交仓库（或用密钥管理生成）。

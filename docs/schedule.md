@@ -69,6 +69,9 @@ func Tasks() []task.Task {
 
 调度执行器负责：按 cron 触发、单节点互斥（Redis）、重叠跳过/等待、运行窗口、最大运行时长（超时记为 `timeout`）、写执行日志与心跳。
 
+轮询（`schedule.pollInterval`）与请求心跳都是固定的后台查询，开启 `database.debug` 时会反复刷屏，
+因此它们使用降噪数据库日志器：只忽略 Debug 级别，`logger.level` 设为 `info` 以上即安静；任务处理器的 SQL 不受影响。
+
 ## 状态与常量
 
 ```go

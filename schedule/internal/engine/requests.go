@@ -8,6 +8,8 @@ import (
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/os/gtime"
+
+	appconfig "github.com/happyqu/gfcraft/config"
 	"github.com/happyqu/gfcraft/internal/dao"
 )
 
@@ -91,6 +93,26 @@ func claimRequest(ctx context.Context, id uint64) (bool, error) {
 	return claimRequestOn(dao.SysScheduleRequest.Ctx(ctx), id)
 }
 
+// backendDB 返回用于轮询类后台查询的数据库对象。
+// 轮询与心跳每隔几秒执行一次，开启 database.debug 时这些固定 SQL 会占满日志；
+// 这里附上不输出 Debug SQL 的原生日志器，业务代码和接口请求不受影响。
+func (s *Scheduler) backendDB() gdb.DB {
+	s.quietOnce.Do(func() {
+		db := g.DB()
+		if core := db.GetCore(); core != nil {
+			core.SetLogger(appconfig.BackgroundSQLLogger())
+		}
+		s.quietDB = db
+	})
+	return s.quietDB
+}
+
+// backendCtx 为后台轮询建立带降噪数据库的上下文：轮询、抢占、心跳与配置读取
+// 全程使用 db，调度回调则在传播前退出该上下文，统一走业务代码自己的数据库。
+func (s *Scheduler) backendCtx(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithCancel(gdb.WithDB(ctx, s.backendDB()))
+}
+
 func claimRequestOn(model *gdb.Model, id uint64) (bool, error) {
 	result, err := model.
 		Where("id", id).Where("status", "pending").
@@ -161,6 +183,10 @@ func startRequestHeartbeat(ctx context.Context, id uint64) func() {
 }
 
 func (s *Scheduler) consumeRequests(ctx context.Context) error {
+	// 抢占、心跳等轮询类语句使用降噪数据库；任务处理器在下面切换到业务上下文。
+	backendCtx, cancelBackend := s.backendCtx(ctx)
+	defer cancelBackend()
+	ctx = backendCtx
 	tasks := s.Tasks()
 	codes := make([]string, 0, len(tasks))
 	var criticalCodes, normalCodes []string
@@ -235,7 +261,8 @@ func (s *Scheduler) consumeRequests(ctx context.Context) error {
 			runCtx := context.WithoutCancel(ctx)
 			stopHeartbeat := startRequestHeartbeat(runCtx, request.ID)
 			defer stopHeartbeat()
-			result := s.executeRequest(runCtx, base, cfg, exists)
+			// 任务本身（业务 SQL、日志入库）走业务上下文，不继承轮询的降噪数据库。
+			result := s.executeRequest(backendCtx, runCtx, base, cfg, exists)
 			stopHeartbeat()
 			finishCtx, cancel := context.WithTimeout(runCtx, 10*time.Second)
 			defer cancel()
@@ -246,25 +273,27 @@ func (s *Scheduler) consumeRequests(ctx context.Context) error {
 }
 
 // The caller owns admission and a concurrency slot before claiming a request.
-func (s *Scheduler) executeRequest(ctx context.Context, base Task, cfg taskConfig, exists bool) runResult {
+// runCtx 承载任务处理器与执行日志（业务代码自己的数据库）；
+// backendCtx 只提供轮询用的降噪数据库，用于实时检查取消状态与跳过记录。
+func (s *Scheduler) executeRequest(backendCtx, runCtx context.Context, base Task, cfg taskConfig, exists bool) runResult {
 	// 停用模块保留任务定义，已入队的请求标记为跳过，不留到下次启用重放。
 	if base.ModuleDisabled {
 		return runResult{status: StatusSkipped, message: errTaskModuleDisabled.Error()}
 	}
 	result := runResult{status: StatusFailed, message: "任务配置不存在"}
 	if !exists {
-		s.recordResult(ctx, base, TriggerManual, time.Now(), result)
+		s.recordResult(runCtx, base, TriggerManual, time.Now(), result)
 		return result
 	}
 	if err := validateConfig(cfg); err != nil {
 		result.message, result.errText = "任务配置无效", err.Error()
-		s.recordResult(ctx, base, TriggerManual, time.Now(), result)
+		s.recordResult(runCtx, base, TriggerManual, time.Now(), result)
 		return result
 	}
 	task := applyTaskConfig(base, cfg)
-	if result, ok := checkExecution(ctx, task, TriggerManual); !ok {
-		s.recordResult(ctx, task, TriggerManual, time.Now(), result)
+	if result, ok := checkExecution(backendCtx, task, TriggerManual); !ok {
+		s.recordResult(backendCtx, task, TriggerManual, time.Now(), result)
 		return result
 	}
-	return s.run(ctx, task, TriggerManual, time.Time{})
+	return s.run(runCtx, task, TriggerManual, time.Time{})
 }

@@ -26,8 +26,8 @@
 | 前缀 | 说明 |
 | --- | --- |
 | `/hello` | 演示用文本响应 |
-| `/healthz` | 存活探针 |
-| `/readyz` | 就绪探针：2 秒超时内探测 MySQL（`SELECT 1`）与 Redis（`PING`），任一失败返回 503 |
+| `/healthz` | 存活探针（`server.healthEnabled=false` 时不注册） |
+| `/readyz` | 就绪探针：2 秒超时内探测 MySQL（`SELECT 1`）与 Redis（`PING`），任一失败返回 503；`server.healthEnabled=false` 时不注册 |
 | `/admin/login`、`/admin/logout`、`/admin/config` | 公开接口（无需登录） |
 | `/admin/user/*`、`/admin/role/*`、`/admin/menu/*` | 系统管理控制器路由 |
 | `/admin/adminx/*` | 系统配置型页面（权限、操作日志、计划任务、用户、角色等） |
