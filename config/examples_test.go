@@ -41,10 +41,6 @@ func TestConfigExamplesUseEnvPlaceholders(t *testing.T) {
 func TestConfigExamplesLoadWithEnv(t *testing.T) {
 	t.Setenv("DB_DSN", "mysql:user:secret@tcp(127.0.0.1:3306)/demo?charset=utf8mb4")
 	t.Setenv("APP_PASSWORD_KEY", "unit-test-key")
-	t.Setenv("ALIYUN_OSS_ENDPOINT", "oss-cn-hangzhou.aliyuncs.com")
-	t.Setenv("ALIYUN_OSS_ACCESS_KEY_ID", "test-id")
-	t.Setenv("ALIYUN_OSS_ACCESS_KEY_SECRET", "test-secret")
-	t.Setenv("ALIYUN_OSS_BUCKET", "test-bucket")
 
 	previous := g.Cfg().GetAdapter()
 	t.Cleanup(func() { g.Cfg().SetAdapter(previous) })

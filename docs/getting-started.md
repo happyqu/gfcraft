@@ -32,28 +32,38 @@ replace github.com/happyqu/gfcraft => ../gfcraft
 package main
 
 import (
-
 	"github.com/happyqu/gfcraft"
-	"github.com/happyqu/gfcraft/schedule/task"
 	"myapp/internal/module/example"
 )
 
 func main() {
-	gfcraft.Run(gfcraft.Options{
-		Modules: []gfcraft.Module{
-			{
-				Key:   "example",
-				API:   example.RegisterAPI,   // 挂载到 /api/example
-				Admin: example.RegisterAdmin, // 挂载到 /admin/example
-				Tasks: func() []task.Task { return example.Tasks() },
-			},
-		},
-	})
+	example.Register()
+	gfcraft.Run()
 }
 ```
 
-- `Modules` 中每个 `Module.Key` 会作为路由前缀；`Disabled: true` 的模块不注册路由，但仍参与菜单过滤。
-- 每个进程只能调用一次 `Run`；失败时打印错误并以退出码 1 结束。
+模块在自己的包中主动注册需要的功能：
+
+```go
+// internal/module/example/register.go
+package example
+
+import "github.com/happyqu/gfcraft"
+
+func Register() {
+	module := gfcraft.RegisterModule("example")
+	module.API(RegisterAPI)
+	module.Admin(RegisterAdmin)
+	module.Task("example.cleanup", "清理任务", cleanup).DailyAt("02:30")
+}
+```
+
+其中 `RegisterAPI`、`RegisterAdmin` 和 `cleanup` 由业务实现。没有业务模块时，直接调用 `gfcraft.Run()`。
+
+- 注册过程只声明定义，不连接数据库或启动服务；路由注册函数在 HTTP 初始化时执行。
+- 模块标识作为路由前缀；`module.Disable()` 停用模块路由和任务，但仍参与菜单过滤。
+- 全局操作由应用独立注册，见 [AdminX 全局操作](adminx.md#全局操作)。
+- 所有注册必须在 `Run` 前串行完成；每个进程只能调用一次 `Run`，启动失败以退出码 1 结束。
 
 ## 3. 准备配置
 
@@ -63,7 +73,7 @@ func main() {
 app install
 ```
 
-它会落地 `manifest/config/config.local.yaml`（含随机密码密钥、清空的未启用 OSS 凭据）、
+它会落地 `manifest/config/config.local.yaml`（含随机密码密钥、仅配置本地存储）、
 `manifest/casbin/model.conf`。详见 [commands.md](commands.md#初始化项目)。
 
 生成后只需确认数据库连接：
@@ -122,7 +132,7 @@ go run ./cmd/server seed:system
 go run ./cmd/server admin:create --username=admin
 
 # 自动化部署时：
-set GFCRAFT_ADMIN_PASSWORD=...   # 见 commands.md 说明
+export GFCRAFT_ADMIN_PASSWORD='...'   # Bash；Windows PowerShell 使用 $env:GFCRAFT_ADMIN_PASSWORD
 ```
 
 密码规则：8–100 字符；用户名 3–50 字符、无首尾空白。

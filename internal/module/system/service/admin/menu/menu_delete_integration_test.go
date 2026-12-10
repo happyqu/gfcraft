@@ -43,7 +43,7 @@ func setupMenuDeleteTest(t *testing.T) context.Context {
 	if err := db.QueryRow("SELECT DATABASE()").Scan(&name); err != nil {
 		t.Fatal(err)
 	}
-	config, err := mysqltest.ParseConfig(os.Getenv("GOADMIN_BOOTSTRAP_TEST_DSN"))
+	config, err := mysqltest.ParseConfig(os.Getenv("GFCRAFT_BOOTSTRAP_TEST_DSN"))
 	if err != nil {
 		t.Fatal(err)
 	}

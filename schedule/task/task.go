@@ -3,6 +3,7 @@ package task
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,6 +27,7 @@ type Task struct {
 	Times      int
 	NoOverlap  bool
 	SingleNode bool
+	Critical   bool // 关键任务可使用为其预留的并发名额。
 	MaxRuntime time.Duration
 	RunWindow  *RunWindow
 	Envs       []string
@@ -40,9 +42,10 @@ type Builder struct {
 	task Task
 }
 
-// New 使用调度模块默认值创建任务定义，业务模块只覆盖差异项。
-func New(code, name string, handler Handler) Builder {
-	return Builder{task: Task{
+// New 创建可链式配置的任务 Builder，业务模块只覆盖差异项。
+// 注册器持有同一 Builder，在启动时通过 Build 生成独立的任务定义。
+func New(code, name string, handler Handler) *Builder {
+	return &Builder{task: Task{
 		Code:       code,
 		Name:       name,
 		Group:      defaultGroup(code),
@@ -57,7 +60,7 @@ func New(code, name string, handler Handler) Builder {
 	}}
 }
 
-func BuildAll(builders ...Builder) []Task {
+func BuildAll(builders ...*Builder) []Task {
 	tasks := make([]Task, 0, len(builders))
 	for _, builder := range builders {
 		tasks = append(tasks, builder.Build())
@@ -65,38 +68,44 @@ func BuildAll(builders ...Builder) []Task {
 	return tasks
 }
 
-func (b Builder) Build() Task {
-	return b.task
+func (b *Builder) Build() Task {
+	definition := b.task
+	definition.Envs = slices.Clone(definition.Envs)
+	if definition.RunWindow != nil {
+		window := *definition.RunWindow
+		definition.RunWindow = &window
+	}
+	return definition
 }
 
-func (b Builder) InGroup(group string) Builder {
+func (b *Builder) InGroup(group string) *Builder {
 	b.task.Group = group
 	return b
 }
 
-func (b Builder) Named(name string) Builder {
+func (b *Builder) Named(name string) *Builder {
 	b.task.Name = name
 	return b
 }
 
-func (b Builder) Cron(expr string) Builder {
+func (b *Builder) Cron(expr string) *Builder {
 	b.task.Cron = expr
 	return b
 }
 
-func (b Builder) EveryMinute() Builder {
+func (b *Builder) EveryMinute() *Builder {
 	return b.Cron("0 * * * * *")
 }
 
-func (b Builder) EveryFiveMinutes() Builder {
+func (b *Builder) EveryFiveMinutes() *Builder {
 	return b.Cron("0 */5 * * * *")
 }
 
-func (b Builder) Hourly() Builder {
+func (b *Builder) Hourly() *Builder {
 	return b.Cron("0 0 * * * *")
 }
 
-func (b Builder) DailyAt(clock string) Builder {
+func (b *Builder) DailyAt(clock string) *Builder {
 	parts := strings.Split(clock, ":")
 	if len(parts) != 2 {
 		return b.Cron("0 0 0 * * *")
@@ -104,58 +113,64 @@ func (b Builder) DailyAt(clock string) Builder {
 	return b.Cron(fmt.Sprintf("0 %s %s * * *", parts[1], parts[0]))
 }
 
-func (b Builder) Enabled(enabled bool) Builder {
+func (b *Builder) Enabled(enabled bool) *Builder {
 	b.task.Enabled = enabled
 	return b
 }
 
-func (b Builder) Disabled() Builder {
+func (b *Builder) Disabled() *Builder {
 	b.task.Enabled = false
 	return b
 }
 
-func (b Builder) Mode(mode string) Builder {
+func (b *Builder) Mode(mode string) *Builder {
 	b.task.Mode = mode
 	return b
 }
 
-func (b Builder) Times(times int) Builder {
+func (b *Builder) Times(times int) *Builder {
 	b.task.Mode = consts.ModeTimes
 	b.task.Times = times
 	return b
 }
 
-func (b Builder) AllowOverlap() Builder {
+func (b *Builder) AllowOverlap() *Builder {
 	b.task.NoOverlap = false
 	return b
 }
 
-func (b Builder) EveryNode() Builder {
+func (b *Builder) EveryNode() *Builder {
 	b.task.SingleNode = false
 	return b
 }
 
-func (b Builder) Timeout(duration time.Duration) Builder {
+// Critical 标记关键任务；默认任务为普通任务。
+func (b *Builder) Critical() *Builder {
+	b.task.Critical = true
+	return b
+}
+
+func (b *Builder) Timeout(duration time.Duration) *Builder {
 	b.task.MaxRuntime = duration
 	return b
 }
 
-func (b Builder) Between(start, end string) Builder {
+func (b *Builder) Between(start, end string) *Builder {
 	b.task.RunWindow = &RunWindow{Start: start, End: end}
 	return b
 }
 
-func (b Builder) Environments(envs ...string) Builder {
+func (b *Builder) Environments(envs ...string) *Builder {
 	b.task.Envs = envs
 	return b
 }
 
-func (b Builder) AsCommand(command string) Builder {
+func (b *Builder) AsCommand(command string) *Builder {
 	b.task.Command = command
 	return b
 }
 
-func (b Builder) Remark(remark string) Builder {
+func (b *Builder) Remark(remark string) *Builder {
 	b.task.Remark = remark
 	return b
 }

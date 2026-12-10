@@ -55,6 +55,7 @@ func (d *requestTestDriver) TableFields(context.Context, string, ...string) (map
 	return map[string]*gdb.TableField{
 		"id":           {Name: "id", Type: "bigint", Key: "PRI"},
 		"status":       {Name: "status", Type: "varchar"},
+		"created_at":   {Name: "created_at", Type: "datetime"},
 		"started_at":   {Name: "started_at", Type: "datetime"},
 		"heartbeat_at": {Name: "heartbeat_at", Type: "datetime"},
 	}, nil
@@ -83,7 +84,8 @@ func TestConcurrentRequestClaimsUseAtomicPendingPredicate(t *testing.T) {
 	var malformed atomic.Bool
 	model := requestTestModel(t, func(ctx context.Context, in *gdb.HookUpdateInput) (sql.Result, error) {
 		condition := strings.ReplaceAll(in.Condition, " ", "")
-		if !strings.Contains(condition, "`id`=?") || !strings.Contains(condition, "`status`=?") {
+		if !strings.Contains(condition, "`id`=?") || !strings.Contains(condition, "`status`=?") ||
+			!strings.Contains(condition, "created_at>=DATE_SUB(CURRENT_TIMESTAMP,INTERVAL1800SECOND)") {
 			malformed.Store(true)
 		}
 		// The pending condition must be a bound WHERE argument, not a SET value.
@@ -102,7 +104,7 @@ func TestConcurrentRequestClaimsUseAtomicPendingPredicate(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			claimed, err := claimRequestOn(model.Clone(), 42)
+			claimed, err := claimRequestOn(model.Clone(), 42, defaultRequestPendingTimeout)
 			if err != nil {
 				failures.Add(1)
 			}
@@ -120,7 +122,7 @@ func TestConcurrentRequestClaimsUseAtomicPendingPredicate(t *testing.T) {
 func TestRequestClaimPropagatesDatabaseErrors(t *testing.T) {
 	want := errors.New("database unavailable")
 	model := requestTestModel(t, func(context.Context, *gdb.HookUpdateInput) (sql.Result, error) { return nil, want })
-	claimed, err := claimRequestOn(model, 7)
+	claimed, err := claimRequestOn(model, 7, defaultRequestPendingTimeout)
 	if claimed || !errors.Is(err, want) {
 		t.Fatalf("claimed=%v err=%v", claimed, err)
 	}

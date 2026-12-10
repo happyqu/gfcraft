@@ -11,7 +11,6 @@ import (
 	"github.com/gogf/gf/v2/net/ghttp"
 
 	"github.com/happyqu/gfcraft/schedule"
-	_ "github.com/happyqu/gfcraft/storage/oss"
 )
 
 // Run 统一协调所选组件的启动、信号处理和退出清理。

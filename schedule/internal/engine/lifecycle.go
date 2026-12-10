@@ -8,6 +8,8 @@ import (
 
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/os/gcron"
+
+	"github.com/happyqu/gfcraft/internal/dao"
 )
 
 // beginWork and Shutdown share the admission lock: no Add may race with Wait.
@@ -77,25 +79,31 @@ func (s *Scheduler) removeScheduled(code string) {
 
 func (s *Scheduler) poll(ctx context.Context) {
 	defer s.work.Done()
-	// 轮询读取的是固定的配置快照，每几秒一次；开 debug 时这些 SQL 会淹没终端，
-	// 因此轮询使用降噪数据库，真正的任务执行仍走业务代码自己的数据库。
-	pollCtx, cancelPoll := s.backendCtx(ctx)
-	defer cancelPoll()
+	// 轮询上下文本身不绑定数据库，定时器注册与任务处理器不会继承后台 Logger。
 	seconds := g.Cfg().MustGet(ctx, "schedule.pollInterval", 3).Int()
 	if seconds < 1 {
 		seconds = 3
 	}
 	ticker := time.NewTicker(time.Duration(seconds) * time.Second)
 	defer ticker.Stop()
+	cleanup := time.NewTicker(time.Minute)
+	defer cleanup.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-cleanup.C:
+			cleanupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			err := purgeRequestHistory(cleanupCtx, requestRetentionDays(ctx))
+			cancel()
+			if err != nil && ctx.Err() == nil {
+				g.Log().Warningf(ctx, "schedule request history cleanup failed: %v", err)
+			}
 		case <-ticker.C:
-			if err := s.refresh(pollCtx); err != nil {
+			if err := s.refresh(ctx); err != nil {
 				g.Log().Errorf(ctx, "schedule refresh failed: %v", err)
 			}
-			if err := s.consumeRequests(pollCtx); err != nil && ctx.Err() == nil {
+			if err := s.consumeRequests(ctx); err != nil && ctx.Err() == nil {
 				g.Log().Errorf(ctx, "schedule request polling failed: %v", err)
 			}
 		}
@@ -105,7 +113,7 @@ func (s *Scheduler) poll(ctx context.Context) {
 func (s *Scheduler) refresh(ctx context.Context) error {
 	s.refreshMu.Lock()
 	defer s.refreshMu.Unlock()
-	configs, err := s.LoadTaskConfigs(ctx)
+	configs, err := loadTaskConfigs(backgroundModel(ctx, dao.SysScheduleTask.DB(), dao.SysScheduleTask.Table()))
 	if err != nil {
 		return err
 	}
@@ -177,7 +185,15 @@ func validateConfig(cfg taskConfig) error {
 	if err := ValidateRunWindow(cfg.RunWindowStart, cfg.RunWindowEnd); err != nil {
 		return err
 	}
-	// Validate with a stopped, isolated cron so validation never runs a handler.
+	// Use the same parser for distributed execution and administrative validation.
+	// This also rejects invalid steps and nonpositive intervals before gcron sees them.
+	if _, err := parseTriggerSchedule(cfg.Cron); err != nil {
+		return err
+	}
+	if cfg.SingleNode {
+		return nil
+	}
+	// Every-node timers retain GoFrame scheduling and syntax validation.
 	cron := gcron.New()
 	cron.Stop()
 	defer cron.Close()

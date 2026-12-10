@@ -21,7 +21,7 @@ func TestParse(t *testing.T) {
 		fail bool
 	}{
 		{name: "default", want: Options{"", filepath.Join("manifest", "config", "config.local.yaml")}},
-		{name: "file only", args: []string{"version", "--config=/etc/go-admin/config.yaml"}, want: Options{"", "/etc/go-admin/config.yaml"}, rest: "version"},
+		{name: "file only", args: []string{"version", "--config=/etc/gfcraft/config.yaml"}, want: Options{"", "/etc/gfcraft/config.yaml"}, rest: "version"},
 		{name: "file env variable only", env: map[string]string{"APP_CONFIG": "external.yaml"}, want: Options{"", "external.yaml"}},
 		{name: "environment", env: map[string]string{"APP_ENV": "test", "APP_CONFIG": "external.yaml"}, want: Options{"test", "external.yaml"}},
 		{name: "cli overrides env", args: []string{"--env=prod", "migrate:status", "--config", "prod.yaml", "--verbose"}, env: map[string]string{"APP_ENV": "test", "APP_CONFIG": "test.yaml"}, want: Options{"prod", "prod.yaml"}, rest: "migrate:status --verbose"},
@@ -129,7 +129,7 @@ func TestRedisPrefixes(t *testing.T) {
 	}{
 		{"production", "app:\n  env: prod\nredis:\n  prefix: billing\n", "billing:prod:"},
 		{"custom environment", "app:\n  env: UAT\nredis:\n  prefix: billing\n", "billing:UAT:"},
-		{"trailing colon", "app:\n  env: local\nredis:\n  prefix: 'go-admin:'\n", "go-admin:local:"},
+		{"trailing colon", "app:\n  env: local\nredis:\n  prefix: 'gfcraft:'\n", "gfcraft:local:"},
 		{"empty prefix", "app:\n  env: prod\nredis:\n  prefix: ''\n", "prod:"},
 		{"missing prefix", "app:\n  env: prod\n", "prod:"},
 		{"no configuration", "version: test\n", ""},
@@ -165,7 +165,7 @@ func TestExampleRedisPrefixFollowsAppName(t *testing.T) {
 				t.Fatal(err)
 			}
 			// 只改应用名，验证模板中的 Redis 前缀同步更新。
-			adapter, err := gcfg.NewAdapterContent(strings.Replace(string(content), `"go-admin"`, `"billing-admin"`, 1))
+			adapter, err := gcfg.NewAdapterContent(strings.Replace(string(content), `"gfcraft"`, `"billing-admin"`, 1))
 			if err != nil {
 				t.Fatal(err)
 			}

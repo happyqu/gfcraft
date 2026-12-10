@@ -11,9 +11,12 @@ import (
 	"github.com/happyqu/gfcraft/internal/router"
 )
 
-// routerOptions 汇集已启用模块的路由，并保留停用模块的 key 供后台过滤菜单。
+// routerOptions 汇集已启用模块的路由和应用级全局操作，保留停用模块的 key 供后台过滤菜单。
 func (modules moduleCatalog) routerOptions(ctx context.Context) router.Options {
-	options := router.Options{HealthEnabled: healthEnabled(ctx)}
+	options := router.Options{
+		HealthEnabled: healthEnabled(ctx),
+		GlobalActions: businessGlobalActions,
+	}
 	for _, module := range modules {
 		if module.Disabled {
 			options.DisabledModules = append(options.DisabledModules, module.Key)

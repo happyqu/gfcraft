@@ -70,15 +70,19 @@ func newSystemCommands() []*gcmd.Command {
 }
 
 func readAdminPassword() ([]byte, error) {
-	if value, ok := os.LookupEnv("GOADMIN_ADMIN_PASSWORD"); ok {
-		if value == "" {
-			return nil, fmt.Errorf("GOADMIN_ADMIN_PASSWORD 不能为空")
+	// Use the documented name, retaining the legacy deployment variable
+	// as a fallback for existing noninteractive deployment scripts.
+	for _, key := range []string{"GFCRAFT_ADMIN_PASSWORD", "GOADMIN_ADMIN_PASSWORD"} {
+		if value, ok := os.LookupEnv(key); ok {
+			if value == "" {
+				return nil, fmt.Errorf("%s 不能为空", key)
+			}
+			return []byte(value), nil
 		}
-		return []byte(value), nil
 	}
 	fd := int(os.Stdin.Fd())
 	if !term.IsTerminal(fd) {
-		return nil, fmt.Errorf("需要交互终端；自动化部署可通过 GOADMIN_ADMIN_PASSWORD 传入密码")
+		return nil, fmt.Errorf("需要交互终端；自动化部署可通过 GFCRAFT_ADMIN_PASSWORD 传入密码")
 	}
 	fmt.Fprint(os.Stderr, "请输入密码：")
 	password, err := term.ReadPassword(fd)

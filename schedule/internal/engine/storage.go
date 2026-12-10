@@ -28,9 +28,13 @@ func (s *Scheduler) SyncKnownTasks(ctx context.Context) error {
 }
 
 func (s *Scheduler) LoadTaskConfigs(ctx context.Context) (map[string]taskConfig, error) {
+	return loadTaskConfigs(dao.SysScheduleTask.Ctx(ctx))
+}
+
+func loadTaskConfigs(model *gdb.Model) (map[string]taskConfig, error) {
 	result := map[string]taskConfig{}
 	// 配置、代次和次数一次读取，避免将旧配置与新代次配对。
-	rows, err := dao.SysScheduleTask.Ctx(ctx).
+	rows, err := model.
 		Fields("code,name,group_name,cron,enabled,mode,times,no_overlap,single_node,max_runtime_seconds,run_window_start,run_window_end,envs,remark,limited_run_generation,limited_run_count").
 		All()
 	if err != nil {

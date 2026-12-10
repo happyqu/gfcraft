@@ -20,7 +20,7 @@ func TestMySQLAdminResetPassword(t *testing.T) {
 	if err := migration.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	config, err := mysqltest.ParseConfig(os.Getenv("GOADMIN_BOOTSTRAP_TEST_DSN"))
+	config, err := mysqltest.ParseConfig(os.Getenv("GFCRAFT_BOOTSTRAP_TEST_DSN"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,8 +62,8 @@ adminx:
 
 	run := func(t *testing.T, username, password string) error {
 		t.Helper()
-		t.Setenv("GOADMIN_ADMIN_PASSWORD", password)
-		_, err := Main.RunWithSpecificArgs(t.Context(), []string{"go-admin", "admin:reset-password", "--username=" + username})
+		t.Setenv("GFCRAFT_ADMIN_PASSWORD", password)
+		_, err := Main.RunWithSpecificArgs(t.Context(), []string{"gfcraft", "admin:reset-password", "--username=" + username})
 		return err
 	}
 	readUser := func(t *testing.T, username string) (string, int) {

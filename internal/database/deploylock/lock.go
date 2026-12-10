@@ -25,7 +25,7 @@ func WithLock(ctx context.Context, db *sql.DB, fn func(*sql.Conn) error) error {
 	if schema == "" {
 		return fmt.Errorf("deployment lock requires a selected database")
 	}
-	// 同一数据库的部署命令共享固定锁键。
+	// 同一数据库的部署命令共享固定锁键。保留历史名称，使旧版与新版部署工具仍互斥。
 	name := fmt.Sprintf("go-admin:bootstrap:%x", sha256.Sum256([]byte(schema)))[:63]
 	var acquired sql.NullInt64
 	if err = conn.QueryRowContext(ctx, "SELECT GET_LOCK(?, 0)", name).Scan(&acquired); err != nil {

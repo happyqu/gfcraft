@@ -54,8 +54,9 @@ type config struct {
 }
 
 type store struct {
-	redis  *gredis.Redis
-	prefix string
+	redis     *gredis.Redis
+	prefix    string
+	flushable bool
 }
 
 // Group 指定 Redis 配置组。默认使用 redis.cache。
@@ -280,19 +281,74 @@ func Pull[T any](ctx context.Context, key string, opts ...Option) (T, error) {
 	return out, nil
 }
 
-// Flush 清空当前 Redis 配置组的整个 DB。请只对独立缓存 DB 使用。
+// Flush 仅清理当前 Redis 连接上的指定缓存命名空间，不清空整个 DB。
+// SCAN 分批遍历，避免 KEYS 或全库删除；并发写入的缓存可能保留。
 func Flush(ctx context.Context, opts ...Option) error {
+	ctx = nonNilContext(ctx)
 	st, err := newStore(ctx, opts...)
 	if err != nil {
 		return err
 	}
-	if _, err := st.redis.Do(nonNilContext(ctx), "FLUSHDB", "ASYNC"); err == nil {
-		return nil
+	// 空用途标识可能覆盖会话、锁和其他非缓存数据，禁止批量清理。
+	if !st.flushable {
+		return errors.New("cache flush requires a non-empty purpose")
 	}
-	if _, err := st.redis.Do(nonNilContext(ctx), "FLUSHDB"); err != nil {
-		return fmt.Errorf("flush cache db: %w", err)
+	pattern := escapeScanPattern(st.prefix) + "*"
+	cursor := "0"
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		result, err := st.redis.Do(ctx, "SCAN", cursor, "MATCH", pattern, "COUNT", 256)
+		if err != nil {
+			return fmt.Errorf("scan cache namespace: %w", err)
+		}
+		if result == nil {
+			return errors.New("invalid Redis SCAN response")
+		}
+		values := result.Vars()
+		if len(values) != 2 {
+			return errors.New("invalid Redis SCAN response")
+		}
+		keys := values[1].Strings()
+		batch := make([]any, 0, 128)
+		for _, key := range keys {
+			// Defense in depth: never delete a key outside the literal namespace.
+			if !strings.HasPrefix(key, st.prefix) {
+				continue
+			}
+			batch = append(batch, key)
+			if len(batch) == 128 {
+				if _, err := st.redis.Do(ctx, "UNLINK", batch...); err != nil {
+					return fmt.Errorf("unlink cache keys: %w", err)
+				}
+				batch = batch[:0]
+			}
+		}
+		if len(batch) > 0 {
+			if _, err := st.redis.Do(ctx, "UNLINK", batch...); err != nil {
+				return fmt.Errorf("unlink cache keys: %w", err)
+			}
+		}
+		cursor = values[0].String()
+		if cursor == "0" {
+			return nil
+		}
+		if cursor == "" {
+			return errors.New("invalid Redis SCAN cursor")
+		}
 	}
-	return nil
+}
+
+// Redis MATCH uses glob syntax, but namespace components are literal strings.
+func escapeScanPattern(prefix string) string {
+	return strings.NewReplacer(
+		"\\", "\\\\",
+		"*", "\\*",
+		"?", "\\?",
+		"[", "\\[",
+		"]", "\\]",
+	).Replace(prefix)
 }
 
 // Increment 递增整数缓存值。amount 传 0 时按 1 处理。
@@ -452,8 +508,9 @@ func newStore(ctx context.Context, opts ...Option) (*store, error) {
 		prefix = *cfg.prefix
 	}
 	return &store{
-		redis:  cfg.redis,
-		prefix: appconfig.RedisPrefix(nonNilContext(ctx), prefix),
+		redis:     cfg.redis,
+		prefix:    appconfig.RedisPrefix(nonNilContext(ctx), prefix),
+		flushable: strings.Trim(strings.TrimSpace(prefix), ":") != "",
 	}, nil
 }
 

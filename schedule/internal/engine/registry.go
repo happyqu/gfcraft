@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/os/gcron"
 
 	"github.com/happyqu/gfcraft/utils/exception"
@@ -23,9 +22,6 @@ type Scheduler struct {
 	config         RuntimeConfig
 	redisLockGroup string
 	redisLockReady bool
-	// quietDB 用于调度轮询与心跳这类高频后台查询，避免 debug SQL 淹没终端。
-	quietDB   gdb.DB
-	quietOnce sync.Once
 	// lifecycle serializes admission with shutdown before waiting for work.
 	lifecycle  sync.Mutex
 	stopping   bool
@@ -64,12 +60,11 @@ func NewScheduler() *Scheduler {
 		config: RuntimeConfig{
 			Enabled:          true,
 			MaxConcurrent:    5,
-			CriticalReserved: 1,
 			WhenBusy:         WhenBusySkip,
 			BusyWaitTimeout:  30 * time.Second,
 		},
 		sem:            make(chan struct{}, 5),
-		normalSem:      make(chan struct{}, 4),
+		normalSem:      make(chan struct{}, 5),
 		redisLockGroup: "default",
 		stopDone:       make(chan struct{}),
 		cron:           gcron.New(),
@@ -113,6 +108,7 @@ func (s *Scheduler) Tasks() []Task {
 	return items
 }
 
+// SetRuntimeConfig 在任务注册完成、执行器启动前初始化并发限制。
 func (s *Scheduler) SetRuntimeConfig(config RuntimeConfig) {
 	if config.MaxConcurrent <= 0 {
 		config.MaxConcurrent = 5
@@ -124,6 +120,19 @@ func (s *Scheduler) SetRuntimeConfig(config RuntimeConfig) {
 		config.BusyWaitTimeout = 30 * time.Second
 	}
 	config.CriticalReserved = max(0, min(config.CriticalReserved, config.MaxConcurrent-1))
+	if config.CriticalReserved > 0 {
+		hasCritical := false
+		for _, definition := range s.Tasks() {
+			// Enabled 和 Envs 可以由运行配置调整，不能以代码默认值决定是否预留。
+			if definition.Critical && !definition.ModuleDisabled {
+				hasCritical = true
+				break
+			}
+		}
+		if !hasCritical {
+			config.CriticalReserved = 0
+		}
+	}
 	s.config = config
 	s.sem = make(chan struct{}, config.MaxConcurrent)
 	s.normalSem = make(chan struct{}, config.MaxConcurrent-config.CriticalReserved)

@@ -6,7 +6,7 @@ GFCraft 是一个**框架型 Go 模块**（`github.com/happyqu/gfcraft`），不
 
 - 可版本化升级的核心系统模块：后台登录、用户/角色/权限（Casbin）、菜单、操作日志、站点配置、登录 IP 限制。
 - 配置型后台引擎 AdminX：用 Go 代码声明表格、筛选、表单、详情、操作、导出，前端零代码渲染。
-- 通用基础设施：配置加载、数据库迁移、文件存储（本地/OSS）、Redis 锁与缓存、计划任务引擎、CSV 导出、工具函数。
+- 通用基础设施：配置加载、数据库迁移、文件存储（内置本地驱动、可扩展）、Redis 锁与缓存、计划任务引擎、CSV 导出、工具函数。
 - 后台前端包 `@happyqu/gfcraft-admin`（Vue 3 + Element Plus + Vite）。
 
 业务项目负责：业务模块的路由与任务、业务表结构与数据模型、业务数据迁移、业务页面、部署配置。
@@ -15,9 +15,11 @@ GFCraft 是一个**框架型 Go 模块**（`github.com/happyqu/gfcraft`），不
 
 ```
 业务项目（main 包 + 业务模块）
-        │  gfcraft.Run(Options{Modules})
+        │  显式 Register() → gfcraft.Run()
         ▼
-gfcraft.go           进程入口、全局选项装配
+gfcraft.go           进程入口、启动校验
+├── module.go        业务模块主动注册
+├── action.go        应用级全局 Action 注册
 ├── config/          配置解析（--env/--config、环境变量展开）、会话、时区、Redis 前缀
 ├── internal/app/    运行模式（http/schedule/all）、模块装配、任务注册、信号与退出
 ├── internal/router/ 路由注册：/admin/*、/api/*、健康检查
@@ -25,7 +27,8 @@ gfcraft.go           进程入口、全局选项装配
 ├── adminx/          配置型后台页面公共 API（对业务暴露的稳定入口）
 ├── auth/            业务后台可复用的鉴权中间件
 ├── schedule/        计划任务引擎公共 API
-├── storage/         文件存储抽象（local / oss）
+├── storage/         文件存储抽象与本地驱动
+├── drivers/oss/     可选 OSS 扩展（独立 module）
 ├── cache/           缓存
 ├── redislock/       基于 Redis 的分布式锁
 ├── handler/         统一响应与错误包装
@@ -39,7 +42,7 @@ gfcraft.go           进程入口、全局选项装配
 
 | 路径 | 说明 |
 | --- | --- |
-| `gfcraft.go` | 模块入口，导出 `Run(Options)`、`Module` |
+| `gfcraft.go` / `module.go` / `action.go` | 应用入口 `Run()`、`RegisterModule()` 和 `GlobalActions()` |
 | `config/` | 配置文件加载与 `app`/`session`/`redis` 相关配置处理 |
 | `manifest/config/` | 配置文件存放位置（`config.<env>.yaml`，示例文件名 `*.yaml.example`，真实配置不入库） |
 | `manifest/migrations/` | 框架自带的六位版本号 SQL 迁移，随版本发布、只追加不修改 |
@@ -49,7 +52,8 @@ gfcraft.go           进程入口、全局选项装配
 | `adminx/` | 配置型页面公共 API 及 `internal/` 实现 |
 | `api/admin/system/v1/` | 系统模块的请求/响应结构体 |
 | `schedule/` | 计划任务公共 API（`task` 定义、`consts` 常量） |
-| `storage/` | 存储抽象与 `oss` 驱动 |
+| `storage/` | 通用存储抽象、local 驱动及驱动注册接口 |
+| `drivers/oss/` | 独立可选的阿里云 OSS 驱动，业务显式注册 |
 | `web/` | 后台前端工程（可独立构建为库包） |
 | `docs/` | 文档 |
 

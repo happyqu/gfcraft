@@ -8,7 +8,7 @@ import (
 // 调度轮询、请求心跳这类后台 SQL 每几秒执行一次；开启 database.*.debug 后，
 // 这些固定语句会占满终端，掩盖开发者真正关心的业务 SQL。
 // BackgroundSQLLogger 为这些查询提供降噪数据库日志器：输出位置与全局 logger 一致，
-// 但不输出 Debug 级别，因此跟随 logger.level —— 默认（all）仍能看到，设为 info 及以上时安静。
+// 保留全局 logger 的级别限制，但无论全局级别如何配置都不输出 Debug。
 // 只供代码显式选择的后台查询使用；接口请求仍按 database.debug 原样输出。
 
 // BackgroundSQLLogger 返回用于后台轮询查询的降噪数据库日志器。

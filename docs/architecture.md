@@ -4,9 +4,9 @@
 
 ## 启动顺序
 
-`gfcraft.Run(Options)` → `run()`：
+业务先显式注册模块与应用级 Action，再调用 `gfcraft.Run()` → `run()`：
 
-1. `app.ConfigureModules`：校验并保存 `Modules` 配置。
+1. `app.FreezeRegistrations`：校验模块 key、任务编码与全局 Action 名称及作用域，生成运行期定义；拒绝后续注册。
 2. `config.Parse`：剔除全局 `--env`/`--config`，生成本次加载的配置路径。
 3. 若非 `--help`：`config.Initialize`：读取并展开配置、设置全局适配器，打印 `app_name/environment/config`。
    （`install` 等离线命令跳过此步。）
@@ -25,14 +25,13 @@
 
 | 前缀 | 说明 |
 | --- | --- |
-| `/hello` | 演示用文本响应 |
 | `/healthz` | 存活探针（`server.healthEnabled=false` 时不注册） |
 | `/readyz` | 就绪探针：2 秒超时内探测 MySQL（`SELECT 1`）与 Redis（`PING`），任一失败返回 503；`server.healthEnabled=false` 时不注册 |
 | `/admin/login`、`/admin/logout`、`/admin/config` | 公开接口（无需登录） |
 | `/admin/user/*`、`/admin/role/*`、`/admin/menu/*` | 系统管理控制器路由 |
 | `/admin/adminx/*` | 系统配置型页面（权限、操作日志、计划任务、用户、角色等） |
 | `/admin/system/*` | 独立表单页（站点配置） |
-| `/admin/global-action/action/{name}` | 全局操作 |
+| `/admin/global-action/schema`、`/admin/global-action/action/{name}` | 应用级注册的顶部栏全局操作（默认空列表，需登录及相应权限） |
 | `/admin/<module>` | 业务模块后台路由，默认校验后台登录态，业务模块继续声明操作权限 |
 | `/api/<module>` | 业务模块 API 路由 |
 
@@ -73,7 +72,8 @@
 
 - 会话存储：Redis，key 前缀 `redis.prefix + app.env + ":session"`，有效期 `session.lifetime`。
 - Cookie：默认 HttpOnly、SameSite=Lax；生产建议 `session.secure: true` 与固定天 `session.domain`。
-- 缓存：`cache` 包提供带前缀的缓存操作；后台全局操作"清空缓存"调用 `cache.Flush`。
+- 缓存：`cache` 包提供带前缀的缓存操作；`cache.Flush` 只清理当前应用环境的默认 `cache:` 命名空间；框架不内置清空缓存的后台业务操作。自定义缓存用途可通过 `cache.Prefix(...)` 显式选择清理范围；禁止空用途批量清理。使用 SCAN + 分批 UNLINK（Redis 4.0+），不会执行 FLUSHDB；清理并非原子快照，并发写入的缓存可能保留。
+- 登录限流使用独立的 `login-rate:` 命名空间，不受普通缓存清理影响。升级时旧限流计数最多保留一分钟，应统一升级所有实例，避免新旧版本分别计数。
 - 分布式锁：`redislock`（租约 ID + Lua 脚本原子释放/续期），默认组 `redis.default`。
 
 ## 文件存储
@@ -86,7 +86,7 @@ view, _ := storage.View(ctx, "local://upload/a.png")   // → {Ref, URL}
 ```
 
 - 引用格式 `disk://path`；`ResolveURL` 对公开磁盘直出 URL，对私有磁盘生成限时签名 URL。
-- 本地驱动默认根目录 `resource/public`，由 nginx 提供访问；OSS 驱动由服务端负责上传与签名 URL，不提供浏览器直传凭证。
+- 本地驱动默认根目录 `resource/public`，由 nginx 提供访问。核心只内置 local，业务通过 `storage.Register` 接入可选驱动；OSS 扩展位于独立 module，由业务显式注册，服务端上传与签名 URL 不暴露直传凭据。
 - 上传目录按服务端资源前缀隔离，并拒绝可执行/主动文档类扩展名。
 
 ## 退出与信号
@@ -105,7 +105,7 @@ view, _ := storage.View(ctx, "local://upload/a.png")   // → {Ref, URL}
 
 ```bash
 go build ./...        # 编译
-go test ./...         # 单元测试；涉及 MySQL 的用例需要 TEST_MYSQL_* 配置
+go test ./...         # 单元测试；MySQL 集成测试需要相应测试 DSN
 ```
 
 前端验证：

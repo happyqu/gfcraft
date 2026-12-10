@@ -10,40 +10,45 @@ import (
 	"github.com/gogf/gf/contrib/drivers/mysql/v2"
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/os/glog"
-
-	appconfig "github.com/happyqu/gfcraft/config"
 )
 
-// 轮询路径必须使用降噪数据库，而任务处理器与状态记录不能继承它：
-// 否则业务 SQL 会被一起降噪，debug 打开时反而看不到真正的查询。
-func TestBackendContextIsolatesSchedulerQueriesFromHandlers(t *testing.T) {
-	// 轮询在后端上下文里附加降噪数据库；先跳过真实 g.DB()，单独验证装配与隔离。
-	backendDB, logger := quietTestDB(t)
-	s := NewScheduler()
-	defer closeScheduler(t, s)
-	s.quietDB = backendDB
-	s.quietOnce.Do(func() {})
+// 生产查询装配必须使用独立 Core；只验证 context.WithValue 不足以覆盖 ORM 实际选用的数据库。
+func TestBackgroundModelKeepsBusinessLogger(t *testing.T) {
+	db := testBackendDB(t)
+	logger := glog.New()
+	logger.SetLevel(glog.LEVEL_ALL)
+	db.GetCore().SetLogger(logger)
+	db.GetCore().SetDebug(true)
 
-	backendCtx, cancelBackend := s.backendCtx(context.Background())
-	defer cancelBackend()
-	if gdb.DBFromCtx(backendCtx) != backendDB {
-		t.Fatal("polling context lost the quiet database")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	model := backgroundModel(ctx, db, requestTable)
+	queryDB := gdb.DBFromCtx(model.GetCtx())
+	if queryDB == nil || queryDB.GetCore() == db.GetCore() {
+		t.Fatal("background query uses the shared database core")
 	}
-	// 抢占与心跳在轮询上下文基础上派生子上下文，必须继续安静。
-	if gdb.DBFromCtx(context.WithoutCancel(backendCtx)) != backendDB {
-		t.Fatal("claim/heartbeat context lost the quiet database")
+	quiet, ok := queryDB.GetCore().GetLogger().(*glog.Logger)
+	if !ok || quiet == logger || quiet.GetLevel()&glog.LEVEL_DEBU != 0 {
+		t.Fatal("background logger still accepts debug SQL")
 	}
-	// 处理器上下文来自原始轮询上下文，不携带轮询专用的数据库。
-	if gdb.DBFromCtx(context.WithoutCancel(context.Background())) != nil {
-		t.Fatal("business context inherited the polling database")
+	if db.GetCore().GetLogger() != logger || logger.GetLevel()&glog.LEVEL_DEBU == 0 ||
+		!db.GetCore().GetDebug() || !queryDB.GetCore().GetDebug() {
+		t.Fatal("background query changed business database settings")
 	}
-	if backendDB.GetCore().GetLogger() != logger {
-		t.Fatal("backend database logger not wired")
+	if gdb.DBFromCtx(ctx) != nil {
+		t.Fatal("background model changed its caller context")
+	}
+	business := db.Ctx(context.Background())
+	if business.GetCore().GetLogger() != logger {
+		t.Fatal("business query inherited the background logger")
+	}
+	cancel()
+	if !errors.Is(model.GetCtx().Err(), context.Canceled) {
+		t.Fatal("query lost caller cancellation")
 	}
 }
 
-// quietTestDB 构造不连库的数据库对象，用于验证上下文装配。
-func quietTestDB(t *testing.T) (gdb.DB, glog.ILogger) {
+func testBackendDB(t *testing.T) gdb.DB {
 	t.Helper()
 	const name = "schedule_backend_log"
 	if err := gdb.Register(name, &backendLogDriver{&mysql.Driver{}}); err != nil {
@@ -54,9 +59,7 @@ func quietTestDB(t *testing.T) (gdb.DB, glog.ILogger) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close(context.Background()) })
-	logger := appconfig.BackgroundSQLLogger()
-	db.GetCore().SetLogger(logger)
-	return db, logger
+	return db
 }
 
 type backendLogDriver struct{ *mysql.Driver }

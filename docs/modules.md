@@ -1,26 +1,47 @@
 # 业务模块接入
 
-## Module 定义
+## 主动模块注册
+
+每个业务模块在自己的包内显式注册，入口只负责组装应用。
 
 ```go
-type Module struct {
-	Key      string                 // 稳定标识：路由前缀 + 菜单归属
-	Disabled bool                   // 停用后不注册 API/Admin 路由，但保留在停用列表
-	API      func(*ghttp.RouterGroup)
-	Admin    func(*ghttp.RouterGroup)
-	Tasks    func() []task.Task
+// internal/module/shop/register.go
+func Register() {
+	module := gfcraft.RegisterModule("shop")
+	module.API(RegisterAPI)
+	module.Admin(RegisterAdmin)
+	module.Task("shop.cleanup", "清理订单", cleanup).
+		DailyAt("02:30")
 }
 ```
 
-约束（启动前校验，失败直接退出）：
+```go
+// cmd/server/main.go
+func main() {
+	shop.Register()
+	member.Register()
+	actions.Register()
+	gfcraft.Run()
+}
+```
 
-- `Key` 只允许 `[A-Za-z0-9_-]`，1–80 字符；
-- 不能使用保留 Key：`system`、`user`、`role`、`menu`、`adminx`、`global-action`；
-- 不能重复。
+| 模块方法 | 用途 |
+| --- | --- |
+| `gfcraft.RegisterModule(key)` | 创建并注册一个业务模块 |
+| `module.API(register)` | API 路由注册函数 |
+| `module.Admin(register)` | 后台路由注册函数 |
+| `module.Task(code, name, handler)` | 直接注册任务，返回现有任务 Builder |
+| `module.Disable()` | 停用模块路由和任务 |
+
+- 未使用的能力无需注册；API、Admin 各允许一个非空路由注册函数，内部仍使用 GoFrame 原生路由。
+- 模块 key 只允许 `[A-Za-z0-9_-]`，1–80 字符，不能重复，不能使用保留 key：`system`、`user`、`role`、`menu`、`adminx`、`global-action`。
+- 在 `Run` 前串行注册，启动时统一校验并生成运行期定义，不支持热注册。
+- 注册时不读取运行配置、不连接数据库；路由注册函数延迟到 HTTP 初始化执行，任务和 Action Handler 延迟到实际触发时执行。
+- Global Action 属于应用级注册，不属于 Module。
 
 ## 路由挂载
 
-`Module.API` 挂到 `/api/<Key>`，`Module.Admin` 挂到 `/admin/<Key>`（`/admin` 组内已注册系统模块的路由，业务前缀不会冲突）：
+`module.API(...)` 挂到 `/api/<key>`，`module.Admin(...)` 挂到 `/admin/<key>`（`/admin` 组内已注册系统模块的路由，业务前缀不会冲突）：
 
 ```go
 func RegisterAPI(g *ghttp.RouterGroup) {
@@ -37,7 +58,7 @@ func RegisterAdmin(g *ghttp.RouterGroup) {
 }
 ```
 
-所有 `Module.Admin` 路由默认先校验后台登录态，不需要重复添加 `auth.LoginRequired`。业务模块仍须按操作添加权限校验（例如 `auth.Permission`），AdminX 已内置资源权限校验。无需后台登录的业务接口应注册在 `Module.API` 下，并按业务需要自行鉴权。系统公开登录、退出、配置接口保持原有行为。
+所有 `module.Admin(...)` 路由默认先校验后台登录态，不需要重复添加 `auth.LoginRequired`。业务模块仍须按操作添加权限校验（例如 `auth.Permission`），AdminX 已内置资源权限校验。无需后台登录的业务接口应注册在 `module.API(...)` 下，并按业务需要自行鉴权。系统公开登录、退出、配置接口保持原有行为。
 
 停用的模块不会挂载路由，但 Key 会进入 `disabledModules`，后台菜单接口返回后前端会隐藏这些菜单并拒绝跳转。
 
@@ -47,7 +68,7 @@ func RegisterAdmin(g *ghttp.RouterGroup) {
 
 | 函数 | 说明 |
 | --- | --- |
-| `auth.LoginRequired` | 仅校验登录态（会话 token + 账号状态 + 密码版本）；`Module.Admin` 已默认挂载 |
+| `auth.LoginRequired` | 仅校验登录态（会话 token + 账号状态 + 密码版本）；`module.Admin(...)` 已默认挂载 |
 | `auth.Permission(code)` | 登录 + 指定权限码 |
 | `auth.PermissionAny(codes...)` | 登录 + 任一权限码即可 |
 | `auth.OperationLog(module, action)` | 记录操作日志 |
@@ -150,11 +171,15 @@ func myLogin(r *ghttp.Request) {
 | --- | --- |
 | `sys:user:query` / `create` / `update` / `delete` / `export` | 用户管理各操作 |
 | `sys:role:*`、`sys:menu:*`、`sys:permission:*` | 角色、菜单、权限 |
-| `sys:globalAction:clearCache` | 顶部栏全局操作 |
+| `sys:globalAction:{name}` | 全局操作默认权限；建议业务使用显式业务权限码 |
 
 `rbac.ResourceRouter`（系统模块内部使用）会把 `prefix + ":" + action` 作为资源操作的权限码；AdminX 页面也沿用同一规则，见 [adminx.md](adminx.md#权限)。
 
 超管角色 `admin:administrator` 拥有 `admin:*`，前端 `hasPerm` 对 `*` 结尾的策略会做前缀匹配。
+
+## 全局操作
+
+全局操作在应用级注册，不依附任何业务模块。通过 `gfcraft.GlobalActions().Action(name, label)` 使用与 Page Action 相同的 Builder，应用入口显式调用全局操作注册函数。框架默认不提供业务全局操作，模块停用不会自动移除应用级操作。详见 [AdminX 全局操作](adminx.md#全局操作)。
 
 ## 菜单配置
 
@@ -251,14 +276,13 @@ app menu:sync               # 写入
 ## 任务
 
 ```go
-func Tasks() []task.Task {
-	return task.BuildAll(
-		task.New("example.cleanup", "示例清理任务", func(ctx context.Context) error {
-			return nil
-		}).DailyAt("02:30"),
-	)
+func RegisterTasks(module *gfcraft.Module) {
+	module.Task("example.cleanup", "示例清理任务", cleanup).
+		DailyAt("02:30")
 }
 ```
+
+也可以直接在模块的 `Register()` 中声明任务。无需返回任务数组或提供构造回调，启动时读取 Builder 的最终定义。
 
 任务编码全局唯一（重复会导致启动失败）；模块停用后其任务仍可列出但会被标记为 `module-disabled`。详见 [schedule.md](schedule.md)。
 

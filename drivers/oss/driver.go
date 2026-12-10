@@ -1,4 +1,4 @@
-// Package oss 注册阿里云 OSS 存储驱动。
+// Package oss 提供业务可选的阿里云 OSS 存储驱动；导入本包不会自动注册。
 package oss
 
 import (
@@ -23,25 +23,38 @@ type driver struct {
 	publicBaseURL string
 }
 
-func init() {
-	storage.Register("oss", func(ctx context.Context, config storage.DiskConfig) (storage.Driver, error) {
-		for _, key := range []string{"endpoint", "accessKeyID", "accessKeySecret", "bucket"} {
-			if configString(config, key) == "" {
-				return nil, fmt.Errorf("oss %s is required", key)
-			}
-		}
-		options := []aliyun.ClientOption{aliyun.SecurityToken(configString(config, "securityToken"))}
-		client, err := aliyun.New(configString(config, "endpoint"), configString(config, "accessKeyID"), configString(config, "accessKeySecret"), options...)
-		if err != nil {
-			return nil, err
-		}
-		bucket, err := client.Bucket(configString(config, "bucket"))
-		if err != nil {
-			return nil, err
-		}
-		return &driver{bucket: bucket, prefix: config.Prefix, publicBaseURL: config.PublicBaseURL}, nil
-	})
+// Register 在业务应用启动前显式注册 OSS 驱动。
+func Register() {
+	storage.Register("oss", New)
 }
+
+// New 根据业务提供的磁盘配置创建 OSS 驱动，可用于自定义驱动名称。
+func New(ctx context.Context, config storage.DiskConfig) (storage.Driver, error) {
+	for _, key := range []string{"endpoint", "accessKeyID", "accessKeySecret", "bucket"} {
+		if configString(config, key) == "" {
+			return nil, fmt.Errorf("oss %s is required", key)
+		}
+	}
+	options := []aliyun.ClientOption{aliyun.SecurityToken(configString(config, "securityToken"))}
+	client, err := aliyun.New(configString(config, "endpoint"), configString(config, "accessKeyID"), configString(config, "accessKeySecret"), options...)
+	if err != nil {
+		return nil, err
+	}
+	bucket, err := client.Bucket(configString(config, "bucket"))
+	if err != nil {
+		return nil, err
+	}
+	return &driver{bucket: bucket, prefix: config.Prefix, publicBaseURL: config.PublicBaseURL}, nil
+}
+
+var (
+	_ storage.Driver            = (*driver)(nil)
+	_ storage.ReplaceDriver     = (*driver)(nil)
+	_ storage.CopyDriver        = (*driver)(nil)
+	_ storage.ListDriver        = (*driver)(nil)
+	_ storage.PublicURLDriver   = (*driver)(nil)
+	_ storage.TemporaryURLDriver = (*driver)(nil)
+)
 
 func (d *driver) key(name string) string { return join(d.prefix, name) }
 

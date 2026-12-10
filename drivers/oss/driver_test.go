@@ -13,6 +13,8 @@ import (
 	"time"
 
 	aliyun "github.com/aliyun/aliyun-oss-go-sdk/oss"
+	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/os/gcfg"
 
 	"github.com/happyqu/gfcraft/storage"
 )
@@ -87,13 +89,13 @@ func TestDriverAgainstMockOSS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	driver := &driver{bucket: bucket, prefix: "go-admin/test", publicBaseURL: "https://cdn.example.com"}
+	driver := &driver{bucket: bucket, prefix: "gfcraft/test", publicBaseURL: "https://cdn.example.com"}
 	ctx := context.Background()
 	if err := driver.Put(ctx, "upload/a.txt", strings.NewReader("body"), storage.PutOptions{ContentLength: 4, ContentType: "text/plain"}); err != nil {
 		t.Fatal(err)
 	}
 	mu.Lock()
-	_, exists := objects["test-bucket/go-admin/test/upload/a.txt"]
+	_, exists := objects["test-bucket/gfcraft/test/upload/a.txt"]
 	mu.Unlock()
 	if !exists {
 		t.Fatal("object prefix not applied")
@@ -120,11 +122,11 @@ func TestDriverAgainstMockOSS(t *testing.T) {
 		t.Fatalf("duplicate Copy error = %v", err)
 	}
 	mu.Lock()
-	if getRequests != 1 || headRequests != 0 || copyRequests != 1 || string(objects["test-bucket/go-admin/test/upload/b.txt"]) != "body" {
+	if getRequests != 1 || headRequests != 0 || copyRequests != 1 || string(objects["test-bucket/gfcraft/test/upload/b.txt"]) != "body" {
 		t.Errorf("unexpected request counts: GET=%d HEAD=%d COPY=%d", getRequests, headRequests, copyRequests)
 	}
 	mu.Unlock()
-	if url, err := driver.URL(ctx, "upload/a.txt"); err != nil || url != "https://cdn.example.com/go-admin/test/upload/a.txt" {
+	if url, err := driver.URL(ctx, "upload/a.txt"); err != nil || url != "https://cdn.example.com/gfcraft/test/upload/a.txt" {
 		t.Fatalf("URL = %q, %v", url, err)
 	}
 	if url, err := driver.TemporaryURL(ctx, "upload/a.txt", time.Minute); err != nil || !strings.Contains(url, "Signature=") {
@@ -135,5 +137,49 @@ func TestDriverAgainstMockOSS(t *testing.T) {
 	}
 	if _, err := driver.Stat(ctx, "upload/a.txt"); !errors.Is(err, storage.ErrNotFound) {
 		t.Fatalf("Stat after delete = %v", err)
+	}
+}
+
+func TestExplicitRegistration(t *testing.T) {
+	adapter, err := gcfg.NewAdapterContent(`
+storage:
+  default: cloud
+  disks:
+    cloud:
+      driver: oss
+      endpoint: https://oss-cn-hangzhou.aliyuncs.com
+      accessKeyID: test-id
+      accessKeySecret: test-secret
+      bucket: test-bucket
+      prefix: uploads
+      publicBaseURL: https://cdn.example.com
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := g.Cfg().GetAdapter()
+	g.Cfg().SetAdapter(adapter)
+	restore := storage.UseManagerForTest("cloud")
+	t.Cleanup(func() {
+		restore()
+		g.Cfg().SetAdapter(previous)
+	})
+	ctx := context.Background()
+	if _, err := storage.Default(ctx); !errors.Is(err, storage.ErrDriverNotFound) {
+		t.Fatalf("import unexpectedly registered OSS: %v", err)
+	}
+	Register()
+	disk, err := storage.Default(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if value, err := disk.URL(ctx, "a.txt"); err != nil || value != "https://cdn.example.com/uploads/a.txt" {
+		t.Fatalf("configured OSS disk = %q, %v", value, err)
+	}
+}
+
+func TestNewRejectsIncompleteConfig(t *testing.T) {
+	if _, err := New(context.Background(), storage.DiskConfig{Driver: "oss"}); err == nil {
+		t.Fatal("incomplete OSS configuration accepted")
 	}
 }
