@@ -848,6 +848,10 @@ func GetPermissionsForSubject(ctx context.Context, subject string) ([]string, er
 	if err != nil {
 		return nil, err
 	}
+	return permissionsForSubject(enforcer, subject)
+}
+
+func permissionsForSubject(enforcer *casbin.SyncedEnforcer, subject string) ([]string, error) {
 	subject = normalizeSubject(subject)
 	if subject == "" {
 		return []string{}, nil

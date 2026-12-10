@@ -91,6 +91,12 @@ func Require(permission string, resolveSubject SubjectResolver) ghttp.HandlerFun
 }
 
 func adminSubject(r *ghttp.Request) (string, bool) {
+	// A preceding login or permission middleware may already have verified
+	// this request. Reuse only the authenticated request context; subsequent
+	// HTTP requests still check the session, account status and password version.
+	if subject := AuthenticatedAdminSubject(r.Context()); subject != "" {
+		return subject, true
+	}
 	userId, ok := currentUserId(r)
 	if !ok {
 		return "", false

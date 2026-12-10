@@ -87,7 +87,10 @@ func AssignRoles(ctx context.Context, req *v1.MenuAssignRolesReq) (res *v1.MenuA
 	if !coreCasbin.InTransaction(ctx) {
 		return coreCasbin.TransactionResult(ctx, func(ctx context.Context) (*v1.MenuAssignRolesRes, error) { return AssignRoles(ctx, req) })
 	}
-	var menu *entity.SysMenu
+
+	if err := access.CheckOperation(ctx, "admin:sys:menu:update"); err != nil {
+		return nil, err
+	}	var menu *entity.SysMenu
 	if err := dao.SysMenu.Ctx(ctx).Where("id", req.Id).Scan(&menu); err != nil {
 		return nil, err
 	}

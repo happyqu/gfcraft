@@ -125,3 +125,84 @@ func TestPolicyCheckWaitsForConcurrentRefresh(t *testing.T) {
 		t.Fatal("等待策略刷新超时")
 	}
 }
+
+func TestEffectivePermissionsUseTransactionSnapshot(t *testing.T) {
+	definition, err := os.ReadFile("../../../manifest/casbin/model.conf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	newEnforcer := func() *casbin.SyncedEnforcer {
+		t.Helper()
+		m, err := model.NewModelFromString(string(definition))
+		if err != nil {
+			t.Fatal(err)
+		}
+		e, err := casbin.NewSyncedEnforcer(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.AddFunction("permissionMatch", permissionMatch)
+		return e
+	}
+	full, effective := newEnforcer(), newEnforcer()
+	subject := "admin:user:42"
+	const disabledRole = "role:admin:disabled"
+	const activeRole = "role:admin:active"
+	addRole := func(e *casbin.SyncedEnforcer, role, permission string) {
+		t.Helper()
+		if _, err := e.AddRoleForUser(subject, role); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.AddPermissionForUser(role, permission, "*"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	addRole(full, disabledRole, "admin:*")
+	addRole(full, activeRole, "admin:sys:role:query")
+	// 模拟事务开始时有效角色已被撤权，禁用角色的保存策略也不能参与鉴权。
+	addRole(effective, activeRole, "admin:sys:role:query")
+
+	ctx := context.WithValue(context.Background(), policyTransactionKey{}, &policyTransaction{
+		enforcer: full, effective: effective,
+	})
+	// 即使共享策略正在刷新，事务内鉴权也不应等待或读取它。
+	policyCheckMu.Lock()
+	t.Cleanup(policyCheckMu.Unlock)
+	policyVersionMu.Lock()
+	oldErr := policyLoadErr
+	policyLoadErr = context.Canceled
+	policyVersionMu.Unlock()
+	t.Cleanup(func() {
+		policyVersionMu.Lock()
+		policyLoadErr = oldErr
+		policyVersionMu.Unlock()
+	})
+
+	grants, err := EffectivePermissionsFor(ctx, subject)
+	if err != nil || len(grants) != 1 || grants[0] != "admin:sys:role:query" {
+		t.Fatalf("effective grants = %v, error = %v", grants, err)
+	}
+	if CoversPermissions(grants, []string{"admin:sys:role:update"}) {
+		t.Fatal("revoked permission accepted")
+	}
+	stored, err := PermissionsFor(ctx, subject)
+	if err != nil || !HasAdminAll(stored) {
+		t.Fatalf("full policy lost disabled-role grants: %v, %v", stored, err)
+	}
+
+	// 同一事务修改保存策略后，不得扩大本次操作的授权边界。
+	if _, err := full.AddPermissionForUser(activeRole, "admin:sys:role:update", "*"); err != nil {
+		t.Fatal(err)
+	}
+	grants, err = EffectivePermissionsFor(ctx, subject)
+	if err != nil || CoversPermissions(grants, []string{"admin:sys:role:update"}) {
+		t.Fatalf("transaction-local grant changed actor snapshot: %v, %v", grants, err)
+	}
+}
+
+func TestEffectivePermissionsRejectMissingSnapshot(t *testing.T) {
+	ctx := context.WithValue(context.Background(), policyTransactionKey{}, &policyTransaction{})
+	if _, err := EffectivePermissionsFor(ctx, "admin:user:42"); err == nil {
+		t.Fatal("missing transaction snapshot must fail closed")
+	}
+}

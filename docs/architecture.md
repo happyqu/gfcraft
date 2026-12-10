@@ -32,7 +32,7 @@
 | `/admin/adminx/*` | 系统配置型页面（权限、操作日志、计划任务、用户、角色等） |
 | `/admin/system/*` | 独立表单页（站点配置） |
 | `/admin/global-action/schema`、`/admin/global-action/action/{name}` | 应用级注册的顶部栏全局操作（默认空列表，需登录及相应权限） |
-| `/admin/<module>` | 业务模块后台路由 |
+| `/admin/<module>` | 业务模块后台路由，默认校验后台登录态，业务模块继续声明操作权限 |
 | `/api/<module>` | 业务模块 API 路由 |
 
 网关约定：前端请求 `/api/admin/...` 时由 nginx（或 Vite 代理）剥离首个 `/api` 转发到 `/admin/...`。
@@ -42,6 +42,7 @@
 - **登录态**：登录接口在 Session 中写入 `token`、`userId`、`passwordVersion`；前端把 `token` 存 localStorage 并随请求发 `X-Token` 头。
 - **校验**：每次请求比对 `X-Token` 与 Session，再查用户状态（`status=1`）与密码哈希（`passwordVersion`）。禁用/删除账号、修改密码会立即阻断旧会话（401）。
 - **权限**：Casbin RBAC，主体命名为 `admin:user:<id>`，角色为 `role:admin:<code>`，超级管理员策略 `role:admin:administrator → admin:*`。策略存 `casbin_rule` 表，通过 Redis 中的策略版本号在实例间广播变更。
+- **敏感授权写入**：用户/角色的增删改、状态及密码管理、角色授权、菜单角色分配在同一权限事务内，先锁定内置超级角色行，再读取完整保存策略和独立的有效策略快照；重新检查操作者账号状态、密码版本、操作权限及授权范围。禁用角色和同事务新授予的权限不能扩大本次操作者权限。普通请求仍使用原有共享执行器和 Redis 版本检查，不对每次读请求加数据库锁。
 - **失败语义**：未登录/过期返回 401；无权限返回 403；业务错误默认 500 + 业务码。
 
 ## 统一响应与错误
