@@ -189,7 +189,7 @@ func deleteUpload(ctx context.Context, value string) error {
 	if err != nil {
 		return err
 	}
-	if !isAllowedUploadPath(ctx, ref.Path) {
+	if !isAllowedUploadRef(ctx, ref) {
 		return exception.Error("文件地址不允许删除")
 	}
 	disk, err := storage.DiskFor(ctx, ref.Disk)
@@ -313,8 +313,8 @@ func normalizeUploadPathString(ctx context.Context, value string) (string, error
 	if err != nil {
 		return "", err
 	}
-	if !isAllowedUploadPath(ctx, ref.Path) {
-		return "", exception.Error("文件引用不属于当前资源")
+	if !isAllowedUploadRef(ctx, ref) {
+		return "", exception.Error("文件引用不属于当前资源或上传磁盘")
 	}
 	return ref.String(), nil
 }
@@ -330,6 +330,12 @@ func normalizeUploadKind(kind string) string {
 	default:
 		return "image"
 	}
+}
+
+// 上传引用必须同时属于当前服务端配置的上传磁盘和资源目录。
+// storage.WithDisk 可由业务代码显式覆盖磁盘配置，不能由客户端引用决定。
+func isAllowedUploadRef(ctx context.Context, ref storage.Ref) bool {
+	return ref.Disk == storage.UploadDiskName(ctx) && isAllowedUploadPath(ctx, ref.Path)
 }
 
 func isAllowedUploadPath(ctx context.Context, relativePath string) bool {

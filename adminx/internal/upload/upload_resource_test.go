@@ -6,6 +6,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/os/gcfg"
+
+	"github.com/happyqu/gfcraft/storage"
 )
 
 func TestResourceUploadIsolation(t *testing.T) {
@@ -88,6 +93,99 @@ func TestResourceUploadKeyEncodingAndDirectoryBoundaries(t *testing.T) {
 	} {
 		if _, err := NormalizeUploadRef(ctx, path); err == nil {
 			t.Fatalf("Windows path alias allowed: %s", path)
+		}
+	}
+}
+
+func TestResourceUploadDiskIsolation(t *testing.T) {
+	t.Chdir(t.TempDir())
+	adapter, err := gcfg.NewAdapterContent(`{
+		"storage": {
+			"default": "local",
+			"disks": {
+				"local": {"driver": "local", "root": "resource/public"},
+				"archive": {"driver": "local", "root": "resource/archive"}
+			}
+		},
+		"adminx": {"upload": {"disk": "archive"}}
+	}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := g.Cfg().GetAdapter()
+	g.Cfg().SetAdapter(adapter)
+	t.Cleanup(func() { g.Cfg().SetAdapter(previous) })
+	t.Cleanup(storage.UseManagerForTest("local"))
+
+	ctx := WithUploadResource(context.Background(), "shop:goods")
+	localCtx := storage.WithDisk(ctx, "local")
+	const name = "upload/resources/shop/goods/files/20261210/report.txt"
+
+	for _, diskName := range []string{"local", "archive"} {
+		disk, err := storage.DiskFor(ctx, diskName)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := disk.Put(ctx, name, strings.NewReader(diskName)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, tc := range []struct {
+		ctx     context.Context
+		allowed string
+		denied  string
+	}{
+		{ctx: ctx, allowed: "archive", denied: "local"},
+		{ctx: localCtx, allowed: "local", denied: "archive"},
+	} {
+		deniedRef := tc.denied + "://" + name
+		if _, err := NormalizeUploadRef(tc.ctx, deniedRef); err == nil {
+			t.Fatalf("foreign disk reference accepted: %s", deniedRef)
+		}
+		if _, err := DeleteUpload(tc.ctx, &DeleteUploadReq{Ref: deniedRef}); err == nil {
+			t.Fatalf("foreign disk deletion accepted: %s", deniedRef)
+		}
+		disk, err := storage.DiskFor(ctx, tc.denied)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if data, err := disk.Read(ctx, name); err != nil || string(data) != tc.denied {
+			t.Fatalf("denied deletion changed %s: %q, %v", deniedRef, data, err)
+		}
+
+		allowedRef := tc.allowed + "://" + name
+		if normalized, err := NormalizeUploadRef(tc.ctx, allowedRef); err != nil || normalized != allowedRef {
+			t.Fatalf("configured disk reference rejected: %v, %v", normalized, err)
+		}
+		foreignResourceRef := tc.allowed + "://upload/resources/shop/other/files/20261210/report.txt"
+		if _, err := NormalizeUploadRef(tc.ctx, foreignResourceRef); err == nil {
+			t.Fatalf("foreign resource reference accepted: %s", foreignResourceRef)
+		}
+		if _, err := DeleteUpload(tc.ctx, &DeleteUploadReq{Ref: foreignResourceRef}); err == nil {
+			t.Fatalf("foreign resource deletion accepted: %s", foreignResourceRef)
+		}
+	}
+
+	for _, tc := range []struct {
+		ctx  context.Context
+		disk string
+	}{
+		{ctx: ctx, disk: "archive"},
+		{ctx: localCtx, disk: "local"},
+	} {
+		ref := tc.disk + "://" + name
+		for i := 0; i < 2; i++ {
+			if _, err := DeleteUpload(tc.ctx, &DeleteUploadReq{Ref: ref}); err != nil {
+				t.Fatalf("delete %s (attempt %d): %v", ref, i+1, err)
+			}
+		}
+		disk, err := storage.DiskFor(ctx, tc.disk)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if exists, err := disk.Exists(ctx, name); err != nil || exists {
+			t.Fatalf("allowed attachment still exists on %s: %v, %v", tc.disk, exists, err)
 		}
 	}
 }
