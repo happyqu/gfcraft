@@ -7,7 +7,7 @@ GFCraft 是一个**框架型 Go 模块**（`github.com/happyqu/gfcraft`），不
 - 可版本化升级的核心系统模块：后台登录、用户/角色/权限（Casbin）、菜单、操作日志、站点配置、登录 IP 限制。
 - 配置型后台引擎 AdminX：用 Go 代码声明表格、筛选、表单、详情、操作、导出，前端零代码渲染。
 - 通用基础设施：配置加载、数据库迁移、文件存储（本地/OSS）、Redis 锁与缓存、计划任务引擎、CSV 导出、工具函数。
-- 后台前端包 `@gfcraft/admin`（Vue 3 + Element Plus + Vite）。
+- 后台前端包 `@happyqu/gfcraft-admin`（Vue 3 + Element Plus + Vite）。
 
 业务项目负责：业务模块的路由与任务、业务表结构与数据模型、业务数据迁移、业务页面、部署配置。
 

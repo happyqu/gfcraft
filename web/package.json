@@ -1,5 +1,5 @@
 {
-    "name": "@gfcraft/admin",
+    "name": "@happyqu/gfcraft-admin",
     "version": "0.1.0",
     "description": "基于 Vue 3 + Element Plus 的 GFCraft 管理后台前端套件",
     "type": "module",
@@ -19,7 +19,12 @@
         "test:form-browser": "node tests/admin-form-browser.mjs",
         "preview": "vite preview",
         "build:lib": "vite build --config vite.lib.config.js",
-        "prepack": "npm run build:lib"
+        "prepack": "npm run build:lib",
+        "release": "npm test && npm publish --access public",
+        "release:patch": "npm version patch --no-git-tag-version && npm run release",
+        "release:minor": "npm version minor --no-git-tag-version && npm run release",
+        "publish:lib": "npm publish --access public",
+        "publish:dry": "npm publish --access public --dry-run"
     },
     "peerDependencies": {
         "@element-plus/icons-vue": "^2.3.2",

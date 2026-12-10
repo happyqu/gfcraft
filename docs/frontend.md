@@ -24,8 +24,8 @@ npm install /path/to/gfcraft-admin-0.0.0.tgz
 ## 应用入口
 
 ```js
-import { mountAdmin } from '@gfcraft/admin'
-import '@gfcraft/admin/style.css'
+import { mountAdmin } from '@happyqu/gfcraft-admin'
+import '@happyqu/gfcraft-admin/style.css'
 
 mountAdmin('#app', {
   base: import.meta.env.BASE_URL,
