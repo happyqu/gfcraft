@@ -28,7 +28,7 @@ type Options struct {
 	Root string
 	// Env 生成哪个环境的配置，默认 local。
 	Env string
-	// AppName 写入 app.app_name 与存储前缀，默认取根目录名。
+	// AppName 写入 app.app_name，默认取根目录名；模板的 Redis 前缀引用该值。
 	AppName string
 	// Force 覆盖已存在的文件。
 	Force bool
@@ -241,7 +241,7 @@ func configTemplate(env string) ([]byte, error) {
 // applyIdentity 把模板里的占位应用名和环境替换成实际值。
 func applyIdentity(content []byte, env, appName string) []byte {
 	text := string(content)
-	text = strings.ReplaceAll(text, `app_name: &appName "go-admin"`, `app_name: &appName "`+appName+`"`)
+	text = strings.ReplaceAll(text, `app_name: &appName "gfcraft"`, `app_name: &appName "`+appName+`"`)
 	text = strings.ReplaceAll(text, `env: "local"`, `env: "`+env+`"`)
 	return []byte(text)
 }

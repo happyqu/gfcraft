@@ -18,9 +18,9 @@ import (
 
 // 在一次性 MySQL 数据库中应用全部系统迁移。
 func TestRequestLifecycleMySQL(t *testing.T) {
-	link := os.Getenv("GOADMIN_SCHEDULE_TEST_DSN")
+	link := os.Getenv("GFCRAFT_SCHEDULE_TEST_DSN")
 	if link == "" {
-		t.Skip("set GOADMIN_SCHEDULE_TEST_DSN to an empty disposable MySQL database")
+		t.Skip("set GFCRAFT_SCHEDULE_TEST_DSN to an empty disposable MySQL database")
 	}
 	adapter, err := gcfg.NewAdapterContent("schedule:\n  enabled: true\n")
 	if err != nil {

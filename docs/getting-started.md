@@ -132,7 +132,7 @@ go run ./cmd/server seed:system
 go run ./cmd/server admin:create --username=admin
 
 # 自动化部署时：
-set GFCRAFT_ADMIN_PASSWORD=...   # 见 commands.md 说明
+export GFCRAFT_ADMIN_PASSWORD='...'   # Bash；Windows PowerShell 使用 $env:GFCRAFT_ADMIN_PASSWORD
 ```
 
 密码规则：8–100 字符；用户名 3–50 字符、无首尾空白。

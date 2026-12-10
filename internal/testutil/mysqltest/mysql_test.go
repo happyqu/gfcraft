@@ -39,7 +39,7 @@ func TestParseConfig(t *testing.T) {
 				t.Fatal("丢失了原始 TLS 参数")
 			}
 			// 更换库名后重新构建 GoFrame 连接，确认原始 DSN 不会覆盖隔离测试库。
-			config.Name = "goadmin_test_replaced"
+			config.Name = "gfcraft_test_replaced"
 			db, err := gdb.New(config)
 			if err != nil {
 				t.Fatal(err)

@@ -29,9 +29,6 @@ type Options struct {
 
 // Register 注册系统路由和启用模块的路由。
 func Register(root *ghttp.RouterGroup, options Options) {
-	root.GET("/hello", func(r *ghttp.Request) {
-		r.Response.Writeln("Hello World!")
-	})
 	if options.HealthEnabled {
 		registerHealth(root)
 	}

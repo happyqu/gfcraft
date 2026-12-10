@@ -25,7 +25,6 @@
 
 | 前缀 | 说明 |
 | --- | --- |
-| `/hello` | 演示用文本响应 |
 | `/healthz` | 存活探针（`server.healthEnabled=false` 时不注册） |
 | `/readyz` | 就绪探针：2 秒超时内探测 MySQL（`SELECT 1`）与 Redis（`PING`），任一失败返回 503；`server.healthEnabled=false` 时不注册 |
 | `/admin/login`、`/admin/logout`、`/admin/config` | 公开接口（无需登录） |
@@ -105,7 +104,7 @@ view, _ := storage.View(ctx, "local://upload/a.png")   // → {Ref, URL}
 
 ```bash
 go build ./...        # 编译
-go test ./...         # 单元测试；涉及 MySQL 的用例需要 TEST_MYSQL_* 配置
+go test ./...         # 单元测试；MySQL 集成测试需要相应测试 DSN
 ```
 
 前端验证：

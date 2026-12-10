@@ -89,13 +89,13 @@ func TestDriverAgainstMockOSS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	driver := &driver{bucket: bucket, prefix: "go-admin/test", publicBaseURL: "https://cdn.example.com"}
+	driver := &driver{bucket: bucket, prefix: "gfcraft/test", publicBaseURL: "https://cdn.example.com"}
 	ctx := context.Background()
 	if err := driver.Put(ctx, "upload/a.txt", strings.NewReader("body"), storage.PutOptions{ContentLength: 4, ContentType: "text/plain"}); err != nil {
 		t.Fatal(err)
 	}
 	mu.Lock()
-	_, exists := objects["test-bucket/go-admin/test/upload/a.txt"]
+	_, exists := objects["test-bucket/gfcraft/test/upload/a.txt"]
 	mu.Unlock()
 	if !exists {
 		t.Fatal("object prefix not applied")
@@ -122,11 +122,11 @@ func TestDriverAgainstMockOSS(t *testing.T) {
 		t.Fatalf("duplicate Copy error = %v", err)
 	}
 	mu.Lock()
-	if getRequests != 1 || headRequests != 0 || copyRequests != 1 || string(objects["test-bucket/go-admin/test/upload/b.txt"]) != "body" {
+	if getRequests != 1 || headRequests != 0 || copyRequests != 1 || string(objects["test-bucket/gfcraft/test/upload/b.txt"]) != "body" {
 		t.Errorf("unexpected request counts: GET=%d HEAD=%d COPY=%d", getRequests, headRequests, copyRequests)
 	}
 	mu.Unlock()
-	if url, err := driver.URL(ctx, "upload/a.txt"); err != nil || url != "https://cdn.example.com/go-admin/test/upload/a.txt" {
+	if url, err := driver.URL(ctx, "upload/a.txt"); err != nil || url != "https://cdn.example.com/gfcraft/test/upload/a.txt" {
 		t.Fatalf("URL = %q, %v", url, err)
 	}
 	if url, err := driver.TemporaryURL(ctx, "upload/a.txt", time.Minute); err != nil || !strings.Contains(url, "Signature=") {

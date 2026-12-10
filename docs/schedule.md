@@ -159,7 +159,6 @@ app schedule:run --task=example.report
 | 编码 | 名称 | 默认 |
 | --- | --- | --- |
 | `system.menu-sync` | 同步系统菜单 | 每天 03:00，默认停用 |
-| `system.test` | 测试任务 | 默认停用 |
 
 ## 校验工具
 

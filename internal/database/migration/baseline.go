@@ -64,7 +64,7 @@ func Baseline(ctx context.Context, db *sql.DB) error {
 			if err != nil {
 				return err
 			}
-			reference := "_ga_baseline_" + table
+			reference := "_gfc_baseline_" + table
 			definition := tablePattern.ReplaceAllString(stmt, "CREATE TEMPORARY TABLE `"+reference+"` (")
 			if _, err = conn.ExecContext(ctx, definition); err != nil {
 				return err

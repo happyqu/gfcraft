@@ -150,7 +150,7 @@ app                                  # 6. 启动
 
 密码输入方式：
 
-1. 环境变量 `APP_ADMIN_PASSWORD`（非交互场景）；
+1. 环境变量 `GFCRAFT_ADMIN_PASSWORD`（非交互场景；兼容旧变量 `GOADMIN_ADMIN_PASSWORD`，新变量优先）；
 2. 交互终端下两次隐藏输入。
 
 非终端且未设置环境变量时报错，避免把密码写进命令行历史。

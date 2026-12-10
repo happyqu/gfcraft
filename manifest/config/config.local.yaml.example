@@ -7,7 +7,7 @@ version: "v1.0.1"
 
 # ===== 应用：环境、运行模式、时区（先确认这三项） =====
 app:
-  app_name: &appName "go-admin" # 应用标识，显示在启动日志中
+  app_name: &appName "gfcraft" # 应用标识，显示在启动日志中
   env: "local"
   mode: "all"          # http: 仅 HTTP；schedule: 仅调度；all: 两者一起启动
                        # 可用 --mode 或环境变量 APP_MODE 覆盖（APP_MODE=http ./main）

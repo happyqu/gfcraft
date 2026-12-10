@@ -79,9 +79,9 @@ func ParseConfig(dsn string) (gdb.ConfigNode, error) {
 // New 要求显式提供不带库名的 DSN，每次创建随机测试库，结束时只删除该库。
 func New(t *testing.T) *sql.DB {
 	t.Helper()
-	dsn := os.Getenv("GOADMIN_BOOTSTRAP_TEST_DSN")
+	dsn := os.Getenv("GFCRAFT_BOOTSTRAP_TEST_DSN")
 	if dsn == "" {
-		t.Skip("设置 GOADMIN_BOOTSTRAP_TEST_DSN（不带库名）以启用隔离 MySQL 测试")
+		t.Skip("设置 GFCRAFT_BOOTSTRAP_TEST_DSN（不带库名）以启用隔离 MySQL 测试")
 	}
 	cfg, err := ParseConfig(dsn)
 	if err != nil {
@@ -97,7 +97,7 @@ func New(t *testing.T) *sql.DB {
 	t.Cleanup(func() { _ = admin.Close(context.Background()) })
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	name := fmt.Sprintf("goadmin_test_%d", time.Now().UnixNano())
+	name := fmt.Sprintf("gfcraft_test_%d", time.Now().UnixNano())
 	if _, err = admin.Exec(ctx, "CREATE DATABASE `"+name+"` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci"); err != nil {
 		t.Fatal(err)
 	}

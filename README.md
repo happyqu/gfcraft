@@ -31,7 +31,7 @@
 ```bash
 mkdir myapp && cd myapp
 go mod init myapp
-go get github.com/happyqu/gfcraft@v0.1.0
+go get github.com/happyqu/gfcraft@latest
 ```
 
 创建 `cmd/server/main.go`：
@@ -191,7 +191,7 @@ go test ./...       # 单元测试
 可选存储驱动由业务显式注册，核心不依赖云存储 SDK。阿里云 OSS 驱动已移至独立 module，
 见 [drivers/oss/README.md](drivers/oss/README.md)，驱动测试单独执行 `cd drivers/oss && go test ./...`。
 
-需要 MySQL / Redis 的集成测试通过环境变量启用（如 `GOADMIN_BOOTSTRAP_TEST_DSN`），
+需要 MySQL / Redis 的集成测试通过环境变量启用（如 `GFCRAFT_BOOTSTRAP_TEST_DSN`），
 未设置时自动跳过。
 
 前端：
@@ -213,5 +213,5 @@ npm 版本号与 GitHub 上的 `vX.Y.Z` tag 始终一致；发布前会要求工
 
 ## 状态
 
-早期开发阶段，API 可能调整。当前版本 `v0.1.0`，前端包 `@happyqu/gfcraft-admin@0.1.1`。
+早期开发阶段，API 可能调整。核心与前端包版本以各自的已发布版本为准，升级前请查看对应版本的接入文档。
 
