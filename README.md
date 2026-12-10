@@ -186,8 +186,14 @@ npm ci
 npm run dev         # 开发
 npm test            # 单元测试
 npm run build:lib   # 构建发布包
-npm run release     # 测试并发布到 npm
+npm run release     # 升补丁版本 → 测试 → 发布到 npm → 推送提交与 tag
 ```
+
+`npm run release` 会自动完成整个发布流程，不需要手工改版本号：
+升 `patch` 版本（用 `npm run release:minor` / `npm run release:major` 升次版本/主版本）→ 更新
+`package.json` 与 `package-lock.json` → 提交并打 `vX.Y.Z` tag → `npm publish` → 推送分支与 tag 到 GitHub。
+npm 版本号与 GitHub 上的 `vX.Y.Z` tag 始终一致；发布前会要求工作区干净、本地与远程无分叉，
+并拒绝发布 npm 上已存在的版本或与远端 tag 冲突的版本。发布脚本见 `web/scripts/release.mjs`。
 
 ## 状态
 
