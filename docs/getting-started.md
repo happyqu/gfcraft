@@ -63,7 +63,6 @@ func Module() gfcraft.Module {
 也可以直接使用 `gfcraft.WithModule("example", gfcraft.WithAdmin(example.RegisterAdmin))` 添加单个模块；没有业务模块时调用 `gfcraft.Run()`。
 
 - 模块标识作为路由前缀；`gfcraft.WithDisabled(true)` 停用模块路由和全局操作，但仍参与菜单过滤。
-- 旧的 `gfcraft.Run(gfcraft.Options{Modules: ...})` 调用仍兼容。
 - 每个进程只能调用一次 `Run`；失败时打印错误并以退出码 1 结束。
 
 ## 3. 准备配置

@@ -9,26 +9,18 @@ import (
 	"github.com/happyqu/gfcraft/schedule/task"
 )
 
-// Option 是应用启动选项。既支持函数式选项，也兼容原有 Options。
-type Option interface {
-	apply(*Options)
+// Option 配置应用启动参数。
+type Option func(*runOptions)
+
+type runOptions struct {
+	modules []Module
 }
 
-type optionFunc func(*Options)
-
-func (f optionFunc) apply(options *Options) {
-	f(options)
-}
-
-func (o Options) apply(options *Options) {
-	options.Modules = append(options.Modules, o.Modules...)
-}
-
-func resolveOptions(opts ...Option) Options {
-	var options Options
+func resolveOptions(opts ...Option) runOptions {
+	var options runOptions
 	for _, opt := range opts {
 		if opt != nil {
-			opt.apply(&options)
+			opt(&options)
 		}
 	}
 	return options
@@ -37,9 +29,9 @@ func resolveOptions(opts ...Option) Options {
 // WithModules 按声明顺序添加业务模块，可多次调用。
 func WithModules(modules ...Module) Option {
 	modules = slices.Clone(modules)
-	return optionFunc(func(options *Options) {
-		options.Modules = append(options.Modules, modules...)
-	})
+	return func(options *runOptions) {
+		options.modules = append(options.modules, modules...)
+	}
 }
 
 // WithModule 直接添加一个使用函数式选项声明的业务模块。

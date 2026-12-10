@@ -4,7 +4,7 @@
 
 ## 启动顺序
 
-`gfcraft.Run(Options)` → `run()`：
+`gfcraft.Run(opts ...Option)` → `run()`：
 
 1. `app.ConfigureModules`：校验并保存 `Modules` 配置。
 2. `config.Parse`：剔除全局 `--env`/`--config`，生成本次加载的配置路径。

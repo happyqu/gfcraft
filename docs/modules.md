@@ -27,8 +27,6 @@ gfcraft.Run(
 模块按声明顺序追加，重复或非法 Key 仍由原有启动校验拒绝。
 函数式选项只保存注册函数，不提前运行这些函数。
 
-旧的 `gfcraft.Run(gfcraft.Options{Modules: ...})` 形式仍兼容。
-
 ## Module 定义
 
 ```go

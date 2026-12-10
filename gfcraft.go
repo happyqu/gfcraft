@@ -18,11 +18,6 @@ import (
 // Module 定义业务模块的路由、任务与启停状态。
 type Module = app.Module
 
-// Options 保存应用启动配置，并兼容旧版结构体形式的 Run 调用。
-type Options struct {
-	Modules []Module
-}
-
 // Run 是进程入口，失败时返回非零退出码。
 // 每个进程仅调用一次。推荐使用 WithModule / WithModules 组合业务模块。
 func Run(opts ...Option) {
@@ -32,9 +27,9 @@ func Run(opts ...Option) {
 	}
 }
 
-func run(options Options) error {
+func run(options runOptions) error {
 	ctx := gctx.GetInitCtx()
-	if err := app.ConfigureModules(options.Modules); err != nil {
+	if err := app.ConfigureModules(options.modules); err != nil {
 		return err
 	}
 	configOptions, args, err := appconfig.Parse(os.Args[1:], os.Getenv)

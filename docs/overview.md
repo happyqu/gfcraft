@@ -15,7 +15,7 @@ GFCraft 是一个**框架型 Go 模块**（`github.com/happyqu/gfcraft`），不
 
 ```
 业务项目（main 包 + 业务模块）
-        │  gfcraft.Run(Options{Modules})
+        │  gfcraft.Run(WithModules(...))
         ▼
 gfcraft.go           进程入口、全局选项装配
 ├── config/          配置解析（--env/--config、环境变量展开）、会话、时区、Redis 前缀

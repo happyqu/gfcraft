@@ -105,17 +105,16 @@ mountAdmin('#app', {})
 ## 自定义登录
 
 默认是用户名 + 密码。要替换整个流程（邮箱验证码、LDAP、企业 SSO 等），
-在入口覆写 `LoginHandler`——它直接接收原始请求，请求体格式不受限制：
+在启动前通过公开的 `auth.SetLoginHandler` 注册处理函数——它直接接收原始请求，请求体格式不受限制：
 
 ```go
 import (
 	"github.com/gogf/gf/v2/net/ghttp"
-	adminAuth "github.com/happyqu/gfcraft/internal/module/system/service/admin/auth"
+	"github.com/happyqu/gfcraft/auth"
 )
 
-func main() {
-	adminAuth.LoginHandler = myLogin
-	gfcraft.Run(gfcraft.Options{})
+func configureLogin() {
+	auth.SetLoginHandler(myLogin)
 }
 
 func myLogin(r *ghttp.Request) {

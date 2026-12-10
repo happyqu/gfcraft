@@ -44,7 +44,7 @@ func TestFunctionalModuleOptions(t *testing.T) {
 }
 
 func TestRunOptionsComposition(t *testing.T) {
-	if len(resolveOptions().Modules) != 0 {
+	if len(resolveOptions().modules) != 0 {
 		t.Fatal("default options registered modules")
 	}
 
@@ -53,20 +53,19 @@ func TestRunOptionsComposition(t *testing.T) {
 	group[0].Key = "modified"
 
 	options := resolveOptions(
-		Options{Modules: []Module{{Key: "legacy"}}},
 		option,
 		nil,
 		WithModule("ops", WithDisabled(true)),
 		WithModules(NewModule("members")),
 	)
 	var keys []string
-	for _, module := range options.Modules {
+	for _, module := range options.modules {
 		keys = append(keys, module.Key)
 	}
-	if !slices.Equal(keys, []string{"legacy", "shop", "reports", "ops", "members"}) {
+	if !slices.Equal(keys, []string{"shop", "reports", "ops", "members"}) {
 		t.Fatalf("module order = %v", keys)
 	}
-	if !options.Modules[3].Disabled {
+	if !options.modules[2].Disabled {
 		t.Fatal("module option lost")
 	}
 }
