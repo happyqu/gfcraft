@@ -33,11 +33,47 @@ app [--env=<name>] [--config=<path>] [--mode=http|schedule|all] [command] [args.
 
 | 命令 | 说明 |
 | --- | --- |
+| `migrate:create <name>` | **创建**下一个版本号的业务迁移文件（不连数据库、不读配置） |
 | `migrate:status` | 只读，列出框架迁移：`名称 状态 statement=N` |
 | `migrate:up` | 执行待应用的框架迁移 |
 | `migrate:baseline` | 核对已有库结构并登记为基线（用于接管存量库） |
 | `app:migrate:status` | 只读，列出业务迁移状态 |
 | `app:migrate:up` | 执行 `Options.Migrations` 提供的业务迁移 |
+
+### 创建迁移文件
+
+```bash
+# 在默认的 migrations/ 目录创建
+app migrate:create create_order_table
+# → migrations/000001_create_order_table.sql
+
+app migrate:create add_index_to_order
+# → migrations/000002_add_index_to_order.sql
+
+# 指定目录
+app migrate:create seed_data --dir=cmd/server/migrations
+```
+
+名称只允许小写字母、数字与下划线（可分段）。版本号取目录内**已有最大值加一**，
+与加载时的排序语义一致，因此手工补齐中间版本号也不会造成乱序。
+
+创建时会写入一份可直接加载的模板：
+
+```sql
+-- create_order_table
+-- 迁移按分号拆分执行，不支持存储过程与 DELIMITER。
+-- 该文件在启动前由 migrate:up 应用，执行后不可修改（校验值会变化）。
+
+SELECT 1;
+```
+
+注意事项：
+
+- `migrate:create` 属于**离线命令**，不加载配置文件、不连接数据库，因此在全新项目、
+  环境变量尚未配置时也能使用。
+- 目录内存在无法识别的 `.sql` 文件时直接报错，避免跳号。
+- 并发调用通过目录锁串行化，不会产生重复版本号。
+- 业务迁移通过 `//go:embed` 编入二进制，创建后记得同步 `main.go` 中的 embed 声明。
 
 行为要点（完整说明见 [architecture.md](architecture.md#数据库迁移)）：
 

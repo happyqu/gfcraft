@@ -1,0 +1,11 @@
+feat(migration): add migrate:create to scaffold migration files
+
+Creating a migration previously required hand-writing a file with the right
+six-digit prefix. migrate:create derives the next version from the highest
+existing one (matching LoadMigrations ordering) and writes a template that
+already passes the loader's statement check.
+
+The command is registered as offline: it only touches disk, so it stays usable
+on a fresh project where the credential environment variables are not set yet.
+Concurrency is serialized with an in-process mutex plus a directory lock file,
+because reading the highest version and writing the file would otherwise race.

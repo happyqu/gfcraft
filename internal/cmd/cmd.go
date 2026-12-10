@@ -38,10 +38,13 @@ func init() {
 	cmds = append(cmds, newMenuCommands()...)
 	cmds = append(cmds, newScheduleCommands()...)
 	cmds = append(cmds, newDatabaseCommands()...)
+	cmds = append(cmds, newMigrateCreateCommand())
 	cmds = append(cmds, newSystemCommands()...)
 	if err := Main.AddCommand(cmds...); err != nil {
 		panic(err)
 	}
+	// 这些命令只操作磁盘文件，不依赖配置与数据库。
+	registerOfflineCommands("migrate:create")
 }
 
 func newServeCommand() *gcmd.Command {

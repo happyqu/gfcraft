@@ -50,12 +50,18 @@ func run(options Options) error {
 		return err
 	}
 	help := false
+	offline := false
 	for _, arg := range args {
 		if arg == "--help" || arg == "-h" {
 			help = true
 		}
 	}
-	if !help {
+	// 离线命令只操作磁盘文件；全新项目上配置里的环境变量往往尚未就绪，
+	// 若强制加载配置会让 migrate:create 之类的命令无法使用。
+	if len(args) > 0 {
+		offline = cmd.IsOfflineCommand(args[0])
+	}
+	if !help && !offline {
 		path, err := appconfig.Initialize(ctx, configOptions)
 		if err != nil {
 			return err
