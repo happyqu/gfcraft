@@ -1,0 +1,270 @@
+package engine
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/gogf/gf/v2/database/gdb"
+	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/os/gtime"
+	"github.com/happyqu/gfcraft/internal/dao"
+)
+
+const requestTable = "sys_schedule_request"
+
+const (
+	requestHeartbeatInterval = 15 * time.Second
+	requestHeartbeatTimeout  = 2 * time.Minute
+	requestStatusInterrupted = "interrupted"
+)
+
+// RequestRun persists intent only. Workers supply their own code registry.
+func RequestRun(ctx context.Context, code string) (int64, error) {
+	if err := Default().CheckTaskModule(code); err != nil {
+		return 0, err
+	}
+	if _, ok := Default().Task(code); !ok {
+		return 0, fmt.Errorf("计划任务不存在: %s", code)
+	}
+	count, err := dao.SysScheduleTask.Ctx(ctx).Where("code", code).Count()
+	if err != nil {
+		return 0, err
+	}
+	if count == 0 {
+		return 0, fmt.Errorf("计划任务不存在: %s", code)
+	}
+	return dao.SysScheduleRequest.Ctx(ctx).Data(g.Map{
+		"task_code": code, "status": "pending",
+	}).InsertAndGetId()
+}
+
+// RequestStatus is a persisted manual request, independent of task/worker status.
+type RequestStatus struct {
+	ID          int64       `json:"id" orm:"id"`
+	TaskCode    string      `json:"taskCode" orm:"task_code"`
+	Status      string      `json:"status" orm:"status"`
+	Message     string      `json:"message" orm:"message"`
+	CreatedAt   *gtime.Time `json:"createdAt" orm:"created_at"`
+	StartedAt   *gtime.Time `json:"startedAt" orm:"started_at"`
+	FinishedAt  *gtime.Time `json:"finishedAt" orm:"finished_at"`
+	HeartbeatAt *gtime.Time `json:"heartbeatAt" orm:"heartbeat_at"`
+}
+
+func GetRequest(ctx context.Context, id int64) (*RequestStatus, error) {
+	var request *RequestStatus
+	if err := dao.SysScheduleRequest.Ctx(ctx).Where("id", id).Scan(&request); err != nil {
+		return nil, err
+	}
+	if request == nil {
+		return nil, fmt.Errorf("执行请求不存在: %d", id)
+	}
+	return request, nil
+}
+
+// LatestRequests loads one request per task in a single query for the task grid.
+func LatestRequests(ctx context.Context, codes []string) (map[string]RequestStatus, error) {
+	result := make(map[string]RequestStatus)
+	if len(codes) == 0 {
+		return result, nil
+	}
+	ids := dao.SysScheduleRequest.Ctx(ctx).Fields("MAX(id)").WhereIn("task_code", codes).Group("task_code")
+	var requests []RequestStatus
+	if err := dao.SysScheduleRequest.Ctx(ctx).WhereIn("id", ids).Scan(&requests); err != nil {
+		return nil, err
+	}
+	for _, request := range requests {
+		result[request.TaskCode] = request
+	}
+	return result, nil
+}
+
+type runRequest struct {
+	ID       uint64 `orm:"id"`
+	TaskCode string `orm:"task_code"`
+}
+
+// claimRequest uses an atomic compare-and-set, including across worker processes.
+// Running requests are never automatically replayed after a crash: handlers may
+// have committed business side effects before the worker lost its connection.
+func claimRequest(ctx context.Context, id uint64) (bool, error) {
+	return claimRequestOn(dao.SysScheduleRequest.Ctx(ctx), id)
+}
+
+func claimRequestOn(model *gdb.Model, id uint64) (bool, error) {
+	result, err := model.
+		Where("id", id).Where("status", "pending").
+		Data(g.Map{"status": "running", "started_at": gtime.Now(), "heartbeat_at": gdb.Raw("CURRENT_TIMESTAMP")}).Update()
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n == 1, err
+}
+
+func finishRequest(ctx context.Context, id uint64, result runResult) {
+	_, err := dao.SysScheduleRequest.Ctx(ctx).Where("id", id).
+		WhereIn("status", []string{StatusRunning, requestStatusInterrupted}).Data(g.Map{
+		"status": result.status, "message": trimMessage(firstNonEmpty(result.errText, result.message), 500),
+		"finished_at": gtime.Now(),
+	}).Update()
+	if err != nil {
+		g.Log().Errorf(ctx, "finish schedule request %d: %v", id, err)
+	}
+}
+
+// 心跳中断只说明业务结果未知，不重新入队。
+func interruptStaleRequests(ctx context.Context, codes []string) error {
+	if len(codes) == 0 {
+		return nil
+	}
+	_, err := dao.SysScheduleRequest.Ctx(ctx).
+		Where("status", StatusRunning).WhereIn("task_code", codes).
+		WhereNotNull("heartbeat_at").
+		Where(fmt.Sprintf("heartbeat_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL %d SECOND)", int(requestHeartbeatTimeout.Seconds()))).
+		Data(g.Map{
+			"status":      requestStatusInterrupted,
+			"message":     "执行器心跳中断，结果未知，请核实业务记录后再决定是否重新执行",
+			"finished_at": gdb.Raw("CURRENT_TIMESTAMP"),
+		}).Update()
+	return err
+}
+
+// 心跳独立于任务超时；处理器尚未返回时仍应保留执行中的状态。
+func startRequestHeartbeat(ctx context.Context, id uint64) func() {
+	heartbeatCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(requestHeartbeatInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-heartbeatCtx.Done():
+				return
+			case <-ticker.C:
+				writeCtx, stop := context.WithTimeout(heartbeatCtx, 5*time.Second)
+				_, err := dao.SysScheduleRequest.Ctx(writeCtx).
+					Where("id", id).Where("status", StatusRunning).
+					Data(g.Map{"heartbeat_at": gdb.Raw("CURRENT_TIMESTAMP")}).Update()
+				stop()
+				if err != nil && heartbeatCtx.Err() == nil {
+					g.Log().Warningf(ctx, "refresh schedule request heartbeat %d: %v", id, err)
+				}
+			}
+		}
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
+}
+
+func (s *Scheduler) consumeRequests(ctx context.Context) error {
+	tasks := s.Tasks()
+	codes := make([]string, 0, len(tasks))
+	var criticalCodes, normalCodes []string
+	for _, task := range tasks {
+		codes = append(codes, task.Code)
+		if criticalTask(task) {
+			criticalCodes = append(criticalCodes, task.Code)
+		} else {
+			normalCodes = append(normalCodes, task.Code)
+		}
+	}
+	if len(codes) == 0 {
+		return nil
+	}
+	if err := interruptStaleRequests(ctx, codes); err != nil {
+		return err
+	}
+	var requests []runRequest
+	// Alternate classes by poll so sustained critical manual requests do not
+	// always take every shared slot before ordinary requests are considered.
+	groups := [][]string{criticalCodes, normalCodes}
+	if s.config.CriticalReserved == 0 {
+		groups = [][]string{codes}
+	} else if s.normalFirst {
+		groups[0], groups[1] = groups[1], groups[0]
+	}
+	if s.config.CriticalReserved > 0 {
+		s.normalFirst = !s.normalFirst
+	}
+	for _, group := range groups {
+		if len(group) == 0 {
+			continue
+		}
+		var batch []runRequest
+		if err := dao.SysScheduleRequest.Ctx(ctx).Where("status", "pending").
+			WhereIn("task_code", group).OrderAsc("id").Limit(s.config.MaxConcurrent).Scan(&batch); err != nil {
+			return err
+		}
+		requests = append(requests, batch...)
+	}
+	configs, err := s.LoadTaskConfigs(ctx)
+	if err != nil {
+		return err
+	}
+	for _, request := range requests {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		// Reserve capacity before claiming. A busy executor leaves work pending.
+		base, _ := s.Task(request.TaskCode)
+		if !s.tryAcquireSlot(base) {
+			continue
+		}
+		if !s.beginWork() {
+			s.releaseSlot(base)
+			return nil
+		}
+		claimed, err := claimRequest(ctx, request.ID)
+		if err != nil || !claimed {
+			s.releaseSlot(base)
+			s.work.Done()
+			if err != nil {
+				return err
+			}
+			continue
+		}
+		cfg, exists := configs[request.TaskCode]
+		go func(request runRequest) {
+			defer s.work.Done()
+			defer s.releaseSlot(base)
+			// Claimed work is drained even after the polling context is cancelled.
+			runCtx := context.WithoutCancel(ctx)
+			stopHeartbeat := startRequestHeartbeat(runCtx, request.ID)
+			defer stopHeartbeat()
+			result := s.executeRequest(runCtx, base, cfg, exists)
+			stopHeartbeat()
+			finishCtx, cancel := context.WithTimeout(runCtx, 10*time.Second)
+			defer cancel()
+			finishRequest(finishCtx, request.ID, result)
+		}(request)
+	}
+	return nil
+}
+
+// The caller owns admission and a concurrency slot before claiming a request.
+func (s *Scheduler) executeRequest(ctx context.Context, base Task, cfg taskConfig, exists bool) runResult {
+	// 停用模块保留任务定义，已入队的请求标记为跳过，不留到下次启用重放。
+	if base.ModuleDisabled {
+		return runResult{status: StatusSkipped, message: errTaskModuleDisabled.Error()}
+	}
+	result := runResult{status: StatusFailed, message: "任务配置不存在"}
+	if !exists {
+		s.recordResult(ctx, base, TriggerManual, time.Now(), result)
+		return result
+	}
+	if err := validateConfig(cfg); err != nil {
+		result.message, result.errText = "任务配置无效", err.Error()
+		s.recordResult(ctx, base, TriggerManual, time.Now(), result)
+		return result
+	}
+	task := applyTaskConfig(base, cfg)
+	if result, ok := checkExecution(ctx, task, TriggerManual); !ok {
+		s.recordResult(ctx, task, TriggerManual, time.Now(), result)
+		return result
+	}
+	return s.run(ctx, task, TriggerManual, time.Time{})
+}

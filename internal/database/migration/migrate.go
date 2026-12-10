@@ -1,0 +1,74 @@
+package migration
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+
+	"github.com/happyqu/gfcraft/internal/database/deploylock"
+	"github.com/happyqu/gfcraft/manifest/migrations"
+)
+
+func Migrate(ctx context.Context, db *sql.DB) error {
+	all, err := LoadMigrations(migrations.Files)
+	if err != nil {
+		return err
+	}
+	return deploylock.WithLock(ctx, db, func(conn *sql.Conn) error { return applyMigrations(ctx, conn, all) })
+}
+
+func applyMigrations(ctx context.Context, conn *sql.Conn, all []Migration) error {
+	records, err := readHistory(ctx, conn)
+	if err != nil {
+		return err
+	}
+	if err = validateHistory(all, records); err != nil {
+		return err
+	}
+	for version, r := range records {
+		if r.State == "dirty" {
+			return fmt.Errorf("migration %s is dirty at statement %d; inspect and repair before retrying (MySQL DDL is not rolled back)", version, r.Index)
+		}
+	}
+	if len(records) == 0 {
+		for _, stmt := range all[0].Statements {
+			if _, ok := createdTrigger(stmt); ok {
+				continue
+			}
+			table, err := createdTable(stmt)
+			if err != nil {
+				return err
+			}
+			var n int
+			if err = conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=?", table).Scan(&n); err != nil {
+				return err
+			}
+			if n > 0 {
+				return fmt.Errorf("existing table %s found; run migrate:baseline first", table)
+			}
+		}
+	}
+	if _, err = conn.ExecContext(ctx, historyTable); err != nil {
+		return err
+	}
+	for _, m := range all {
+		if _, ok := records[m.Version]; ok {
+			continue
+		}
+		if _, err = conn.ExecContext(ctx, `INSERT INTO sys_schema_migration(version,name,checksum,state) VALUES(?,?,?,'dirty')`, m.Version, m.Name, m.Checksum); err != nil {
+			return err
+		}
+		for i, stmt := range m.Statements {
+			if _, err = conn.ExecContext(ctx, "UPDATE sys_schema_migration SET statement_index=? WHERE version=?", i+1, m.Version); err != nil {
+				return err
+			}
+			if _, err = conn.ExecContext(ctx, stmt); err != nil {
+				return fmt.Errorf("migration %s failed at statement %d (dirty, inspect before retry): %w", m.Name, i+1, err)
+			}
+		}
+		if _, err = conn.ExecContext(ctx, `UPDATE sys_schema_migration SET state='applied',applied_at=UTC_TIMESTAMP() WHERE version=?`, m.Version); err != nil {
+			return err
+		}
+	}
+	return nil
+}
