@@ -219,7 +219,7 @@ func TestSingleNodeDeduplicatesScheduledTriggerAfterLockRelease(t *testing.T) {
 	b.SetRedisLockGroup(group)
 	runs := 0
 	task := normalizeTask(Task{Code: "same-trigger", Enabled: true, SingleNode: true, Handler: func(context.Context) error { runs++; return nil }})
-	at := time.Unix(1730000000, 123)
+	at := time.Now().Truncate(time.Second).Add(123 * time.Millisecond)
 	if result := a.dispatchSyncAt(context.Background(), task, TriggerSchedule, at); result.status != StatusSuccess {
 		t.Fatalf("first result: %+v", result)
 	}
@@ -325,5 +325,62 @@ func TestTrimMessageUsesCharactersAndPreservesUTF8(t *testing.T) {
 		if !utf8.ValidString(got) || utf8.RuneCountInString(got) != tc.want {
 			t.Fatalf("invalid truncation: chars=%d want=%d UTF8=%v", utf8.RuneCountInString(got), tc.want, utf8.ValidString(got))
 		}
+	}
+}
+
+func TestDistributedCalendarOccurrenceDeduplication(t *testing.T) {
+	withNoopScheduleRecorders(t)
+	const group = "schedule_calendar_trigger_test"
+	stubScheduleRedis(t, group)
+	a, b := NewScheduler(), NewScheduler()
+	defer closeScheduler(t, a)
+	defer closeScheduler(t, b)
+	a.SetRedisLockGroup(group)
+	b.SetRedisLockGroup(group)
+	runs := 0
+	task := normalizeTask(Task{Code: "calendar", Enabled: true, SingleNode: true, Handler: func(context.Context) error { runs++; return nil }})
+	schedule, err := parseTriggerSchedule(task.Cron)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now().Truncate(time.Minute)
+	first, due := schedule.occurrence(at.Add(100 * time.Millisecond))
+	if !due {
+		t.Fatal("minute boundary did not match")
+	}
+	second, due := schedule.occurrence(at.Add(900 * time.Millisecond))
+	if !due || !first.Equal(second) {
+		t.Fatal("nodes did not select the same calendar occurrence")
+	}
+	if result := a.dispatchSyncAt(context.Background(), task, TriggerSchedule, first); result.status != StatusSuccess {
+		t.Fatalf("first result: %+v", result)
+	}
+	// Selection happens before refresh/admission waits. Even when a second
+	// node resumes in a later second, it keeps the originally captured tick.
+	if result := b.dispatchSyncAt(context.Background(), task, TriggerSchedule, second); result.message != "single_node_triggered" {
+		t.Fatalf("duplicate result: %+v", result)
+	}
+	if runs != 1 {
+		t.Fatalf("runs = %d, want 1", runs)
+	}
+	if _, due := schedule.occurrence(at.Add(time.Second)); due {
+		t.Fatal("a late timer wakeup replayed a missed calendar occurrence")
+	}
+}
+
+func TestStaleDistributedOccurrenceIsNotReplayed(t *testing.T) {
+	withNoopScheduleRecorders(t)
+	const group = "schedule_stale_trigger_test"
+	stubScheduleRedis(t, group)
+	s := NewScheduler()
+	defer closeScheduler(t, s)
+	s.SetRedisLockGroup(group)
+	task := normalizeTask(Task{Code: "stale", Enabled: true, SingleNode: true, Handler: func(context.Context) error {
+		t.Error("stale occurrence executed")
+		return nil
+	}})
+	at := time.Now().Add(-s.config.BusyWaitTimeout-time.Minute-time.Second)
+	if result := s.dispatchSyncAt(context.Background(), task, TriggerSchedule, at); result.message != "stale_trigger" {
+		t.Fatalf("stale result: %+v", result)
 	}
 }
