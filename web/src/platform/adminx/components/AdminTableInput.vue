@@ -30,7 +30,6 @@
           :model-value="row[col.name]"
           :disabled="disabled"
           controls-position="right"
-          size="small"
           @update:model-value="updateCell(rowIndex, col.name, $event)"
         />
         <!-- select -->
@@ -423,6 +422,8 @@ function handleImageDialogClosed() {
   background: #fafafa !important;
   border: 1px solid #f0f0f0;
   border-radius: 8px;
+  // 行内控件统一高度，与 Element Plus 默认组件高度（32px）保持一致。
+  --admin-table-input-control-height: var(--el-component-size, 32px);
 
   &__header {
     display: flex;
@@ -445,6 +446,9 @@ function handleImageDialogClosed() {
   &__cell {
     flex: 1;
     min-width: 0;
+    // 同一行内所有控件保持统一高度（默认 32px），避免数字框、开关、图片与其他控件参差不齐。
+    display: flex;
+    align-items: center;
 
     :deep(.el-input),
     :deep(.el-select),
@@ -454,15 +458,15 @@ function handleImageDialogClosed() {
       width: 100%;
     }
 
-    :deep(.el-input-number) {
-      width: 100%;
-    }
-
     :deep(.el-input__wrapper),
     :deep(.el-select__wrapper),
     :deep(.el-textarea__inner),
     :deep(.el-input-number .el-input__wrapper),
     :deep(.el-date-editor.el-input__wrapper) {
+      // Element Plus 的包装层是 content-box，直接设 min-height 会因内边距额外撑高 2px，
+      // 统一声明为 border-box 后各控件高度才能严格对齐。
+      box-sizing: border-box;
+      min-height: var(--admin-table-input-control-height);
       border-radius: 6px;
       box-shadow: 0 0 0 1px #d9d9d9 inset;
 
@@ -473,9 +477,28 @@ function handleImageDialogClosed() {
       }
     }
 
+    :deep(.el-input__wrapper),
+    :deep(.el-select__wrapper) {
+      height: var(--admin-table-input-control-height);
+    }
+
+    :deep(.el-input-number .el-input__inner),
+    :deep(.el-input__inner) {
+      line-height: calc(var(--admin-table-input-control-height) - 2px);
+    }
+
+    :deep(.el-color-picker) {
+      height: var(--admin-table-input-control-height);
+    }
+
+    :deep(.el-switch) {
+      height: var(--admin-table-input-control-height);
+    }
+
     &.admin-table-input__action {
       flex: 0 0 32px;
       text-align: center;
+      justify-content: center;
     }
   }
 
@@ -483,6 +506,10 @@ function handleImageDialogClosed() {
     display: flex;
     align-items: center;
     gap: 8px;
+    min-height: var(--admin-table-input-control-height);
+    line-height: 1;
+    // 缩略图与占位框固定 32px，清除行盒带来的额外高度，使其与同行其他控件等齐。
+    height: var(--admin-table-input-control-height);
   }
 
   &__image-thumb {

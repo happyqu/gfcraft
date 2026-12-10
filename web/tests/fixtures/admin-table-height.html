@@ -1,0 +1,21 @@
+<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><div id="app"></div><script type="module">
+import {createApp,h,reactive} from 'vue'
+import ElementPlus from 'element-plus'
+import 'element-plus/dist/index.css'
+import Form from '/src/platform/adminx/components/AdminResourceForm.vue'
+import * as utils from '/src/platform/adminx/utils/admin-resource-utils.js'
+const columns=[
+ {name:'name',label:'名称',type:'text'},
+ {name:'url',label:'链接',type:'text'},
+ {name:'sort',label:'排序',type:'number'},
+ {name:'visible',label:'显示',type:'switch'},
+ {name:'icon',label:'图标',type:'image'}
+]
+const fields=[{field:'table',label:'导航条目',type:'table',props:{columns}}]
+const model=reactive({table:[{name:'',url:'',sort:0,visible:1,icon:''},{name:'',url:'',sort:0,visible:0,icon:''}]})
+window.model=model
+createApp({render(){return h('main',{style:'max-width:1400px;margin:auto;padding:20px'},h(Form,{
+ fields,model,
+ getUploadAction:()=>'/admin/form-test/upload',getFormFieldProps:utils.getFormFieldProps,getFormComponent:utils.getFormComponent,isAreaField:utils.isAreaField,isOptionField:utils.isOptionField,getRemoteMethod:()=>undefined,isSelectLoading:()=>false,getFieldOptions:f=>f.options||[],optionBaseUrl:'/admin/form-test'
+}))}}).use(ElementPlus).mount('#app')
+</script></html>
