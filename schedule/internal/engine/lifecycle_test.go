@@ -123,12 +123,18 @@ func TestRefreshKeepsUnchangedTimersAndAppliesOtherTasksAfterError(t *testing.T)
 	if err := s.reconcile(context.Background(), configs); err != nil {
 		t.Fatal(err)
 	}
-	delete(configs, "a")
-	if err := s.reconcile(context.Background(), configs); err == nil {
-		t.Fatal("missing config accepted")
+	// 配置缺失时按代码默认值补登记，不报错，也不再调度该任务直到下轮刷新读到配置。
+	previousRegister := registerMissingTask
+	registerMissingTask = func(context.Context, Task) (taskConfig, error) {
+		return configFromTask(a), nil
 	}
-	if s.IsScheduled("a") {
-		t.Fatal("deleted configuration left running")
+	defer func() { registerMissingTask = previousRegister }()
+	delete(configs, "a")
+	if err := s.reconcile(context.Background(), configs); err != nil {
+		t.Fatalf("missing config should be auto registered: %v", err)
+	}
+	if !s.IsScheduled("a") {
+		t.Fatal("auto registered task should be scheduled")
 	}
 }
 

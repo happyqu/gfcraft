@@ -120,10 +120,17 @@ func (s *Scheduler) reconcile(ctx context.Context, configs map[string]taskConfig
 		}
 		cfg, ok := configs[task.Code]
 		if !ok {
-			s.removeScheduled(task.Code)
-			delete(s.applied, task.Code)
-			refreshErr = errors.Join(refreshErr, fmt.Errorf("missing schedule config %s: run schedule:sync", task.Code))
-			continue
+			// 代码中已注册但数据库尚无记录：按代码里的默认配置补登记，
+			// 避免新项目必须先手动执行 schedule:sync 才能消除告警。
+			registered, err := registerMissingTask(ctx, task)
+			if err != nil {
+				s.removeScheduled(task.Code)
+				delete(s.applied, task.Code)
+				refreshErr = errors.Join(refreshErr, fmt.Errorf("register schedule config %s: %w", task.Code, err))
+				continue
+			}
+			cfg = registered
+			configs[task.Code] = registered
 		}
 		if limitedRunsExhausted(cfg) {
 			s.removeScheduled(task.Code)

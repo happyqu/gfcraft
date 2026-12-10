@@ -187,7 +187,7 @@ schedule:
 		if err := Run(ctx, "all"); err == nil || !strings.Contains(err.Error(), "session.driver") {
 			t.Fatalf("HTTP failure was not propagated: %v", err)
 		}
-		if err := schedule.RunNow(context.Background(), "system.test"); err == nil {
+		if err := schedule.RunNow(context.Background(), "system.menu-sync"); err == nil {
 			t.Fatal("scheduler still accepts work after HTTP startup failed")
 		}
 		return

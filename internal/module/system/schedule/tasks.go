@@ -2,7 +2,6 @@ package schedule
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/happyqu/gfcraft/internal/module/system/service/admin/menusync"
@@ -17,13 +16,6 @@ func Tasks() []task.Task {
 			return err
 		}).
 			DailyAt("03:00").
-			Disabled().
-			Timeout(2*time.Minute),
-
-		task.New("system.test", "测试任务", func(ctx context.Context) error {
-			fmt.Println("执行测试任务")
-			return nil
-		}).
 			Disabled().
 			Timeout(2*time.Minute),
 	)

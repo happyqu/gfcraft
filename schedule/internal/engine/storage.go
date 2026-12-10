@@ -185,7 +185,19 @@ func upsertTaskConfig(ctx context.Context, cfg taskConfig) error {
 var (
 	updateTaskStatus = defaultUpdateTaskStatus
 	recordLog        = defaultRecordLog
+	// registerMissingTask 在数据库缺少任务配置时补登记。测试可替换以免依赖数据库。
+	registerMissingTask = defaultRegisterMissingTask
 )
+
+// defaultRegisterMissingTask 按代码里的默认配置插入任务记录，已存在则只更新展示字段。
+func defaultRegisterMissingTask(ctx context.Context, task Task) (taskConfig, error) {
+	cfg := configFromTask(task)
+	cfg = applyYamlTaskConfig(ctx, cfg)
+	if err := upsertTaskConfig(ctx, cfg); err != nil {
+		return taskConfig{}, err
+	}
+	return cfg, nil
+}
 
 func defaultUpdateTaskStatus(ctx context.Context, task Task, status, message string) {
 	_, err := dao.SysScheduleTask.Ctx(ctx).
