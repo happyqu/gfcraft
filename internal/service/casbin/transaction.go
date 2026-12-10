@@ -13,7 +13,10 @@ import (
 )
 
 type policyTransactionKey struct{}
-type policyTransaction struct{ enforcer *casbin.SyncedEnforcer }
+type policyTransaction struct {
+	enforcer  *casbin.SyncedEnforcer // 完整策略，用于读取和修改授权数据。
+	effective *casbin.SyncedEnforcer // 取得写锁时的有效权限快照，只用于操作者鉴权。
+}
 
 var policyWriteMu sync.Mutex
 
@@ -29,10 +32,17 @@ func TransactionResult[T any](ctx context.Context, f func(context.Context) (T, e
 	return result, err
 }
 
-// EffectivePermissionsFor 始终使用共享执行器检查操作者的有效权限，
-// 避免事务内为管理禁用角色而加载的完整策略参与操作者鉴权。
+// EffectivePermissionsFor 在权限事务中使用取得写锁后的有效策略快照。
+// 不使用共享缓存，也不将事务内新授予的权限作为本次操作的授权依据。
+// 非权限事务中的普通读取仍使用原有共享执行器。
 func EffectivePermissionsFor(ctx context.Context, subject string) ([]string, error) {
-	return PermissionsFor(context.WithValue(ctx, policyTransactionKey{}, nil), subject)
+	if state, ok := ctx.Value(policyTransactionKey{}).(*policyTransaction); ok {
+		if state.effective == nil {
+			return nil, fmt.Errorf("effective permission snapshot is not initialized")
+		}
+		return permissionsForSubject(state.effective, subject)
+	}
+	return PermissionsFor(ctx, subject)
 }
 
 // Transaction 将权限策略和业务数据写入同一数据库事务。
@@ -48,15 +58,27 @@ func Transaction(ctx context.Context, f func(context.Context, gdb.TX) error) err
 	defer policyWriteMu.Unlock()
 	err := dao.CasbinRule.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		// 内置超级角色行同时充当跨实例授权写锁，避免校验后目标权限被并发改变。
-		if _, err := dao.SysRole.Ctx(ctx).Where("code", "admin:administrator").LockUpdate().Array("id"); err != nil {
+		ids, err := dao.SysRole.Ctx(ctx).Where("code", "admin:administrator").LockUpdate().Array("id")
+		if err != nil {
 			return err
 		}
+		if len(ids) != 1 {
+			return fmt.Errorf("permission write lock requires the built-in administrator role; run seed:system first")
+		}
+		// 必须在取得跨实例写锁后才读取策略；不能依赖 Redis 版本检查间隔。
 		e, err := casbin.NewSyncedEnforcer("manifest/casbin/model.conf", NewGoFrameAdapter(ctx))
 		if err != nil {
 			return err
 		}
 		e.AddFunction("permissionMatch", permissionMatch)
-		return f(context.WithValue(ctx, policyTransactionKey{}, &policyTransaction{enforcer: e}), tx)
+		// 使用同一个数据库事务读取有效策略，排除停用角色及非法后台权限码。
+		// 保留独立快照，避免事务内后续授权操作改变操作者本次的授权范围。
+		effective, err := casbin.NewSyncedEnforcer("manifest/casbin/model.conf", &goFrameAdapter{context: ctx, effective: true})
+		if err != nil {
+			return err
+		}
+		effective.AddFunction("permissionMatch", permissionMatch)
+		return f(context.WithValue(ctx, policyTransactionKey{}, &policyTransaction{enforcer: e, effective: effective}), tx)
 	})
 	if err != nil {
 		return err
