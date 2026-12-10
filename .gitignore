@@ -46,3 +46,6 @@ server/manifest/config/config.*.yaml
 
 # Local runtime output
 /server/run.log
+
+# 临时提交信息文件
+.gitmessage.tmp
