@@ -54,6 +54,91 @@ func RegisterAdmin(g *ghttp.RouterGroup) {
 
 前端权限只负责显示与导航，**业务 API 必须服务端校验**。
 
+### 自定义登录
+
+`auth.SetLoginHandler` 在 `gfcraft.Run` 之前调用，完整替换 `/admin/login` 的处理函数。
+自定义处理函数可自由解析请求体、决定认证因子及返回结构。
+默认登录也使用以下公开能力，不需要直接操作 Session 或引用 `internal`：
+
+| API | 用途 |
+| --- | --- |
+| `CheckLoginRate(r, username)` | Redis 登录尝试频率限制 |
+| `CheckLoginIP(r)` | 系统登录 IP 规则 |
+| `FindLoginAccount(ctx, username)` | 查询启用的系统账号 |
+| `FindLoginAccountByID(ctx, userID)` | 按服务端绑定的账号 ID 查询 |
+| `account.VerifyPassword(ctx, password)` | 复用默认密码验证 |
+| `account.ID()` / `Username()` / `Email()` / `Phone()` | 读取账号安全元数据 |
+| `account.PasswordVersion()` | 服务端多步认证挑战绑定 |
+| `CompleteLogin(r, account)` | 最终签发会话及 Token，返回默认用户信息和权限 |
+| `RecordLoginAttempt(r, username, account, startedAt, err)` | 记录最终登录结果 |
+
+下面是业务自定义密码登录的完整处理函数。可在最终签发之前增加业务校验：
+
+```go
+import (
+	"time"
+
+	"github.com/gogf/gf/v2/net/ghttp"
+	"github.com/happyqu/gfcraft/auth"
+	"github.com/happyqu/gfcraft/handler"
+	"github.com/happyqu/gfcraft/utils/exception"
+)
+
+func myLogin(r *ghttp.Request) {
+	ctx := r.Context()
+	username := r.Get("username").String()
+	password := r.Get("password").String()
+	startedAt := time.Now()
+
+	if err := auth.CheckLoginRate(r, username); err != nil {
+		handler.WriteError(r, err)
+		return
+	}
+
+	var account *auth.LoginAccount
+	var err error
+	defer func() {
+		auth.RecordLoginAttempt(r, username, account, startedAt, err)
+	}()
+
+	if err = auth.CheckLoginIP(r); err != nil {
+		handler.WriteError(r, err)
+		return
+	}
+	account, err = auth.FindLoginAccount(ctx, username)
+	if err != nil {
+		handler.WriteError(r, err)
+		return
+	}
+	var ok bool
+	ok, err = account.VerifyPassword(ctx, password)
+	if err == nil && !ok {
+		err = exception.Error("用户名或密码错误")
+	}
+	if err != nil {
+		handler.WriteError(r, err)
+		return
+	}
+
+	// 在此完成业务所需的全部其他认证因子及安全策略。
+	var result *auth.LoginResult
+	result, err = auth.CompleteLogin(r, account)
+	if err != nil {
+		handler.WriteError(r, err)
+		return
+	}
+	handler.Success("OK", result, r)
+}
+```
+
+多请求 2FA、邮箱验证码或 SSO 必须遵循以下边界：
+
+- 查询到账号不代表已经完成认证；`CompleteLogin` 也不会代替业务验证密码、验证码、IP 或限流规则。
+- 挑战状态由业务服务端保存，绑定账号 ID、`PasswordVersion()`、过期时间及一次性消费状态；不得相信客户端传入的账号 ID 或密码版本。
+- 二次验证时重新查询绑定的账号、比对挑战中的密码版本，并重新执行适用的安全策略；全部验证通过、挑战原子消费后才签发 Session。签发本身还会重新检查账号启用状态及密码版本。
+- 中间挑战不是登录成功，不应写入已登录 Session 或记录为成功登录。失败次数、账号冻结、验证码发送与验证、挑战清理由业务自定义；框架不会预设这些流程。
+- 不要把密码、验证码或其他敏感凭据写入登录日志、挑战响应或错误信息。
+
 ### 权限码命名
 
 系统内置约定（可作为业务参考）：

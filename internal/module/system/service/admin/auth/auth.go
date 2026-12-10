@@ -13,12 +13,10 @@ import (
 	v1 "github.com/happyqu/gfcraft/api/admin/system/v1"
 	"github.com/happyqu/gfcraft/handler"
 	"github.com/happyqu/gfcraft/internal/dao"
-	"github.com/happyqu/gfcraft/internal/model/entity"
 	adminOperationLog "github.com/happyqu/gfcraft/internal/module/system/service/admin/operationlog"
 	coreCasbin "github.com/happyqu/gfcraft/internal/service/casbin"
 	"github.com/happyqu/gfcraft/storage"
 	"github.com/happyqu/gfcraft/utils/exception"
-	"github.com/happyqu/gfcraft/utils/hashutil"
 )
 
 // LoginFunc 一次完整的登录处理。直接接收原始请求，业务端可自由读取任意字段、
@@ -52,65 +50,55 @@ func Login(r *ghttp.Request) {
 	handler.Success("OK", res, r)
 }
 
-// login 默认登录实现。拆分出来便于业务端在自定义 handler 中复用默认流程。
+// login 默认登录流程，使用与自定义登录相同的公共能力。
 func login(ctx context.Context, req *v1.LoginReq) (res *v1.LoginRes, err error) {
-	res = &v1.LoginRes{}
-	startedAt := time.Now()
 	request := g.RequestFromCtx(ctx)
-	if err = checkLoginRate(ctx, req.Username, request.GetClientIp()); err != nil {
+	startedAt := time.Now()
+	if err = CheckLoginRate(request, req.Username); err != nil {
 		return nil, err
 	}
-	logInput := &adminOperationLog.CreateInput{
-		Username:     req.Username,
-		Module:       "auth",
-		Action:       "login",
-		ResourceType: "auth",
-		Description:  "login auth",
-		RequestData:  loginRequestData(req.Username),
-		IpAddress:    request.GetClientIp(),
-		UserAgent:    request.UserAgent(),
-	}
+
+	var account *LoginAccount
 	defer func() {
-		logInput.Duration = int(time.Since(startedAt).Milliseconds())
-		if err != nil {
-			logInput.Status = 0
-			logInput.ErrorMsg = err.Error()
-		} else {
-			logInput.Status = 1
-		}
-		if logErr := adminOperationLog.Create(ctx, logInput); logErr != nil {
-			g.Log().Error(ctx, logErr)
-		}
+		RecordLoginAttempt(request, req.Username, account, startedAt, err)
 	}()
 
-	if err = checkLoginIP(ctx, logInput.IpAddress); err != nil {
-		return nil, exception.Error(err.Error(), 403)
+	if err = CheckLoginIP(request); err != nil {
+		return nil, err
 	}
-
-	var user *entity.SysUser
-	err = dao.SysUser.Ctx(ctx).
-		Where(dao.SysUser.Columns().Username, req.Username).
-		Where(dao.SysUser.Columns().Status, 1).
-		Scan(&user)
+	account, err = FindLoginAccount(ctx, req.Username)
 	if err != nil {
 		return nil, err
 	}
-
-	if user == nil {
-		return nil, exception.Error("用户名或密码错误")
-	}
-	logInput.UserId = user.Id
-	logInput.Username = user.Username
-	logInput.ResourceId = gconvString(user.Id)
-
-	passwordOK, err := hashutil.VerifyPassword(ctx, req.Password, user.Password)
+	passwordOK, err := account.VerifyPassword(ctx, req.Password)
 	if err != nil {
 		return nil, err
 	}
-
 	if !passwordOK {
 		return nil, exception.Error("用户名或密码错误")
 	}
+	return CompleteLogin(request, account)
+}
+
+// CompleteLogin 仅在业务已完成所有凭据及安全策略验证后签发后台会话。
+// 它不代替密码、验证码、限流或 IP 检查；业务自行决定认证流程。
+func CompleteLogin(request *ghttp.Request, account *LoginAccount) (*v1.LoginRes, error) {
+	if !account.valid() {
+		return nil, exception.Error("账号无效或不可用", 401)
+	}
+	if request == nil || request.Session == nil {
+		return nil, exception.Error("登录会话不可用")
+	}
+	ctx := request.Context()
+	// 自定义认证可能经历多步，签发前重新检查账号状态和密码版本。
+	current, err := FindLoginAccountByID(ctx, account.ID())
+	if err != nil {
+		return nil, err
+	}
+	if current.PasswordVersion() != account.PasswordVersion() {
+		return nil, exception.Error("账号状态或密码已变化，请重新登录", 401)
+	}
+	user := current.user
 
 	roleData, err := dao.SysUserRole.Ctx(ctx).
 		LeftJoin(dao.SysRole.Table(), dao.SysRole.Columns().Id, dao.SysUserRole.Columns().RoleId).
@@ -155,18 +143,18 @@ func login(ctx context.Context, req *v1.LoginReq) (res *v1.LoginRes, err error) 
 	}
 	token := hex.EncodeToString(tokenBytes[:])
 
-	session := g.RequestFromCtx(ctx).Session
-	session.Set("token", token)
-	session.Set("userId", user.Id)
-	// 密码变更后旧会话立即失效，不在 Session 中保存密码哈希本身。
-	session.Set("passwordVersion", hashutil.SHA256(user.Password))
-	session.Set("username", user.Username)
-	session.Set("nickname", user.Nickname)
-	session.Set("session_ttl", time.Now().Add(time.Hour*24))
-
-	res.Token = token
-	res.UserInfo = userInfo
-	return res, nil
+	// 保持现有会话字段及有效期行为，不在 Session 中保存密码哈希本身。
+	if err := request.Session.SetMap(g.Map{
+		"token":           token,
+		"userId":          user.Id,
+		"passwordVersion": current.PasswordVersion(),
+		"username":        user.Username,
+		"nickname":        user.Nickname,
+		"session_ttl":     time.Now().Add(time.Hour * 24),
+	}); err != nil {
+		return nil, exception.Wrap(err, "登录会话写入失败")
+	}
+	return &v1.LoginRes{Token: token, UserInfo: userInfo}, nil
 }
 
 // Logout 管理员登出。
