@@ -108,14 +108,10 @@ mountAdmin('#app', {})
 自定义请求体、邮箱验证码、2FA、LDAP、企业 SSO 等，不需要引用框架的 `internal` 包。
 
 ```go
-import (
-	"github.com/happyqu/gfcraft"
-	"github.com/happyqu/gfcraft/auth"
-)
+import "github.com/happyqu/gfcraft/auth"
 
-func main() {
-	auth.SetLoginHandler(myLogin) // 业务实现，完整接管 /admin/login
-	gfcraft.Run(gfcraft.Options{})
+func configureLogin() {
+	auth.SetLoginHandler(myLogin) // 业务实现，在 gfcraft.Run 前调用
 }
 ```
 
