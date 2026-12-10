@@ -18,9 +18,58 @@ app [--env=<name>] [--config=<path>] [--mode=http|schedule|all] [command] [args.
 
 | 命令 | 说明 |
 | --- | --- |
+| `app install` | **初始化项目**：生成配置、权限模型与迁移目录（不连数据库） |
 | `app`（无子命令） | 按 `--mode` > `APP_MODE` > `app.mode`（默认 `all`）启动 |
 | `app serve` | 只启动 HTTP 服务 |
 | `app schedule:work` | 只启动调度执行器（前台运行） |
+
+### 初始化项目
+
+新项目只需 `cmd/server/main.go` 和 `go.mod`，随后执行：
+
+```bash
+app install
+```
+
+它会创建：
+
+```
+manifest/config/config.local.yaml   本地配置（0600 权限，不入库）
+manifest/casbin/model.conf          权限模型（启动必需）
+cmd/server/migrations/.gitkeep      业务迁移目录（供 go:embed）
+```
+
+生成的配置已完成本地化处理：
+
+- `app.app_name` 取当前目录名，`env` 取 `--env` 指定的环境；
+- `app.password.key` 写入**随机密钥**，无需再设置 `APP_PASSWORD_KEY`；
+- 未启用的 OSS 凭据被清空，本地运行不需要 `ALIYUN_OSS_*` 变量；
+- 数据库连接保留 `${DB_DSN}`，因为只有使用者知道自己要连哪个库。
+
+选项：
+
+| 选项 | 说明 |
+| --- | --- |
+| `--env=dev` | 生成 `config.dev.yaml`，同时写入 `app.env` |
+| `--app-name=demo` | 指定应用标识，默认取目录名 |
+| `--force` | 覆盖已存在的文件（默认跳过并提示） |
+
+完整流程：
+
+```bash
+app install                          # 1. 生成配置
+# 编辑 manifest/config/config.local.yaml 中的数据库连接，或设置 DB_DSN
+export DB_DSN="mysql:user:pass@tcp(127.0.0.1:3306)/mydb?charset=utf8mb4&parseTime=true"
+
+mysql -e "CREATE DATABASE mydb DEFAULT CHARSET utf8mb4"   # 2. 建库
+app migrate:up                       # 3. 建系统表
+app seed:system                      # 4. 初始化内置角色
+app admin:create --username=admin    # 5. 创建超级管理员
+app                                  # 6. 启动
+```
+
+`install` 与 `migrate:create` 都属于**离线命令**：不加载配置、不连接数据库，
+因此在环境变量尚未配置的全新项目上也能直接使用。
 
 `all` 模式下：
 

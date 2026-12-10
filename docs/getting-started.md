@@ -65,12 +65,16 @@ func main() {
 
 ## 3. 准备配置
 
+配置由 `install` 命令自动生成，不需要手工复制模板：
+
 ```bash
-mkdir -p manifest/config
-cp manifest/config/config.local.yaml.example manifest/config/config.local.yaml
+app install
 ```
 
-至少确认：
+它会落地 `manifest/config/config.local.yaml`（含随机密码密钥、清空的未启用 OSS 凭据）、
+`manifest/casbin/model.conf` 与 `cmd/server/migrations/` 目录。详见 [commands.md](commands.md#初始化项目)。
+
+生成后只需确认数据库连接：
 
 ```yaml
 app:
