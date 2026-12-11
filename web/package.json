@@ -11,20 +11,43 @@
         "adminx"
     ],
     "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/happyqu/gfcraft.git",
+        "directory": "web"
+    },
+    "homepage": "https://github.com/happyqu/gfcraft#readme",
+    "bugs": {
+        "url": "https://github.com/happyqu/gfcraft/issues"
+    },
+    "main": "./dist/index.js",
+    "module": "./dist/index.js",
+    "exports": {
+        ".": {
+            "import": "./dist/index.js",
+            "default": "./dist/index.js"
+        },
+        "./style.css": "./dist/style.css",
+        "./package.json": "./package.json"
+    },
+    "files": [
+        "dist"
+    ],
+    "sideEffects": [
+        "**/*.css"
+    ],
+    "publishConfig": {
+        "access": "public"
+    },
     "scripts": {
         "dev": "vite",
-        "build": "vite build",
+        "build": "vite build --config vite.lib.config.js",
         "test": "node --experimental-vm-modules --test tests/*.test.mjs scripts/release.test.mjs",
-        "test:adminx": "node --experimental-vm-modules --test tests/admin-resource-requests.test.mjs",
         "test:form-browser": "node tests/admin-form-browser.mjs",
-        "preview": "vite preview",
-        "build:lib": "vite build --config vite.lib.config.js",
-        "prepack": "npm run build:lib",
+        "prepack": "npm run build",
         "release": "npm test && node scripts/release.mjs",
         "release:minor": "npm test && node scripts/release.mjs minor",
-        "release:major": "npm test && node scripts/release.mjs major",
-        "publish:lib": "npm publish --access public",
-        "publish:dry": "npm publish --access public --dry-run"
+        "release:major": "npm test && node scripts/release.mjs major"
     },
     "peerDependencies": {
         "@element-plus/icons-vue": "^2.3.2",
@@ -55,18 +78,6 @@
         "vue": "^3.5.25",
         "vue-router": "^4.6.3"
     },
-    "main": "./dist-lib/index.js",
-    "module": "./dist-lib/index.js",
-    "exports": {
-        ".": "./dist-lib/index.js",
-        "./style.css": "./dist-lib/style.css"
-    },
-    "files": [
-        "dist-lib"
-    ],
-    "sideEffects": [
-        "*.css"
-    ],
     "engines": {
         "node": "^20.19.0 || >=22.12.0"
     }

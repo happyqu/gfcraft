@@ -186,7 +186,7 @@ try {
   run('git', ['commit', '-m', commitMessage, '--only', 'web/package.json', 'web/package-lock.json'])
   run('git', ['tag', '-a', releaseTag, '-m', commitMessage])
 
-  // prepack 会构建 dist-lib，npm 发出去的就是这份构建产物。
+  // prepack 会构建 dist，npm 发出去的就是这份构建产物。
   runNpm(['publish', '--access', 'public'])
   console.log(`已发布 ${next.name}@${next.version}`)
 

@@ -49,7 +49,7 @@ export default defineConfig({
     }
   },
   build: {
-    outDir: 'dist-lib',
+    outDir: 'dist',
     emptyOutDir: true,
     cssCodeSplit: false,
     lib: {

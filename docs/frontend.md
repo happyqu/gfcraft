@@ -9,11 +9,12 @@ GFCraft 管理后台使用 Vue 3、Element Plus 和 Vite。框架保留独立开
 ```bash
 cd web
 npm ci
-npm run build:lib
+npm run build
 npm pack
 ```
 
-`npm pack` 会将构建产物 `dist-lib` 打包成 tgz，供业务项目本地安装。
+本项目作为前端库发布，构建产物统一放在 `web/dist`。`npm pack` 会将 `dist`
+打包成 tgz，供业务项目本地安装。
 
 ```bash
 npm install /path/to/happyqu-gfcraft-admin-x.y.z.tgz
@@ -74,7 +75,6 @@ dashboard 选项接受自定义 Vue 页面组件或异步加载函数。需要�
 ```bash
 npm run test
 npm run build
-npm run build:lib
 npm pack --dry-run
 ```
 

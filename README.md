@@ -178,7 +178,7 @@ cd web
 npm ci
 npm run dev         # 开发
 npm test            # 单元测试
-npm run build:lib   # 构建发布包
+npm run build       # 构建发布包
 npm run release     # 测试 → 检查 npm 登录 → 升补丁版本 → 发布并推送 tag
 ```
 

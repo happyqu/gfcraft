@@ -113,7 +113,6 @@ go test ./...         # 单元测试；MySQL 集成测试需要相应测试 DSN
 ```bash
 cd web
 npm run test          # Node 原生测试
-npm run build         # 独立应用构建
-npm run build:lib     # 库包构建
+npm run build         # 库包构建
 npm pack --dry-run    # 检查发布内容
 ```

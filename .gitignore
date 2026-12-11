@@ -1,51 +1,80 @@
-node_modules
-dist
-.tmp
-.omo
-.gocache
-.workbuddy
-.buildpath
-.hgignore.swp
-.project
-.orig
-.swp
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+.Spotlight-V100/
+.Trashes/
+
+# Editors and IDEs
 .idea/
-.settings/
 .vscode/
-.exe
-.exe~
-main.exe~
+.history/
+.project
+.settings/
+*.iml
+*.swp
+*.swo
+*~
+*.orig
+
+# Local environment and configuration
+.env
+*.local
+
+# Runtime configs contain deployment credentials.
+manifest/config/config.*.yaml
+!manifest/config/config.*.yaml.example
+
+# Go build and test output
+/gfcraft
+/gf
+/main
+*.exe
+*.exe~
+*.test
+*.out
+*.prof
+*.cover
+*.coverprofile
+coverage/
+coverage.html
 bin/
-**/.DS_Store
-gf
-main
-main.exe
+/build/
+
+# Node.js and Vite output
+node_modules/
+dist/
+.vite/
+test-results/
+playwright-report/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.tgz
+
+# Runtime data and temporary files
+*.log
+*.pid
+*.db
+*.sqlite
+*.sqlite3
+*.tmp
+*.bak
+.cache/
+.tmp/
+.gocache/
 output/
 manifest/output/
 temp/
 temp.yaml
-bin
-/public/hot
-/public/storage
-/storage/*.key
-.svn
-npm-debug.log
-yarn-error.log
-.fla
-.psd
-.idea
-.vscode
-.DS_Store
-.agents/skills/goframe-v2
-.workbuddy/memory
-.sisyphus
-server/resource/public/upload
+resource/public/upload/
+storage/*.key
+.svn/
 
-# Environment configurations contain deployment credentials.
-server/manifest/config/config.*.yaml
-
-# Local runtime output
-/server/run.log
-
-# 临时提交信息文件
-.gitmessage.tmp
+# Local tooling and workspace state
+.omo/
+.buildpath/
+.workbuddy/
+.agents/skills/goframe-v2/
+.sisyphus/
