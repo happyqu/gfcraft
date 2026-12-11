@@ -16,6 +16,7 @@ func registerAdmin(root *ghttp.RouterGroup, options Options) {
 		mount("user", systemadmin.RegisterUser)
 		mount("role", systemadmin.RegisterRole)
 		mount("menu", func(group *ghttp.RouterGroup) { systemadmin.RegisterMenu(group, options.DisabledModules) })
+		mount("runtime-log", systemadmin.RegisterLogFiles)
 		mount("adminx", systemadmin.RegisterAdminx)
 		mount("global-action", func(group *ghttp.RouterGroup) {
 			adminx.MountGlobalActions(group, options.GlobalActions...)

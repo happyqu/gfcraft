@@ -82,6 +82,7 @@ session:
 logger:
   level : "all"
   stdout: true
+  # path: "./logs"  # 日志写入和后台读取共用的目录
 
 # ===== 计划任务执行器（仅 app.mode 含 schedule 时生效） =====
 schedule:

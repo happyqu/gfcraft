@@ -61,6 +61,14 @@ pages:
     order: 1
     enabled: true
     children:
+      - key: runtimeLog
+        title: 运行日志
+        type: custom
+        path: /system/runtime-log
+        component: modules/system/views/RuntimeLog
+        perms: sys:runtimeLog
+        order: 5
+        enabled: true
       - key: operationLog
         title: 操作日志
         type: adminx

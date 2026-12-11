@@ -37,6 +37,7 @@ func TestAdminModuleRequiresLogin(t *testing.T) {
 			})
 			mountAdminModule(admin, business)
 		})
+		registerAdmin(root, Options{})
 		registerAPI(root, []ModuleRoute{business})
 	})
 
@@ -56,6 +57,8 @@ func TestAdminModuleRequiresLogin(t *testing.T) {
 	}{
 		{path: "/admin/example/plain", code: 401},
 		{path: "/admin/example/nested/plain", code: 401},
+		{path: "/admin/runtime-log/list", code: 401},
+		{path: "/admin/runtime-log/read?name=app.log", code: 401},
 		{path: "/api/example/plain", code: 0},
 		{path: "/api/example/nested/plain", code: 0},
 		{path: "/admin/public-test", code: 0},

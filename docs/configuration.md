@@ -134,6 +134,20 @@ storage:
 
 `version` 键可直接固化版本号（`version` 子命令优先读它），未配置时回退构建信息。
 
+### 后台运行日志
+
+在「运维管理 → 运行日志」可以选择文件、查看最新内容并翻阅较早的日志。GoFrame 写入和后台读取共用 `logger.path`。启用时去掉示例配置里 `path` 前的 `#`，相对路径以服务进程的工作目录为准。
+
+```yaml
+logger:
+  level: "info"
+  path: "./logs"
+  file: "gfcraft-{Y-m-d}.log"
+  stdout: true
+```
+
+查看器读取目录第一层中的普通 `.log` 文件，每次最多读取 128 KiB，打开时从文件末尾读取。已有项目升级后执行 `app menu:sync -m system` 同步入口，并为需要查看的角色分配菜单和 `sys:runtimeLog:query` 权限。
+
 ### database
 
 使用 GoFrame 标准结构。`database.default` 为默认组；配置型页面可通过 `WithDatabaseGroup` 指定其他组。
