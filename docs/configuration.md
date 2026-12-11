@@ -105,6 +105,8 @@ Redis key 前缀由 `redis.prefix` + `app.env` + 用途（`session`、`cache` �
 
 ```yaml
 storage:
+  diskRef:
+    enabled: false
   disks:
     local:
       driver: local
@@ -115,6 +117,7 @@ storage:
 
 | 键 | 说明 |
 | --- | --- |
+| `storage.diskRef.enabled` | 是否在数据库中写入 `disk://` 引用，默认 `false`；关闭时写入相对路径，并继续兼容读取历史 `disk://` 值 |
 | `storage.default` | 默认磁盘名，缺省为 `local` |
 | `adminx.upload.disk` | 后台上传文件和解析未带磁盘名的相对路径时使用的磁盘。省略时使用 `storage.default` |
 | `storage.disks.<name>.driver` | 已注册的驱动名称；框架仅内置 `local`，仅名为 `local` 的磁盘可省略 driver |
@@ -122,6 +125,8 @@ storage:
 | `prefix` | 逻辑路径前缀，做安全校验 |
 | `publicBaseURL` | 公开访问域名（由对应驱动用于生成 URL） |
 | `signedURLTTL` | 私有磁盘签名 URL 有效期，默认 `15m`，必须大于 0 且不超过 `24h` |
+
+`storage.diskRef.enabled` 关闭时，上传和引用字段写入数据库的普通路径，同时继续读取并兼容 `disk://<disk>/<path>` 历史值；开启后写入和读取 `disk://<disk>/<path>`。切换开关不会使已有数据失效，旧引用会在再次保存时转换为相对路径。
 
 其他驱动的专属配置放在 `storage.disks.<name>` 中，由业务注册的 Factory 读取 `DiskConfig.Options`。框架不会解释云存储厂商字段或隐式读取环境变量。使用阿里云 OSS 时，业务导入并注册 [OSS 驱动](../drivers/oss/README.md)，再添加对应磁盘配置。默认模板不含 OSS 配置。
 

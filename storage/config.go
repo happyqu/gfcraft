@@ -29,6 +29,14 @@ func Environment(ctx context.Context) string {
 	return value.String()
 }
 
+func diskRefEnabled(ctx context.Context) (bool, error) {
+	value, err := configValue(ctx, "storage.diskRef.enabled", false)
+	if err != nil {
+		return false, err
+	}
+	return value.Bool(), nil
+}
+
 func loadDiskConfig(ctx context.Context, name string) (DiskConfig, error) {
 	if !diskNamePattern.MatchString(name) {
 		return DiskConfig{}, fmt.Errorf("%w: %s", ErrDiskNotFound, name)
@@ -80,4 +88,3 @@ func configValue(ctx context.Context, key string, fallback any) (*gvar.Var, erro
 	}
 	return value, nil
 }
-

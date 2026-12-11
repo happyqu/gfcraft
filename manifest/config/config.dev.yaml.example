@@ -110,6 +110,8 @@ server:
 
 # ===== 文件存储 =====
 storage:
+  diskRef:
+    enabled: false  # 关闭时只写相对路径，仍兼容读取历史 disk:// 引用
   default: local
   disks:
     local:

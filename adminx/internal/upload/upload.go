@@ -185,7 +185,7 @@ func deleteUpload(ctx context.Context, value string) error {
 	if value == "" {
 		return exception.Error("缺少文件地址")
 	}
-	ref, err := storage.ParseRef(value)
+	ref, err := storage.ParseStoredRef(ctx, value, storage.UploadDiskName(ctx))
 	if err != nil {
 		return err
 	}
@@ -238,11 +238,15 @@ func saveUploadStream(ctx context.Context, relativeDir, filename string, source 
 	if err != nil {
 		return "", err
 	}
+	storedRef, err := storage.FormatRef(ctx, ref)
+	if err != nil {
+		return "", err
+	}
 	opts = append(opts, storage.ContentLength(size))
 	if err := disk.Put(ctx, ref.Path, source, opts...); err != nil {
 		return "", err
 	}
-	return ref.String(), nil
+	return storedRef, nil
 }
 
 func validateUploadSize(ctx context.Context, size int64) error {
@@ -310,14 +314,14 @@ func normalizeUploadPathString(ctx context.Context, value string) (string, error
 	if value == "" {
 		return "", nil
 	}
-	ref, err := storage.ParseRef(value)
+	ref, err := storage.ParseStoredRef(ctx, value, storage.UploadDiskName(ctx))
 	if err != nil {
 		return "", err
 	}
 	if !isAllowedUploadRef(ctx, ref) {
 		return "", exception.Error("文件引用不属于当前资源或上传磁盘")
 	}
-	return ref.String(), nil
+	return storage.FormatRef(ctx, ref)
 }
 
 func normalizeUploadPath(value string) (string, error) {

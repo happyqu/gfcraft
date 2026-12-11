@@ -22,19 +22,24 @@ func TestResourceUploadIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(path, "local://upload/resources/shop/goods/images/") {
+	if !strings.HasPrefix(path, "upload/resources/shop/goods/images/") {
 		t.Fatalf("wrong resource directory: %s", path)
+	}
+	legacyRef := "local://" + path
+	normalized, err := NormalizeUploadRef(ctx, legacyRef)
+	if err != nil || normalized != path {
+		t.Fatalf("legacy upload reference normalization = %#v, %v", normalized, err)
 	}
 	for _, denied := range []context.Context{other, context.Background(), WithUploadResource(ctx, "shop"), WithUploadResource(ctx, "shop:goodsExtra")} {
 		if _, err := DeleteUpload(denied, &DeleteUploadReq{Ref: path}); err == nil {
 			t.Fatal("foreign or unbound resource removed file")
 		}
 	}
-	filePath := filepath.Join("resource", "public", filepath.FromSlash(strings.TrimPrefix(path, "local://")))
+	filePath := filepath.Join("resource", "public", filepath.FromSlash(path))
 	if _, err := os.Stat(filePath); err != nil {
 		t.Fatalf("denied deletion changed file: %v", err)
 	}
-	if _, err := DeleteUpload(ctx, &DeleteUploadReq{Ref: path}); err != nil {
+	if _, err := DeleteUpload(ctx, &DeleteUploadReq{Ref: legacyRef}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filePath); !os.IsNotExist(err) {
@@ -54,6 +59,19 @@ func TestResourceUploadIsolation(t *testing.T) {
 }
 
 func TestResourceUploadKeyEncodingAndDirectoryBoundaries(t *testing.T) {
+	adapter, err := gcfg.NewAdapterContent(`
+storage:
+  diskRef:
+    enabled: true
+  default: local
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := g.Cfg().GetAdapter()
+	g.Cfg().SetAdapter(adapter)
+	t.Cleanup(func() { g.Cfg().SetAdapter(previous) })
+
 	keys := []string{"shop:goods", "shop:Goods", "shop/goods", "shop:goods/../files", "shop:goods~2f", "shop:con", "shop:~636f6e", "shop:中文"}
 	seen := map[string]string{}
 	for _, key := range keys {
@@ -101,6 +119,7 @@ func TestResourceUploadDiskIsolation(t *testing.T) {
 	t.Chdir(t.TempDir())
 	adapter, err := gcfg.NewAdapterContent(`{
 		"storage": {
+			"diskRef": {"enabled": true},
 			"default": "local",
 			"disks": {
 				"local": {"driver": "local", "root": "resource/public"},
@@ -187,5 +206,43 @@ func TestResourceUploadDiskIsolation(t *testing.T) {
 		if exists, err := disk.Exists(ctx, name); err != nil || exists {
 			t.Fatalf("allowed attachment still exists on %s: %v, %v", tc.disk, exists, err)
 		}
+	}
+}
+
+func TestResourceUploadWritesDiskRefWhenEnabled(t *testing.T) {
+	t.Chdir(t.TempDir())
+	adapter, err := gcfg.NewAdapterContent(`
+storage:
+  diskRef:
+    enabled: true
+  default: local
+  disks:
+    local:
+      driver: local
+      root: resource/public
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := g.Cfg().GetAdapter()
+	g.Cfg().SetAdapter(adapter)
+	t.Cleanup(func() { g.Cfg().SetAdapter(previous) })
+	t.Cleanup(storage.UseManagerForTest("local"))
+
+	ctx := WithUploadResource(context.Background(), "test:media")
+	payload := "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+yX2sAAAAASUVORK5CYII="
+	ref, err := SaveUploadBase64(ctx, "image", "example.png", payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(ref, "local://upload/resources/test/media/images/") {
+		t.Fatalf("enabled upload reference = %q", ref)
+	}
+	normalized, err := NormalizeUploadRef(ctx, ref)
+	if err != nil || normalized != ref {
+		t.Fatalf("enabled NormalizeUploadRef = %#v, %v", normalized, err)
+	}
+	if _, err := DeleteUpload(ctx, &DeleteUploadReq{Ref: ref}); err != nil {
+		t.Fatal(err)
 	}
 }

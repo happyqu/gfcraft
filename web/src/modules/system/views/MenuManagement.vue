@@ -1254,8 +1254,8 @@ const collectMenuRolePermissions = (role) => {
 
 const handleDelete = (row) => {
   const message = row._isParent
-    ? `确定要删除菜单"${row.name}"及其全部子菜单吗？`
-    : `确定要删除菜单"${row.name}" 吗？`
+    ? `确定要删除菜单"${row.name}"及其全部子菜单吗？关联角色、菜单权限和同步记录会自动清理。`
+    : `确定要删除菜单"${row.name}" 吗？关联角色、菜单权限和同步记录会自动清理。`
   ElMessageBox.confirm(
     message,
     '警告',
@@ -1271,7 +1271,6 @@ const handleDelete = (row) => {
       loadData()
     } catch (error) {
       console.error('删除菜单失败:', error)
-      ElMessage.error('删除菜单失败')
     }
   }).catch(() => {
     ElMessage.info('已取消删除')

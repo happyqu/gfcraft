@@ -24,6 +24,7 @@ func (failingConfigAdapter) Data(context.Context) (map[string]any, error) {
 }
 
 func TestParseRefRejectsInvalidValues(t *testing.T) {
+	useDiskRefConfig(t, true)
 	valid := "local://upload/images/a.png"
 	ref, err := ParseRef(valid)
 	if err != nil || ref.String() != valid {
@@ -37,6 +38,68 @@ func TestParseRefRejectsInvalidValues(t *testing.T) {
 		if _, err := ParseRef(value); !errors.Is(err, ErrInvalidRef) {
 			t.Errorf("ParseRef(%q) error = %v", value, err)
 		}
+	}
+}
+
+func TestStorageRefPersistenceConfiguration(t *testing.T) {
+	ctx := context.Background()
+	ref, err := NewRef("local", "upload/a.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	useDiskRefConfig(t, false)
+	if _, err := ParseRefWithContext(ctx, ref.String()); !errors.Is(err, ErrInvalidRef) {
+		t.Fatalf("disabled ParseRef error = %v", err)
+	}
+	stored, err := ParseStoredRef(ctx, ref.Path, "local")
+	if err != nil || stored != ref {
+		t.Fatalf("disabled ParseStoredRef = %#v, %v", stored, err)
+	}
+	legacyStored, err := ParseStoredRef(ctx, ref.String(), "local")
+	if err != nil || legacyStored != ref {
+		t.Fatalf("disabled legacy ParseStoredRef = %#v, %v", legacyStored, err)
+	}
+	value, err := FormatRef(ctx, ref)
+	if err != nil || value != ref.Path {
+		t.Fatalf("disabled FormatRef = %q, %v", value, err)
+	}
+
+	useDiskRefConfig(t, true)
+	stored, err = ParseStoredRef(ctx, ref.String(), "local")
+	if err != nil || stored != ref {
+		t.Fatalf("enabled ParseStoredRef = %#v, %v", stored, err)
+	}
+	value, err = FormatRef(ctx, ref)
+	if err != nil || value != ref.String() {
+		t.Fatalf("enabled FormatRef = %q, %v", value, err)
+	}
+}
+
+func TestStorageDiskRefIsDisabledByDefault(t *testing.T) {
+	ctx := context.Background()
+	adapter, err := gcfg.NewAdapterContent("storage:\n  default: local\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := g.Cfg().GetAdapter()
+	g.Cfg().SetAdapter(adapter)
+	t.Cleanup(func() { g.Cfg().SetAdapter(previous) })
+
+	ref, err := NewRef("local", "upload/a.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ParseRefWithContext(ctx, ref.String()); !errors.Is(err, ErrInvalidRef) {
+		t.Fatalf("default ParseRef error = %v", err)
+	}
+	stored, err := ParseStoredRef(ctx, ref.String(), "local")
+	if err != nil || stored != ref {
+		t.Fatalf("default legacy ParseStoredRef = %#v, %v", stored, err)
+	}
+	value, err := FormatRef(ctx, ref)
+	if err != nil || value != ref.Path {
+		t.Fatalf("default FormatRef = %q, %v", value, err)
 	}
 }
 
@@ -104,7 +167,7 @@ func TestLocalDiskLaravelStyleOperations(t *testing.T) {
 	if err != nil || url != "/docs/a.txt" {
 		t.Fatalf("URL = %q, %v", url, err)
 	}
-	resolved, err := ResolveURL(ctx, "local://docs/a.txt")
+	resolved, err := ResolveURL(ctx, "/docs/a.txt")
 	if err != nil || resolved != "/docs/a.txt" {
 		t.Fatalf("ResolveURL = %q, %v", resolved, err)
 	}
@@ -184,6 +247,8 @@ func TestResolveURLUsesDefaultDiskForRelativePath(t *testing.T) {
 	t.Chdir(t.TempDir())
 	adapter, err := gcfg.NewAdapterContent(`
 storage:
+  diskRef:
+    enabled: true
   default: archive
   disks:
     archive:
@@ -215,6 +280,42 @@ adminx:
 		{value: "../" + image, err: ErrInvalidRef},
 		{value: "/../" + image, err: ErrInvalidRef},
 		{value: "local:///" + image, err: ErrInvalidRef},
+	} {
+		got, err := ResolveURL(context.Background(), tc.value)
+		if got != tc.url || !errors.Is(err, tc.err) {
+			t.Errorf("ResolveURL(%q) = %q, %v, want %q, %v", tc.value, got, err, tc.url, tc.err)
+		}
+	}
+}
+
+func TestResolveURLReadsLegacyDiskRefsWhenDisabled(t *testing.T) {
+	t.Chdir(t.TempDir())
+	adapter, err := gcfg.NewAdapterContent(`
+storage:
+  diskRef:
+    enabled: false
+  default: local
+  disks:
+    local:
+      driver: local
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := g.Cfg().GetAdapter()
+	g.Cfg().SetAdapter(adapter)
+	t.Cleanup(func() { g.Cfg().SetAdapter(previous) })
+	t.Cleanup(UseManagerForTest("local"))
+
+	const image = "uploads/photo.jpg"
+	for _, tc := range []struct {
+		value string
+		url   string
+		err   error
+	}{
+		{value: image, url: "/" + image},
+		{value: "/" + image, url: "/" + image},
+		{value: "local://" + image, url: "/" + image},
 	} {
 		got, err := ResolveURL(context.Background(), tc.value)
 		if got != tc.url || !errors.Is(err, tc.err) {
@@ -266,6 +367,21 @@ func configureStorage(t *testing.T, root string) {
 		restoreManager()
 		g.Cfg().SetAdapter(previous)
 	})
+}
+
+func useDiskRefConfig(t *testing.T, enabled bool) {
+	t.Helper()
+	value := "false"
+	if enabled {
+		value = "true"
+	}
+	adapter, err := gcfg.NewAdapterContent("storage:\n  diskRef:\n    enabled: " + value + "\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := g.Cfg().GetAdapter()
+	g.Cfg().SetAdapter(adapter)
+	t.Cleanup(func() { g.Cfg().SetAdapter(previous) })
 }
 
 func TestDiskConfigDoesNotReadEnvironmentImplicitly(t *testing.T) {

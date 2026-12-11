@@ -16,6 +16,8 @@ func TestResolveStorageFieldsBuildsFileViewsForNestedFields(t *testing.T) {
 	t.Chdir(t.TempDir())
 	adapter, err := gcfg.NewAdapterContent(`
 storage:
+  diskRef:
+    enabled: true
   default: local
   disks:
     media:

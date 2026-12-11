@@ -40,7 +40,7 @@ func TestResourceMultipartAndNestedUploads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(ref, "local://upload/resources/test/media/files/") {
+	if !strings.HasPrefix(ref, "upload/resources/test/media/files/") {
 		t.Fatalf("multipart escaped resource: %s", ref)
 	}
 	form := pageconfig.NewForm()
@@ -52,7 +52,7 @@ func TestResourceMultipartAndNestedUploads(t *testing.T) {
 		t.Fatal(err)
 	}
 	image := value.([]any)[0].(map[string]any)["image"].(string)
-	if !strings.HasPrefix(image, "local://upload/resources/test/media/images/") {
+	if !strings.HasPrefix(image, "upload/resources/test/media/images/") {
 		t.Fatalf("nested upload escaped resource: %s", image)
 	}
 }
