@@ -30,7 +30,6 @@
 | `/admin/login`、`/admin/logout`、`/admin/config` | 公开接口（无需登录） |
 | `/admin/user/*`、`/admin/role/*`、`/admin/menu/*` | 系统管理控制器路由 |
 | `/admin/adminx/*` | 系统配置型页面（权限、操作日志、计划任务、用户、角色等） |
-| `/admin/system/*` | 独立表单页（站点配置） |
 | `/admin/global-action/schema`、`/admin/global-action/action/{name}` | 应用级注册的顶部栏全局操作（默认空列表，需登录及相应权限） |
 | `/admin/<module>` | 业务模块后台路由，默认校验后台登录态，业务模块继续声明操作权限 |
 | `/api/<module>` | 业务模块 API 路由 |

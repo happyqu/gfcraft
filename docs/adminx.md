@@ -9,7 +9,7 @@ AdminX 让后台的表格页和表单页完全由 Go 代码声明：后端输出
 | 列表页 | `adminx.Page` | `AdminResource.vue` | 内置增删改查、列表、筛选、排序、导出、详情、上传 |
 | 独立表单页 | `adminx.AdminFormPage` | `AdminFormResource.vue` | 只负责加载与提交，无表结构依赖 |
 
-列表页按 `Key` 或显式路由挂载到 `rest.Group("/adminx")` 或业务模块的 `/admin/<module>` 下；表单页对应 `/adminx-form/` 或 `/admin/system` 前缀（由前端路由决定 Schema 请求地址）。
+列表页按 `Key` 或显式路由挂载到 `rest.Group("/adminx")` 或业务模块的 `/admin/<module>` 下。独立表单页挂载到业务模块路由，前端使用 `/adminx-form/<module>/<resource>`。
 
 ## 最小示例
 
@@ -414,20 +414,20 @@ func (p *ExamplePage) Hooks() *adminx.Hooks {
 ## 独立表单页
 
 ```go
-type SiteConfigPage struct{ adminx.BasePage }
+type SettingsPage struct{ adminx.BasePage }
 
-func (p *SiteConfigPage) Form() *adminx.Form { ... }                 // 必选
-func (p *SiteConfigPage) LoadForm(ctx context.Context) (adminx.FormData, error)   // 可选，初始化值
-func (p *SiteConfigPage) SubmitForm(ctx context.Context, data adminx.FormData) (*adminx.FormResult, error) // 可选
+func (p *SettingsPage) Form() *adminx.Form { ... }                 // 必选
+func (p *SettingsPage) LoadForm(ctx context.Context) (adminx.FormData, error)   // 可选，初始化值
+func (p *SettingsPage) SubmitForm(ctx context.Context, data adminx.FormData) (*adminx.FormResult, error) // 可选
 ```
 
 挂载：
 
 ```go
-adminx.MountFormRoutes(root, adminx.FormRoute("/site-config", page.NewSiteConfigPage()))
+adminx.MountFormRoutes(root, adminx.FormRoute("/settings", page.NewSettingsPage()))
 ```
 
-前端路径用 `/adminx-form/...` 前缀（系统模块是 `/adminx-form/system/site-config`）。
+例如，业务模块 `example` 在 `/admin/example/settings` 挂载此表单时，前端菜单路径为 `/adminx-form/example/settings`。
 
 ## 上传
 
@@ -440,7 +440,7 @@ adminx.MountFormRoutes(root, adminx.FormRoute("/site-config", page.NewSiteConfig
 
 ## 前端交互摘要
 
-以下路由是渲染契约（`/admin/adminx`、`/admin/system`、`/admin/<module>` 前缀下）：
+以下路由是渲染契约（`/admin/adminx`、`/admin/<module>` 前缀下）：
 
 | 路由 | 用途 |
 | --- | --- |

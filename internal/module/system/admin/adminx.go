@@ -22,9 +22,3 @@ func RegisterAdminx(root *ghttp.RouterGroup) {
 		adminx.Route("/role", systemPage.NewRolePage()),
 	)
 }
-
-func RegisterForm(root *ghttp.RouterGroup) {
-	adminx.MountFormRoutes(root,
-		adminx.FormRoute("/site-config", systemPage.NewSiteConfigPage()),
-	)
-}

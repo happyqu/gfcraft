@@ -47,13 +47,6 @@ pages:
         perms: sys:menu
         order: 3
         enabled: true
-      - key: siteConfig
-        title: 站点配置
-        type: adminx-form
-        path: /adminx-form/system/site-config
-        perms: sys:siteConfig
-        order: 2
-        enabled: true
       - key: loginIpRule
         title: 登录 IP 限制
         type: adminx
