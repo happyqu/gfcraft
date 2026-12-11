@@ -51,14 +51,22 @@ func TestScheduleTaskSavingResetsBudgetInTransaction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	other, err := pool.ExecContext(ctx, "INSERT INTO sys_schedule_task (code, cron, mode, limited_run_count, envs) VALUES ('test.other', '0 * * * * *', 'once', 1, 'dev')")
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherID, err := other.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
 	save := NewScheduleTaskPage().Hooks().SavingHook
-	checkBudget := func(generation, count int) {
+	checkBudget := func(taskID int64, generation, count int) {
 		t.Helper()
 		var gotGeneration, gotCount int
-		err := pool.QueryRowContext(ctx, "SELECT limited_run_generation, limited_run_count FROM sys_schedule_task WHERE id = ?", id).
+		err := pool.QueryRowContext(ctx, "SELECT limited_run_generation, limited_run_count FROM sys_schedule_task WHERE id = ?", taskID).
 			Scan(&gotGeneration, &gotCount)
 		if err != nil || gotGeneration != generation || gotCount != count {
-			t.Fatalf("generation=%d count=%d, want %d/%d, err=%v", gotGeneration, gotCount, generation, count, err)
+			t.Fatalf("task %d: generation=%d count=%d, want %d/%d, err=%v", taskID, gotGeneration, gotCount, generation, count, err)
 		}
 	}
 	rollback := errors.New("simulate save failure")
@@ -67,9 +75,11 @@ func TestScheduleTaskSavingResetsBudgetInTransaction(t *testing.T) {
 		writeError        error
 		generation, count int
 	}{
-		{adminx.FormData{"cron": "0 * * * * *", "mode": "once", "envs": "prod", "remark": "updated"}, nil, 1, 1},
+		{adminx.FormData{"remark": "updated"}, nil, 1, 1},
+		{adminx.FormData{"cron": "0 * * * * *", "mode": "once", "envs": "prod", "enabled": 1}, nil, 1, 1},
 		{adminx.FormData{"envs": "PROD"}, rollback, 1, 1},
 		{adminx.FormData{"envs": "PROD"}, nil, 2, 0},
+		{adminx.FormData{"envs": "PROD", "enabled": 0}, nil, 3, 0},
 	} {
 		err := db.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 			data := adminx.FormData{"id": int(id)}
@@ -87,6 +97,7 @@ func TestScheduleTaskSavingResetsBudgetInTransaction(t *testing.T) {
 		if !errors.Is(err, tc.writeError) {
 			t.Fatalf("save returned %v, want %v", err, tc.writeError)
 		}
-		checkBudget(tc.generation, tc.count)
+		checkBudget(id, tc.generation, tc.count)
+		checkBudget(otherID, 1, 1)
 	}
 }

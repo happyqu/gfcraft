@@ -98,37 +98,43 @@ func (p *ScheduleTaskPage) Hooks() *adminx.Hooks {
 			}
 			return schedule.ValidateRunWindow(data.String(cols.RunWindowStart), data.String(cols.RunWindowEnd))
 		}).
-		Saving(func(ctx context.Context, tx gdb.TX, data adminx.FormData) (*adminx.FormResult, error) {
-			cols := dao.SysScheduleTask.Columns()
-			fields := []string{cols.Cron, cols.Enabled, cols.Mode, cols.Times, cols.NoOverlap,
-				cols.SingleNode, cols.MaxRuntimeSeconds, cols.RunWindowStart, cols.RunWindowEnd, cols.Envs}
-			var same []string
-			var values []any
-			for _, field := range fields {
-				if value, ok := data[field]; ok {
-					column := "`" + field + "`"
-					switch field {
-					case cols.Cron, cols.Mode, cols.RunWindowStart, cols.RunWindowEnd, cols.Envs:
-						same = append(same, "CAST("+column+" AS BINARY) <=> CAST(? AS BINARY)")
-					default:
-						same = append(same, column+" <=> ?")
-					}
-					values = append(values, value)
-				}
-			}
-			if len(same) > 0 {
-				_, err := tx.Model(dao.SysScheduleTask.Table()).WherePri(data.Int("id")).
-					Where("NOT ("+strings.Join(same, " AND ")+")", values...).
-					Data(gdb.Map{
-						"limited_run_generation": gdb.Raw("limited_run_generation + 1"),
-						"limited_run_count":      0,
-					}).Update()
-				if err != nil {
-					return nil, err
-				}
+		Saving(func(_ context.Context, tx gdb.TX, data adminx.FormData) (*adminx.FormResult, error) {
+			if err := resetScheduleTaskRunsOnChange(tx, data); err != nil {
+				return nil, err
 			}
 			return &adminx.FormResult{Message: "保存成功，执行器将自动加载配置", RefreshGrid: adminx.Bool(true)}, nil
 		})
+}
+
+func resetScheduleTaskRunsOnChange(tx gdb.TX, data adminx.FormData) error {
+	cols := dao.SysScheduleTask.Columns()
+	var changes []string
+	var args []any
+	for _, group := range []struct {
+		condition string
+		fields    []string
+	}{
+		{"NOT (`%s` <=> ?)", []string{cols.Enabled, cols.Times, cols.NoOverlap, cols.SingleNode, cols.MaxRuntimeSeconds}},
+		// 数据库默认排序规则忽略大小写，运行环境等文本配置按原值比较。
+		{"NOT (CAST(`%s` AS BINARY) <=> CAST(? AS BINARY))", []string{cols.Cron, cols.Mode, cols.RunWindowStart, cols.RunWindowEnd, cols.Envs}},
+	} {
+		for _, field := range group.fields {
+			if value, ok := data[field]; ok {
+				changes = append(changes, fmt.Sprintf(group.condition, field))
+				args = append(args, value)
+			}
+		}
+	}
+	if len(changes) == 0 {
+		return nil
+	}
+	_, err := tx.Model(dao.SysScheduleTask.Table()).WherePri(data.Int(cols.Id)).
+		Where("("+strings.Join(changes, " OR ")+")", args...).
+		Data(gdb.Map{
+			"limited_run_generation": gdb.Raw("limited_run_generation + 1"),
+			"limited_run_count":      0,
+		}).Update()
+	return err
 }
 
 func scheduleRunAction(ctx context.Context, req *adminx.ActionRequest) (*adminx.ActionResult, error) {
