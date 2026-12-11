@@ -28,7 +28,7 @@ gfcraft.go           进程入口、启动校验
 ├── auth/            业务后台可复用的鉴权中间件
 ├── schedule/        计划任务引擎公共 API
 ├── storage/         文件存储抽象与本地驱动
-├── drivers/oss/     可选 OSS 扩展（独立 module）
+├── drivers/oss/     可选 OSS 驱动（业务显式注册）
 ├── cache/           缓存
 ├── redislock/       基于 Redis 的分布式锁
 ├── handler/         统一响应与错误包装
@@ -53,7 +53,7 @@ gfcraft.go           进程入口、启动校验
 | `api/admin/system/v1/` | 系统模块的请求/响应结构体 |
 | `schedule/` | 计划任务公共 API（`task` 定义、`consts` 常量） |
 | `storage/` | 通用存储抽象、local 驱动及驱动注册接口 |
-| `drivers/oss/` | 独立可选的阿里云 OSS 驱动，业务显式注册 |
+| `drivers/oss/` | 可选的阿里云 OSS 驱动，业务显式导入并注册 |
 | `web/` | 后台前端工程（可独立构建为库包） |
 | `docs/` | 文档 |
 

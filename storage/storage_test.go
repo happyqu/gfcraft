@@ -210,8 +210,10 @@ adminx:
 		{value: image, url: "https://media.example.com/" + image},
 		{value: "local://" + image, url: "/" + image},
 		{value: "missing://" + image, err: ErrDiskNotFound},
-		{value: "/" + image, err: ErrInvalidRef},
+		{value: "/" + image, url: "https://media.example.com/" + image},
+		{value: "//" + image, err: ErrInvalidRef},
 		{value: "../" + image, err: ErrInvalidRef},
+		{value: "/../" + image, err: ErrInvalidRef},
 		{value: "local:///" + image, err: ErrInvalidRef},
 	} {
 		got, err := ResolveURL(context.Background(), tc.value)

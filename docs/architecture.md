@@ -85,8 +85,8 @@ storage.Put(ctx, "upload/a.png", reader)
 view, _ := storage.View(ctx, "local://upload/a.png")   // → {Ref, URL}
 ```
 
-- 引用格式 `disk://path`；`ResolveURL` 对公开磁盘直出 URL，对私有磁盘生成限时签名 URL。
-- 本地驱动默认根目录 `resource/public`，由 nginx 提供访问。核心只内置 local，业务通过 `storage.Register` 接入可选驱动；OSS 扩展位于独立 module，由业务显式注册，服务端上传与签名 URL 不暴露直传凭据。
+- 引用格式 `disk://path`；`ResolveURL` 支持相对路径和单个前导 `/` 的站点相对路径，对公开磁盘直出 URL，对私有磁盘生成限时签名 URL。
+- 本地驱动默认根目录 `resource/public`，由 nginx 提供访问。核心只内置 local，业务通过 `storage.Register` 接入可选驱动；OSS 驱动位于 `drivers/oss`，由业务显式导入并注册，服务端上传与签名 URL 不暴露直传凭据。
 - 上传目录按服务端资源前缀隔离，并拒绝可执行/主动文档类扩展名。
 
 ## 退出与信号

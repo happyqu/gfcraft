@@ -1,18 +1,16 @@
 # 阿里云 OSS 可选驱动
 
-本目录是独立的 Go module，GFCraft 核心不依赖它，也不会自动注册 OSS。
+本目录是 GFCraft 根 Go module 下的可选驱动包。默认框架入口不会导入或自动注册 OSS。
 业务既可以使用本扩展，也可以复制驱动实现到自己的业务项目，或者使用自己的存储驱动。
 本扩展复用核心的 `storage.Driver` 和可选能力接口。
 
 ## 业务接入
 
-新版框架合并发布后，安装对应版本的核心与驱动。驱动模块路径为
-`github.com/happyqu/gfcraft/drivers/oss`，按发布的版本或提交引用安装；
-例如使用同一已合并提交的 SHA：
+安装对应版本的 GFCraft 后，业务通过
+`github.com/happyqu/gfcraft/drivers/oss` 导入驱动。例如使用已合并提交的 SHA：
 
 ```bash
 go get github.com/happyqu/gfcraft@<commit>
-go get github.com/happyqu/gfcraft/drivers/oss@<commit>
 ```
 
 ```go
@@ -68,10 +66,8 @@ bucket 和 prefix，避免改变已存储的 `disk://path` 引用或实际对象
 ## 开发与测试
 
 ```bash
-cd drivers/oss
-go test ./...
+go test ./drivers/oss/...
 ```
 
-本地 module 使用 `replace github.com/happyqu/gfcraft => ../..` 与当前源码一起开发。
-使用已发布扩展的业务项目由 Go 的正常 module 版本选择解析核心依赖。
-根目录的 `go test ./...` 不会自动进入独立 module。
+驱动与框架源码属于同一个 Go module，根目录的 `go build ./...`、`go vet ./...`
+和 `go test ./...` 会一并验证该包。

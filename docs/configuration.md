@@ -123,7 +123,7 @@ storage:
 | `publicBaseURL` | 公开访问域名（由对应驱动用于生成 URL） |
 | `signedURLTTL` | 私有磁盘签名 URL 有效期，默认 `15m`，必须大于 0 且不超过 `24h` |
 
-其他驱动的专属配置放在 `storage.disks.<name>` 中，由业务注册的 Factory 读取 `DiskConfig.Options`。框架不会解释云存储厂商字段或隐式读取环境变量。使用阿里云 OSS 时，业务自行导入并注册 [独立驱动](../drivers/oss/README.md)，再添加对应磁盘配置。默认模板不含 OSS 配置。
+其他驱动的专属配置放在 `storage.disks.<name>` 中，由业务注册的 Factory 读取 `DiskConfig.Options`。框架不会解释云存储厂商字段或隐式读取环境变量。使用阿里云 OSS 时，业务导入并注册 [OSS 驱动](../drivers/oss/README.md)，再添加对应磁盘配置。默认模板不含 OSS 配置。
 
 ### version
 

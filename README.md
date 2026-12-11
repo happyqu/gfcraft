@@ -136,7 +136,7 @@ gfcraft/
 ├── redislock/      分布式锁
 ├── schedule/       定时任务
 ├── storage/        通用文件存储与内置 local 驱动
-├── drivers/oss/    可选 OSS 扩展（独立 Go module）
+├── drivers/oss/    可选 OSS 驱动（业务显式注册）
 ├── utils/          工具库
 └── web/            后台前端（@happyqu/gfcraft-admin）
 ```
@@ -165,8 +165,9 @@ go vet ./...        # 静态检查
 go test ./...       # 单元测试
 ```
 
-可选存储驱动由业务显式注册，核心不依赖云存储 SDK。阿里云 OSS 驱动已移至独立 module，
-见 [drivers/oss/README.md](drivers/oss/README.md)，驱动测试单独执行 `cd drivers/oss && go test ./...`。
+可选存储驱动由业务显式注册，默认入口不导入云存储 SDK。阿里云 OSS 驱动位于
+[drivers/oss](drivers/oss/README.md)，与框架源码同属根 Go module，根目录的
+`go test ./...` 会一并覆盖该驱动。
 
 需要 MySQL / Redis 的集成测试通过环境变量启用（如 `GFCRAFT_BOOTSTRAP_TEST_DSN`），
 未设置时自动跳过。
