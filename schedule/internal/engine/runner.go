@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/os/gcron"
 	"github.com/gogf/gf/v2/os/gtime"
 
 	"github.com/happyqu/gfcraft/internal/dao"
@@ -93,33 +94,72 @@ func (s *Scheduler) applyConfig(ctx context.Context, cfg taskConfig) error {
 	task := applyTaskConfig(base, cfg)
 	s.removeScheduled(task.Code)
 	if task.Enabled && !limitedRunsExhausted(cfg) {
+		pattern := task.Cron
+		var schedule triggerSchedule
+		var lastTick time.Time
+		var entry *gcron.Entry
+		remaining := -1
+		times := -1
+		// Independent, non-persisted timers still count actual eligible callbacks.
+		if limit := limitedRunMax(task.Mode, task.Times); cfg.LimitedRunGeneration == 0 && limit > 0 {
+			times = limit
+		}
+		if task.SingleNode {
+			var err error
+			schedule, err = parseTriggerSchedule(task.Cron)
+			if err != nil {
+				return err
+			}
+			// gcron does not expose its matched occurrence. Wake every second and
+			// choose the distributed occurrence ourselves from one clock sample.
+			pattern = "* * * * * *"
+			remaining, times = times, -1
+		}
 		// Keep the callback alive for the actual job so gcron singleton semantics
 		// and its waiter cover the handler rather than a detached goroutine.
 		job := func(jobCtx context.Context) {
+			// Capture before waiting for refresh or concurrency admission.
+			triggeredAt := time.Now()
+			if task.SingleNode {
+				var due bool
+				triggeredAt, due = schedule.occurrence(triggeredAt)
+				if !due {
+					return
+				}
+			}
 			// Refresh descriptive fields without replacing the timer or its counters.
 			s.refreshMu.Lock()
 			latest, ok := s.applied[task.Code]
-			if !ok || !sameExecutionConfig(cfg, latest) || limitedRunsExhausted(latest) {
+			if s.scheduled[task.Code] != entry || !ok || !sameExecutionConfig(cfg, latest) || limitedRunsExhausted(latest) {
 				s.refreshMu.Unlock()
 				return
 			}
+			if task.SingleNode {
+				if !triggeredAt.After(lastTick) || remaining == 0 {
+					s.refreshMu.Unlock()
+					return
+				}
+				lastTick = triggeredAt
+				if remaining > 0 {
+					remaining--
+				}
+			}
 			current := applyTaskConfig(base, latest)
+			// Non-persisted limited timers count due occurrences rather than wakeups.
+			if task.SingleNode && remaining == 0 {
+				entry.Close()
+			}
 			s.refreshMu.Unlock()
 			if cfg.LimitedRunGeneration != 0 && limitedRunMax(task.Mode, task.Times) > 0 {
 				jobCtx = context.WithValue(jobCtx, limitedRunGenerationKey{}, cfg.LimitedRunGeneration)
 			}
-			s.dispatchSync(jobCtx, current, TriggerSchedule)
-		}
-		times := -1
-		// 无数据库代次的独立内存定时器仍使用 gcron 的次数限制。
-		// 已持久化任务由数据库领取次数，轮询发现耗尽后移除定时器。
-		if limit := limitedRunMax(task.Mode, task.Times); cfg.LimitedRunGeneration == 0 && limit > 0 {
-			times = limit
+			s.dispatchSyncAt(jobCtx, current, TriggerSchedule, triggeredAt)
 		}
 		// Pass singleton at construction for every mode, including limited runs.
 		// 省略名称，由当前 cron 生成唯一名称。旧回调结束时会按名称清理，
 		// 因此不能在重载时复用任务编码，否则可能移除新注册。
-		entry, err := s.cron.AddEntry(ctx, task.Cron, job, times, task.NoOverlap)
+		var err error
+		entry, err = s.cron.AddEntry(ctx, pattern, job, times, task.NoOverlap)
 		if err != nil {
 			return err
 		}
@@ -166,8 +206,8 @@ func (s *Scheduler) RunNow(ctx context.Context, code string) error {
 }
 
 func (s *Scheduler) dispatchSync(ctx context.Context, task Task, trigger string) runResult {
-	// 在等待并发名额前记录回调秒。gcron 未公开原始计划触发时间，
-	// 此标记只能对同秒回调去重，不能覆盖节点延迟跨秒的情况。
+	// Manual calls have no calendar occurrence; cron callbacks use dispatchSyncAt
+	// with the selected occurrence instead of the handler's eventual start time.
 	return s.dispatchSyncAt(ctx, task, trigger, time.Now())
 }
 
@@ -273,9 +313,13 @@ func (s *Scheduler) run(ctx context.Context, task Task, trigger string, triggere
 		}
 		lease = lock
 		if trigger == TriggerSchedule {
-			// 执行锁防止重叠；触发标记在任务完成后仍保留，防止其他节点
-			// 稍晚处理同一回调秒时再次执行。手动请求不使用此标记。
-			ttl := task.MaxRuntime + s.config.BusyWaitTimeout + time.Minute
+			// Reject stale callbacks before a marker could have expired. The marker
+			// outlives the admitted delay and the configured execution timeout.
+			maxDelay := s.config.BusyWaitTimeout + time.Minute
+			if time.Since(triggeredAt) > maxDelay {
+				return runResult{status: StatusSkipped, message: "stale_trigger"}
+			}
+			ttl := task.MaxRuntime + maxDelay
 			key := appconfig.RedisKey(ctx, fmt.Sprintf("schedule:trigger:%s:%d", task.Code, triggeredAt.Unix()))
 			claimed, err := g.Redis(s.redisLockGroup).Do(ctx, "SET", key, "1", "NX", "PX", ttl.Milliseconds())
 			if err != nil {
@@ -342,16 +386,6 @@ func (s *Scheduler) recordResult(ctx context.Context, task Task, trigger string,
 	}
 }
 
-// Critical classification is code-owned, not an editable display group.
-func criticalTask(task Task) bool {
-	switch task.Code {
-	case "shop.wxpay-query-refund", "shop.cancel-timeout-unpaid-order":
-		return true
-	default:
-		return false
-	}
-}
-
 func (s *Scheduler) acquireSlot(ctx context.Context, task Task) bool {
 	if ctx.Err() != nil {
 		return false
@@ -361,7 +395,7 @@ func (s *Scheduler) acquireSlot(ctx context.Context, task Task) bool {
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, s.config.BusyWaitTimeout)
 	defer cancel()
-	if !criticalTask(task) {
+	if !task.Critical {
 		select {
 		case s.normalSem <- struct{}{}:
 		case <-waitCtx.Done():
@@ -376,7 +410,7 @@ func (s *Scheduler) acquireSlot(ctx context.Context, task Task) bool {
 		}
 		return true
 	case <-waitCtx.Done():
-		if !criticalTask(task) {
+		if !task.Critical {
 			<-s.normalSem
 		}
 		return false
@@ -384,7 +418,7 @@ func (s *Scheduler) acquireSlot(ctx context.Context, task Task) bool {
 }
 
 func (s *Scheduler) tryAcquireSlot(task Task) bool {
-	if !criticalTask(task) {
+	if !task.Critical {
 		select {
 		case s.normalSem <- struct{}{}:
 		default:
@@ -395,7 +429,7 @@ func (s *Scheduler) tryAcquireSlot(task Task) bool {
 	case s.sem <- struct{}{}:
 		return true
 	default:
-		if !criticalTask(task) {
+		if !task.Critical {
 			<-s.normalSem
 		}
 		return false
@@ -404,7 +438,7 @@ func (s *Scheduler) tryAcquireSlot(task Task) bool {
 
 func (s *Scheduler) releaseSlot(task Task) {
 	<-s.sem
-	if !criticalTask(task) {
+	if !task.Critical {
 		<-s.normalSem
 	}
 }

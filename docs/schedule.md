@@ -26,6 +26,7 @@ func Register() {
 | `Mode` | `normal` |
 | `NoOverlap` | `true`（重叠时跳过） |
 | `SingleNode` | `true`（集群内单节点执行） |
+| `Critical` | `false`（普通任务） |
 | `MaxRuntime` | 5 分钟 |
 | `Command` | 编码中的 `.` 换成 `:`（如 `example:report`） |
 
@@ -40,6 +41,7 @@ func Register() {
 | `Times(n)` | 指定次数模式（等价 `Mode(times).Times(n)`） |
 | `AllowOverlap()` | 允许并发（取消重叠跳过） |
 | `EveryNode()` | 每个节点都执行（取消单节点限制） |
+| `Critical()` | 标记关键任务，可使用预留的并发名额 |
 | `Timeout(d)` | 单次最长运行时间 |
 | `Between("01:00", "05:00")` | 允许执行的时间窗口 |
 | `Environments("prod", "staging")` | 仅在指定环境注册 |
@@ -65,6 +67,41 @@ func Register() {
 
 轮询（`schedule.pollInterval`）与请求心跳都是固定的后台查询，开启 `database.debug` 时会反复刷屏，
 因此它们使用降噪数据库日志器：只忽略 Debug 级别，`logger.level` 设为 `info` 以上即安静；任务处理器的 SQL 不受影响。
+
+## 关键任务与并发名额
+
+业务自行声明哪些任务是关键任务，框架不识别任何特定任务编码或分组：
+
+```go
+module.Task("ops.monitor", "关键监控", monitor).
+	EveryMinute().
+	Critical()
+```
+
+```yaml
+schedule:
+  maxConcurrent: 5
+  criticalReserved: 1
+```
+
+- 有关键任务时：普通任务最多同时占用 4 个名额，关键任务可使用所有剩余名额，总并发仍不超过 5。
+- 没有启用模块注册关键任务时：不预留名额，普通任务可使用全部 5 个名额。
+- `criticalReserved` 为 0 时取消预留；最大值限制为 `maxConcurrent - 1`，至少保留一个普通任务可用名额。
+- 关键分类属于代码定义，修改后台任务分组、名称、默认启用状态不能改变分类。任务可在运行时被后台启用，故已注册且所属模块未停用的关键任务会保留预留名额。
+- 定时触发和手动执行共用同一并发限制；预留不抢占已运行任务，也不增加总并发。
+
+## 分布式触发去重
+
+默认 `SingleNode=true` 的定时任务使用两层 Redis 保护：
+
+- 执行锁 `schedule:task:<code>`：防止同一任务在不同节点同时执行，处理器结束后释放。
+- 周期标记 `schedule:trigger:<code>:<unix-second>`：使用计划周期的标准时间戳，通过 SET NX PX 原子领取；任务结束后仍保留，避免其他节点稍晚处理同一周期时重复执行。
+
+GoFrame 定时器每秒唤醒，单节点任务从一个时钟采样点判断实际周期，并在并发等待、配置锁等待之前固定时间戳。日历表达式按统一应用时区匹配；`#` 秒字段及 `@daily` 等日历别名按整分钟/日历边界触发。`@every 5s` 等单节点间隔任务按 Unix 时间的固定周期对齐，不再依赖各实例启动时间。间隔必须为正整数秒。不同的合法秒级周期仍可分别执行。
+
+标记有 TTL；超过允许延迟的回调直接跳过，不补跑错过的周期。各实例应使用同一 Redis、应用前缀、时区、任务配置及同步的系统时钟。框架不保证任意故障下的恰好一次执行：Redis 数据丢失、实例宕机及业务操作结果不明确时，关键业务仍需使用业务幂等保护。
+
+`EveryNode()` 任务保留原有 GoFrame 定时行为，不使用分布式周期标记；后台手动执行及 CLI 也不受定时周期标记限制，仍遵守执行锁与并发限制。
 
 ## 状态与常量
 
@@ -116,4 +153,4 @@ schedule.Validate(cron, mode, times, maxRuntime)   // 校验 cron 与模式配�
 schedule.ValidateRunWindow("01:00", "05:00")       // 校验运行窗口
 ```
 
-新增任务的流程：写 `Tasks()` → `schedule:sync` → 后台"计划任务"页面确认/启用 → 部署时确保有进程以 `schedule` 或 `all` 模式运行。
+新增任务的流程：通过 `module.Task(...)` 注册 → `schedule:sync` → 后台"计划任务"页面确认/启用 → 部署时确保有进程以 `schedule` 或 `all` 模式运行。

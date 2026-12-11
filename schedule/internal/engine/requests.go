@@ -192,7 +192,7 @@ func (s *Scheduler) consumeRequests(ctx context.Context) error {
 	var criticalCodes, normalCodes []string
 	for _, task := range tasks {
 		codes = append(codes, task.Code)
-		if criticalTask(task) {
+		if task.Critical {
 			criticalCodes = append(criticalCodes, task.Code)
 		} else {
 			normalCodes = append(normalCodes, task.Code)
