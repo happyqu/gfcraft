@@ -163,23 +163,21 @@ func expandConfigNode(node *yaml.Node, path string) (bool, error) {
 		if !configEnvPattern.MatchString(node.Value) {
 			return false, nil
 		}
-		var missing string
-		value := configEnvPattern.ReplaceAllStringFunc(node.Value, func(placeholder string) string {
-			name := placeholder[2 : len(placeholder)-1]
-			v, ok := os.LookupEnv(name)
-			if !ok && missing == "" {
-				missing = name
-			}
-			return v
+		node.Value = configEnvPattern.ReplaceAllStringFunc(node.Value, func(placeholder string) string {
+			return os.Getenv(placeholder[2 : len(placeholder)-1])
 		})
-		if missing != "" {
-			return false, fmt.Errorf("environment variable %s is not set (field %s)", missing, path)
-		}
-		node.Value = value
 		// 默认保持字符串类型。需要原生数值或布尔值时使用显式 YAML 类型标签。
 		if node.Tag == "!!str" {
 			node.Style = node.Style&yaml.TaggedStyle | yaml.DoubleQuotedStyle
 		} else {
+			if node.Value == "" {
+				switch node.Tag {
+				case "!!int":
+					node.Value = "0"
+				case "!!bool":
+					node.Value = "false"
+				}
+			}
 			var typed any
 			if err := node.Decode(&typed); err != nil {
 				return false, fmt.Errorf("invalid environment value type (field %s)", path)

@@ -276,20 +276,43 @@ example:
 	}
 }
 
-func TestLoadRejectsMissingEnvironmentEvenForUnusedDisk(t *testing.T) {
+func TestLoadDefaultsMissingEnvironment(t *testing.T) {
 	t.Setenv("TEST_CONFIG_UNSET", "")
 	if err := os.Unsetenv("TEST_CONFIG_UNSET"); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "config.yaml")
-	content := "app:\n  env: test\nstorage:\n  default: local\n  disks:\n    oss:\n      accessKeyID: ${TEST_CONFIG_UNSET}\n"
+	content := `
+app:
+  env: test
+storage:
+  default: local
+  disks:
+    oss:
+      endpoint: ${TEST_CONFIG_UNSET}
+      prefix: "uploads${TEST_CONFIG_UNSET}/images"
+example:
+  retries: !!int ${TEST_CONFIG_UNSET}
+  enabled: !!bool ${TEST_CONFIG_UNSET}
+`
 	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
 		t.Fatal(err)
 	}
-	_, _, err := Load(context.Background(), Options{"test", path})
-	if err == nil || !strings.Contains(err.Error(), "TEST_CONFIG_UNSET") ||
-		!strings.Contains(err.Error(), "storage.disks.oss.accessKeyID") {
-		t.Fatalf("missing explicit environment variable error = %v", err)
+	ctx := context.Background()
+	adapter, _, err := Load(ctx, Options{"test", path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := gcfg.NewWithAdapter(adapter)
+	for key, want := range map[string]any{
+		"storage.disks.oss.endpoint": "",
+		"storage.disks.oss.prefix":   "uploads/images",
+		"example.retries":            0,
+		"example.enabled":            false,
+	} {
+		if got := cfg.MustGet(ctx, key).Val(); got != want {
+			t.Fatalf("%s = %#v (%T), want %#v (%T)", key, got, got, want, want)
+		}
 	}
 }
 
