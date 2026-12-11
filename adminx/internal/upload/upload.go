@@ -266,7 +266,8 @@ func resolveUploadDir(ctx context.Context, kind string) (string, error) {
 }
 
 func UploadURL(ctx context.Context, value string) (string, error) {
-	return storage.ResolveURL(ctx, value)
+	diskCtx := storage.WithDisk(ctx, storage.UploadDiskName(ctx))
+	return storage.ResolveURL(diskCtx, value)
 }
 
 func UploadView(ctx context.Context, value string) (*storage.FileView, error) {

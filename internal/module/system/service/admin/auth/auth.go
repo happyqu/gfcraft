@@ -122,7 +122,8 @@ func CompleteLogin(request *ghttp.Request, account *LoginAccount) (*v1.LoginRes,
 		return nil, err
 	}
 
-	avatar, err := storage.ResolveURL(ctx, user.Avatar)
+	avatarCtx := storage.WithDisk(ctx, storage.UploadDiskName(ctx))
+	avatar, err := storage.ResolveURL(avatarCtx, user.Avatar)
 	if err != nil {
 		return nil, err
 	}
