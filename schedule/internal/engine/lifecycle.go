@@ -177,7 +177,15 @@ func validateConfig(cfg taskConfig) error {
 	if err := ValidateRunWindow(cfg.RunWindowStart, cfg.RunWindowEnd); err != nil {
 		return err
 	}
-	// Validate with a stopped, isolated cron so validation never runs a handler.
+	// Use the same parser for distributed execution and administrative validation.
+	// This also rejects invalid steps and nonpositive intervals before gcron sees them.
+	if _, err := parseTriggerSchedule(cfg.Cron); err != nil {
+		return err
+	}
+	if cfg.SingleNode {
+		return nil
+	}
+	// Every-node timers retain GoFrame scheduling and syntax validation.
 	cron := gcron.New()
 	cron.Stop()
 	defer cron.Close()
