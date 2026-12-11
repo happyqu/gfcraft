@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -22,7 +23,7 @@ func TestRequestLifecycleMySQL(t *testing.T) {
 	if link == "" {
 		t.Skip("set GFCRAFT_SCHEDULE_TEST_DSN to an empty disposable MySQL database")
 	}
-	adapter, err := gcfg.NewAdapterContent("schedule:\n  enabled: true\n")
+	adapter, err := gcfg.NewAdapterContent("app:\n  env: prod\nschedule:\n  enabled: true\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,8 +53,96 @@ func TestRequestLifecycleMySQL(t *testing.T) {
 			}
 		}
 	}
+	t.Run("concurrent registration preserves stored configuration", func(t *testing.T) {
+		definition := normalizeTask(Task{
+			Code: "review.register", Enabled: true, Handler: func(context.Context) error { return nil },
+		})
+		const registrars = 8
+		results := make(chan error, registrars)
+		start := make(chan struct{})
+		for range registrars {
+			go func() {
+				<-start
+				cfg, err := defaultRegisterMissingTask(ctx, definition)
+				if err == nil && (cfg.Code != definition.Code || cfg.LimitedRunGeneration != 1) {
+					t.Errorf("registration returned %#v", cfg)
+				}
+				results <- err
+			}()
+		}
+		close(start)
+		for range registrars {
+			if err := <-results; err != nil {
+				t.Error(err)
+			}
+		}
+		table := g.DB().Model("sys_schedule_task").Ctx(ctx).Safe()
+		if _, err := table.Where("code", definition.Code).
+			Data(g.Map{"enabled": 0, "cron": "0 0 3 * * *", "limited_run_generation": 2, "limited_run_count": 1}).Update(); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := defaultRegisterMissingTask(ctx, definition)
+		if err != nil || cfg.Enabled || cfg.Cron != "0 0 3 * * *" || cfg.LimitedRunGeneration != 2 || cfg.LimitedRunCount != 1 {
+			t.Fatalf("stored config = %#v, error = %v", cfg, err)
+		}
+	})
+	t.Run("sync reports soft-deleted task without modifying it", func(t *testing.T) {
+		s := NewScheduler()
+		defer closeScheduler(t, s)
+		task := Task{Code: "review.archived", Remark: "original", Handler: func(context.Context) error { return nil }}
+		s.Register(task)
+		if err := s.SyncKnownTasks(ctx); err != nil {
+			t.Fatal(err)
+		}
+		task.Remark = "updated before archiving"
+		s.Register(task)
+		if err := s.SyncKnownTasks(ctx); err != nil {
+			t.Fatal(err)
+		}
+		table := g.DB().Model("sys_schedule_task").Ctx(ctx).Safe().Where("code", task.Code)
+		if _, err := table.Delete(); err != nil {
+			t.Fatal(err)
+		}
+		task.Remark = "new metadata"
+		s.Register(task)
+		if err := s.SyncKnownTasks(ctx); err == nil || !strings.Contains(err.Error(), task.Code) {
+			t.Fatalf("sync should report the archived task, got %v", err)
+		}
+		row, err := table.Unscoped().One()
+		if err != nil || len(row) == 0 || row["deleted_at"].IsNil() || row["remark"].String() != "updated before archiving" {
+			t.Fatalf("archived row does not have the last active metadata: %v, err=%v", row, err)
+		}
+	})
+	t.Run("manual request uses settings saved after refresh", func(t *testing.T) {
+		s := NewScheduler()
+		defer closeScheduler(t, s)
+		var runs atomic.Int32
+		task := Task{Code: "review.fresh-config", Enabled: true, Envs: []string{"prod"}, Handler: func(context.Context) error {
+			runs.Add(1)
+			return nil
+		}}
+		s.Register(task)
+		if err := s.refresh(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := g.DB().Model("sys_schedule_task").Ctx(ctx).Where("code", task.Code).
+			Data(g.Map{"envs": "staging"}).Update(); err != nil {
+			t.Fatal(err)
+		}
+		id, err := s.requestRun(ctx, task.Code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.consumeRequests(ctx); err != nil {
+			t.Fatal(err)
+		}
+		s.work.Wait()
+		request, err := GetRequest(ctx, id)
+		if err != nil || request.Status != StatusSkipped || request.Message != "env_mismatch" || runs.Load() != 0 {
+			t.Fatalf("request = %+v, runs = %d, err = %v", request, runs.Load(), err)
+		}
+	})
 	s := NewScheduler()
-	s.cron.Stop()
 	defer closeScheduler(t, s)
 	var runs atomic.Int32
 	started, release := make(chan struct{}), make(chan struct{})
@@ -144,7 +233,7 @@ func TestRequestLifecycleMySQL(t *testing.T) {
 	if err != nil || stale.Status != requestStatusInterrupted {
 		t.Fatalf("stale request=%+v err=%v", stale, err)
 	}
-	claimed, err := claimRequest(ctx, uint64(staleID))
+	claimed, err := claimRequest(ctx, uint64(staleID), requestPendingTimeout(ctx))
 	if err != nil || claimed {
 		t.Fatalf("interrupted request was replayed: claimed=%v err=%v", claimed, err)
 	}
@@ -246,7 +335,7 @@ func TestRequestLifecycleMySQL(t *testing.T) {
 			return id
 		}
 		oldPending := makeRequest("pending", "DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 31 MINUTE)")
-		if claimed, err := claimRequest(ctx, uint64(oldPending)); err != nil || claimed {
+		if claimed, err := claimRequest(ctx, uint64(oldPending), requestPendingTimeout(ctx)); err != nil || claimed {
 			t.Fatalf("expired request was claimed: %v %v", claimed, err)
 		}
 		replacement, err := s.requestRun(ctx, invalid.Code)

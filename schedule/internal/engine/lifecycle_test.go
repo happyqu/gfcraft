@@ -60,7 +60,7 @@ func TestShutdownDoesNotStopOtherCronUsers(t *testing.T) {
 	other := NewScheduler()
 	task := normalizeTask(Task{Code: "other", Cron: "0 0 1 1 * *", Enabled: true, Handler: func(context.Context) error { return nil }})
 	other.Register(task)
-	if err := other.applyConfig(context.Background(), configFromTask(task)); err != nil {
+	if err := other.reconcile(context.Background(), map[string]taskConfig{task.Code: configFromTask(task)}); err != nil {
 		t.Fatal(err)
 	}
 	if !other.IsScheduled(task.Code) {
@@ -91,7 +91,7 @@ func TestManualAndCronExecutionShareNoOverlapGuard(t *testing.T) {
 
 func TestRefreshKeepsUnchangedTimersAndAppliesOtherTasksAfterError(t *testing.T) {
 	s := NewScheduler()
-	s.cron.Stop()
+
 	defer closeScheduler(t, s)
 	a := normalizeTask(Task{Code: "a", Cron: "0 0 1 1 * *", Enabled: true, Mode: ModeTimes, Times: 2, Handler: func(context.Context) error { return nil }})
 	b := a
@@ -140,7 +140,7 @@ func TestRefreshKeepsUnchangedTimersAndAppliesOtherTasksAfterError(t *testing.T)
 
 func TestDisabledModuleDoesNotScheduleOrExecuteTask(t *testing.T) {
 	s := NewScheduler()
-	s.cron.Stop()
+
 	defer closeScheduler(t, s)
 	ctx := context.Background()
 	definition := normalizeTask(Task{
@@ -207,14 +207,14 @@ func TestAllCronModesPreserveSingleton(t *testing.T) {
 	for _, mode := range []string{ModeNormal, ModeOnce, ModeTimes} {
 		t.Run(mode, func(t *testing.T) {
 			s := NewScheduler()
-			s.cron.Stop()
+
 			defer closeScheduler(t, s)
 			task := normalizeTask(Task{Code: mode, Enabled: true, Mode: mode, Times: 2, NoOverlap: true, Handler: func(context.Context) error { return nil }})
 			s.Register(task)
-			if err := s.applyConfig(context.Background(), configFromTask(task)); err != nil {
+			if err := s.reconcile(context.Background(), map[string]taskConfig{task.Code: configFromTask(task)}); err != nil {
 				t.Fatal(err)
 			}
-			if entry := s.scheduledEntry(mode); entry == nil || !entry.IsSingleton() {
+			if entry := s.scheduledEntry(mode); entry == nil || !entry.task.NoOverlap {
 				t.Fatal("mode lost singleton behavior")
 			}
 		})
@@ -250,14 +250,13 @@ func TestReloadRunningTaskKeepsReplacementRemovable(t *testing.T) {
 			if err := s.reconcile(context.Background(), configs); err != nil {
 				t.Fatal(err)
 			}
-			old := s.scheduled[task.Code]
+			old := s.scheduledEntry(task.Code)
+			s.tick(context.Background(), old.lastTick.Add(time.Second))
 			select {
 			case <-started:
 			case <-time.After(5 * time.Second):
 				t.Fatal("cron handler did not start")
 			}
-			// 暂停新的触发，让断言只观察旧回调的清理；正在运行的处理器不受影响。
-			s.cron.Stop()
 
 			// 处理器仍在运行时重载，必须创建独立于旧回调的新注册。
 			cfg.MaxRuntimeSeconds++
@@ -266,22 +265,13 @@ func TestReloadRunningTaskKeepsReplacementRemovable(t *testing.T) {
 				t.Fatal(err)
 			}
 			replacement := s.scheduledEntry(task.Code)
-			if replacement == nil || replacement.Name == old.Name {
+			if replacement == nil || replacement == old {
 				t.Fatal("reload reused the running registration")
 			}
 			releaseOnce.Do(func() { close(release) })
-			// 等待整个 gcron 回调退出，包括其内部按名称执行的 Close。
-			wait := s.cron.StopGracefullyNonBlocking()
-			select {
-			case <-wait.Done():
-			case <-time.After(5 * time.Second):
-				t.Fatal("old cron callback did not exit")
-			}
+			s.work.Wait()
 			if s.scheduledEntry(task.Code) != replacement {
 				t.Fatal("old callback removed the replacement registration")
-			}
-			if size := s.cron.Size(); size != 1 {
-				t.Fatalf("cron registrations = %d, want 1", size)
 			}
 
 			cfg.Enabled = false
@@ -289,12 +279,12 @@ func TestReloadRunningTaskKeepsReplacementRemovable(t *testing.T) {
 			if err := s.reconcile(context.Background(), configs); err != nil {
 				t.Fatal(err)
 			}
-			if s.IsScheduled(task.Code) || s.cron.Size() != 0 || replacement.Status() != gcron.StatusClosed {
+			if s.IsScheduled(task.Code) {
 				t.Fatal("disabled replacement still has a live timer")
 			}
 			before := runs.Load()
-			s.cron.Start()
-			time.Sleep(1200 * time.Millisecond)
+			s.tick(context.Background(), replacement.lastTick.Add(2*time.Second))
+			s.work.Wait()
 			if runs.Load() != before {
 				t.Fatal("task executed again after being disabled")
 			}

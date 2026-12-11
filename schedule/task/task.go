@@ -32,8 +32,9 @@ type Task struct {
 	RunWindow  *RunWindow
 	Envs       []string
 	Remark     string
-	Command    string
-	Handler    Handler
+	// Deprecated: CLI execution selects a task by Code and calls its Handler.
+	Command string
+	Handler Handler
 
 	ModuleDisabled bool
 }
@@ -165,6 +166,7 @@ func (b *Builder) Environments(envs ...string) *Builder {
 	return b
 }
 
+// Deprecated: CLI execution selects a task by Code and calls its Handler.
 func (b *Builder) AsCommand(command string) *Builder {
 	b.task.Command = command
 	return b

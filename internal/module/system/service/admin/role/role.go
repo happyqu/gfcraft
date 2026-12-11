@@ -66,7 +66,8 @@ func Create(ctx context.Context, req *v1.RoleCreateReq) (res *v1.RoleCreateRes, 
 
 	if err := access.CheckOperation(ctx, "admin:sys:role:create"); err != nil {
 		return nil, err
-	}	res = &v1.RoleCreateRes{}
+	}
+	res = &v1.RoleCreateRes{}
 	code, err := validateRoleCode(req.Code)
 	if err != nil {
 		return nil, err
@@ -164,7 +165,8 @@ func Update(ctx context.Context, req *v1.RoleUpdateReq) (res *v1.RoleUpdateRes, 
 
 	if err := access.CheckOperation(ctx, "admin:sys:role:update"); err != nil {
 		return nil, err
-	}	res = &v1.RoleUpdateRes{}
+	}
+	res = &v1.RoleUpdateRes{}
 	code, err := validateRoleCode(req.Code)
 	if err != nil {
 		return nil, err
@@ -213,7 +215,8 @@ func Delete(ctx context.Context, req *v1.RoleDeleteReq) (res *v1.RoleDeleteRes, 
 
 	if err := access.CheckOperation(ctx, "admin:sys:role:delete"); err != nil {
 		return nil, err
-	}	res = &v1.RoleDeleteRes{}
+	}
+	res = &v1.RoleDeleteRes{}
 
 	var role *entity.SysRole
 	err = dao.SysRole.Ctx(ctx).Where(dao.SysRole.Columns().Id, req.Id).Scan(&role)
@@ -306,7 +309,8 @@ func AssignPermissions(ctx context.Context, req *v1.RoleAssignPermissionsReq) (r
 
 	if err := access.CheckOperation(ctx, "admin:sys:role:update"); err != nil {
 		return nil, err
-	}	res = &v1.RoleAssignPermissionsRes{}
+	}
+	res = &v1.RoleAssignPermissionsRes{}
 	admin := coreCasbin.AdminScope()
 
 	var role *entity.SysRole
@@ -449,7 +453,8 @@ func ChangeStatus(ctx context.Context, req *v1.RoleChangeStatusReq) (*v1.RoleCha
 
 	if err := access.CheckOperation(ctx, "admin:sys:role:update"); err != nil {
 		return nil, err
-	}	if req.Status == nil || (*req.Status != 0 && *req.Status != 1) {
+	}
+	if req.Status == nil || (*req.Status != 0 && *req.Status != 1) {
 		return nil, exception.Error("status 必须为 0 或 1")
 	}
 	var role *entity.SysRole

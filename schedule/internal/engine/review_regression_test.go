@@ -32,19 +32,17 @@ func TestMetadataChangesDoNotRearmCompletedLimitedTasks(t *testing.T) {
 			if mode == ModeTimes {
 				want = 2
 			}
+			at := s.scheduledEntry(task.Code).lastTick
 			for i := 0; i < want; i++ {
+				at = at.Add(time.Second)
+				s.tick(context.Background(), at)
 				select {
 				case <-completed:
 				case <-time.After(5 * time.Second):
 					t.Fatal("limited task did not complete")
 				}
 			}
-			wait := s.cron.StopGracefullyNonBlocking()
-			select {
-			case <-wait.Done():
-			case <-time.After(time.Second):
-				t.Fatal("cron callback did not exit")
-			}
+			s.work.Wait()
 			if s.IsScheduled(task.Code) {
 				t.Fatal("limited task was not exhausted")
 			}
@@ -53,7 +51,7 @@ func TestMetadataChangesDoNotRearmCompletedLimitedTasks(t *testing.T) {
 			if err := s.reconcile(context.Background(), configs); err != nil {
 				t.Fatal(err)
 			}
-			if s.IsScheduled(task.Code) || s.cron.Size() != 0 || runs.Load() != int32(want) {
+			if s.IsScheduled(task.Code) || runs.Load() != int32(want) {
 				t.Fatal("metadata rearmed an exhausted task")
 			}
 			// Changing an execution field intentionally creates a new timer.
@@ -69,7 +67,6 @@ func TestMetadataChangesDoNotRearmCompletedLimitedTasks(t *testing.T) {
 func TestMetadataUpdatesReachExistingCallback(t *testing.T) {
 	withNoopScheduleRecorders(t)
 	s := NewScheduler()
-	s.cron.Stop()
 	defer closeScheduler(t, s)
 	task := normalizeTask(Task{Code: "metadata", Cron: "0 0 1 1 * *", Enabled: true, Handler: func(context.Context) error { return nil }})
 	s.Register(task)
@@ -89,7 +86,9 @@ func TestMetadataUpdatesReachExistingCallback(t *testing.T) {
 	}
 	var recorded Task
 	recordLog = func(_ context.Context, task Task, _ string, _ time.Time, _ runResult) { recorded = task }
-	entry.Job(context.Background())
+	next := entry.lastTick.AddDate(1, 0, 0)
+	s.tick(context.Background(), time.Date(next.Year(), 1, 1, 1, 0, 0, 0, next.Location()))
+	s.work.Wait()
 	if recorded.Name != cfg.Name || recorded.Remark != cfg.Remark {
 		t.Fatalf("callback used stale metadata: %+v", recorded)
 	}

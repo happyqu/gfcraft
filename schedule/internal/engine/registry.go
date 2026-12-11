@@ -7,10 +7,6 @@ import (
 	"sort"
 	"sync"
 	"time"
-
-	"github.com/gogf/gf/v2/os/gcron"
-
-	"github.com/happyqu/gfcraft/utils/exception"
 )
 
 type Scheduler struct {
@@ -30,13 +26,10 @@ type Scheduler struct {
 	stopOnce   sync.Once
 	stopDone   chan struct{}
 	pollCancel context.CancelFunc
-	cron       *gcron.Cron
 	refreshMu  sync.Mutex
-	// scheduled 按任务编码跟踪当前注册；每次注册的 cron 名称独立生成。
-	// 与 applied 一样，由 refreshMu 保护，旧回调只能清理自己的注册。
-	scheduled map[string]*gcron.Entry
-	applied   map[string]taskConfig
-	running   map[string]int
+	scheduled  map[string]*scheduledTask
+	applied    map[string]taskConfig
+	running    map[string]int
 }
 
 var defaultScheduler = NewScheduler()
@@ -58,17 +51,15 @@ func NewScheduler() *Scheduler {
 	return &Scheduler{
 		tasks: map[string]Task{},
 		config: RuntimeConfig{
-			Enabled:          true,
-			MaxConcurrent:    5,
-			WhenBusy:         WhenBusySkip,
-			BusyWaitTimeout:  30 * time.Second,
+			Enabled:         true,
+			MaxConcurrent:   5,
+			WhenBusy:        WhenBusySkip,
+			BusyWaitTimeout: 30 * time.Second,
 		},
 		sem:            make(chan struct{}, 5),
-		normalSem:      make(chan struct{}, 5),
 		redisLockGroup: "default",
 		stopDone:       make(chan struct{}),
-		cron:           gcron.New(),
-		scheduled:      map[string]*gcron.Entry{},
+		scheduled:      map[string]*scheduledTask{},
 		applied:        map[string]taskConfig{},
 		running:        map[string]int{},
 	}
@@ -93,18 +84,23 @@ func (s *Scheduler) Task(code string) (Task, bool) {
 }
 
 func (s *Scheduler) Tasks() []Task {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	items := make([]Task, 0, len(s.tasks))
-	for _, task := range s.tasks {
-		items = append(items, task)
-	}
+	items := s.taskSnapshot()
 	sort.Slice(items, func(i, j int) bool {
 		if items[i].Group == items[j].Group {
 			return items[i].Code < items[j].Code
 		}
 		return items[i].Group < items[j].Group
 	})
+	return items
+}
+
+func (s *Scheduler) taskSnapshot() []Task {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	items := make([]Task, 0, len(s.tasks))
+	for _, task := range s.tasks {
+		items = append(items, task)
+	}
 	return items
 }
 
@@ -122,7 +118,7 @@ func (s *Scheduler) SetRuntimeConfig(config RuntimeConfig) {
 	config.CriticalReserved = max(0, min(config.CriticalReserved, config.MaxConcurrent-1))
 	if config.CriticalReserved > 0 {
 		hasCritical := false
-		for _, definition := range s.Tasks() {
+		for _, definition := range s.taskSnapshot() {
 			// Enabled 和 Envs 可以由运行配置调整，不能以代码默认值决定是否预留。
 			if definition.Critical && !definition.ModuleDisabled {
 				hasCritical = true
@@ -135,7 +131,10 @@ func (s *Scheduler) SetRuntimeConfig(config RuntimeConfig) {
 	}
 	s.config = config
 	s.sem = make(chan struct{}, config.MaxConcurrent)
-	s.normalSem = make(chan struct{}, config.MaxConcurrent-config.CriticalReserved)
+	s.normalSem = nil
+	if config.CriticalReserved > 0 {
+		s.normalSem = make(chan struct{}, config.MaxConcurrent-config.CriticalReserved)
+	}
 }
 
 func (s *Scheduler) SetRedisLockGroup(group string) {
@@ -162,12 +161,6 @@ func normalizeTask(task Task) Task {
 	}
 	if task.MaxRuntime <= 0 {
 		task.MaxRuntime = 5 * time.Minute
-	}
-	if task.Handler == nil && task.Command != "" {
-		command := task.Command
-		task.Handler = func(ctx context.Context) error {
-			return exception.Errorf("schedule command %q has no handler bound", command)
-		}
 	}
 	if task.Handler == nil {
 		panic(fmt.Errorf("schedule task %q handler is required", task.Code))

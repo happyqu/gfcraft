@@ -69,7 +69,7 @@ func (p *ScheduleTaskPage) Form() *adminx.Form {
 	form.Text(cols.Code, "任务编码").Disabled().Help("任务编码由代码注册，后台不允许新增未知任务")
 	form.Text(cols.Name, "任务名称").Disabled()
 	form.Text(cols.GroupName, "分组").Disabled()
-	form.Text(cols.Cron, "Cron 表达式").Required().Help("使用 GoFrame gcron 6 位表达式：秒 分 时 日 月 周；每分钟执行一次为 0 * * * * *")
+	form.Text(cols.Cron, "Cron 表达式").Required().Help("六段式：秒 分 时 日 月 周。每分钟执行一次为 0 * * * * *")
 	form.Switch(cols.Enabled, "启用").ActiveValue(1).InactiveValue(0).Default(1)
 	form.Select(cols.Mode, "运行模式").Options(scheduleModeOptions()).Required()
 	form.Number(cols.Times, "执行次数").Default(0).Help("指定次数按定时处理器启动次数累计，重启不清零，手动执行不计入")
@@ -98,12 +98,32 @@ func (p *ScheduleTaskPage) Hooks() *adminx.Hooks {
 			}
 			return schedule.ValidateRunWindow(data.String(cols.RunWindowStart), data.String(cols.RunWindowEnd))
 		}).
-		Committed(func(ctx context.Context, tx gdb.TX, data adminx.ModelData) (*adminx.FormResult, error) {
-			// 修改执行配置后重置已领取次数，使 once / times 模式重新可用。
-			// 早期由数据库触发器隐式完成，现改为在此显式调用。
-			code := fmt.Sprint(data[dao.SysScheduleTask.Columns().Code])
-			if code != "" && code != "<nil>" {
-				if err := schedule.ResetLimitedRun(ctx, code); err != nil {
+		Saving(func(ctx context.Context, tx gdb.TX, data adminx.FormData) (*adminx.FormResult, error) {
+			cols := dao.SysScheduleTask.Columns()
+			fields := []string{cols.Cron, cols.Enabled, cols.Mode, cols.Times, cols.NoOverlap,
+				cols.SingleNode, cols.MaxRuntimeSeconds, cols.RunWindowStart, cols.RunWindowEnd, cols.Envs}
+			var same []string
+			var values []any
+			for _, field := range fields {
+				if value, ok := data[field]; ok {
+					column := "`" + field + "`"
+					switch field {
+					case cols.Cron, cols.Mode, cols.RunWindowStart, cols.RunWindowEnd, cols.Envs:
+						same = append(same, "CAST("+column+" AS BINARY) <=> CAST(? AS BINARY)")
+					default:
+						same = append(same, column+" <=> ?")
+					}
+					values = append(values, value)
+				}
+			}
+			if len(same) > 0 {
+				_, err := tx.Model(dao.SysScheduleTask.Table()).WherePri(data.Int("id")).
+					Where("NOT ("+strings.Join(same, " AND ")+")", values...).
+					Data(gdb.Map{
+						"limited_run_generation": gdb.Raw("limited_run_generation + 1"),
+						"limited_run_count":      0,
+					}).Update()
+				if err != nil {
 					return nil, err
 				}
 			}

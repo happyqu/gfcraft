@@ -35,8 +35,8 @@ func validateTaskDefinitions(tasks []task.Task) error {
 		if _, exists := codes[definition.Code]; exists {
 			return fmt.Errorf("duplicate schedule task code %q", definition.Code)
 		}
-		if definition.Handler == nil && definition.Command == "" {
-			return fmt.Errorf("schedule task %q requires a handler or command", definition.Code)
+		if definition.Handler == nil {
+			return fmt.Errorf("schedule task %q requires a handler", definition.Code)
 		}
 		codes[definition.Code] = struct{}{}
 	}

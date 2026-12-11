@@ -66,7 +66,7 @@ func TestCapacityWaitTimeout(t *testing.T) {
 func TestUnusedCriticalReservationIsReleased(t *testing.T) {
 	handler := func(context.Context) error { return nil }
 	for _, tc := range []struct {
-		name string
+		name  string
 		tasks []Task
 	}{
 		{name: "no critical task"},
@@ -79,7 +79,7 @@ func TestUnusedCriticalReservationIsReleased(t *testing.T) {
 				s.Register(definition)
 			}
 			s.SetRuntimeConfig(RuntimeConfig{MaxConcurrent: 5, CriticalReserved: 1})
-			if s.config.CriticalReserved != 0 || cap(s.normalSem) != 5 {
+			if s.config.CriticalReserved != 0 || s.normalSem != nil {
 				t.Fatalf("unused reservation: %+v, normal capacity %d", s.config, cap(s.normalSem))
 			}
 			normal := Task{Code: "example.normal"}
@@ -104,8 +104,8 @@ func TestUnusedCriticalReservationIsReleased(t *testing.T) {
 func TestCriticalReservationBounds(t *testing.T) {
 	for _, tc := range []struct {
 		maxConcurrent int
-		requested int
-		want int
+		requested     int
+		want          int
 	}{
 		{1, 3, 0},
 		{5, 9, 4},
@@ -117,7 +117,11 @@ func TestCriticalReservationBounds(t *testing.T) {
 		// 任务默认停用仍可在后台启用或手动执行，故保留代码定义的关键分类。
 		s.Register(Task{Code: "ops.monitor", Critical: true, Enabled: false, Handler: func(context.Context) error { return nil }})
 		s.SetRuntimeConfig(RuntimeConfig{MaxConcurrent: tc.maxConcurrent, CriticalReserved: tc.requested})
-		if s.config.CriticalReserved != tc.want || cap(s.normalSem) != tc.maxConcurrent-tc.want {
+		wantNormal := 0
+		if tc.want > 0 {
+			wantNormal = tc.maxConcurrent - tc.want
+		}
+		if s.config.CriticalReserved != tc.want || cap(s.normalSem) != wantNormal {
 			t.Fatalf("reservation for %+v: %+v", tc, s.config)
 		}
 	}

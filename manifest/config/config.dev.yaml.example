@@ -87,7 +87,7 @@ schedule:
   enabled: true
   pollInterval: 3     # 执行器检查配置变更和手动请求的间隔秒数
   maxConcurrent: 5
-  criticalReserved: 1 # 为 .Critical() 标记的任务预留；无关键任务时不预留
+  criticalReserved: 0 # 按需为 .Critical() 标记的任务预留
   whenBusy: "skip"        # skip / wait
   busyWaitTimeout: 30
   requestPendingTimeout: 1800 # 手动请求等待领取最长秒数

@@ -83,7 +83,8 @@ func Create(ctx context.Context, req *v1.UserCreateReq) (res *v1.UserCreateRes, 
 
 	if err := access.CheckOperation(ctx, "admin:sys:user:create"); err != nil {
 		return nil, err
-	}	res = &v1.UserCreateRes{}
+	}
+	res = &v1.UserCreateRes{}
 	admin := coreCasbin.AdminScope()
 	roleIds := uniqueRoleIds(req.RoleIds)
 	if len(roleIds) != len(req.RoleIds) {
@@ -170,7 +171,8 @@ func Update(ctx context.Context, req *v1.UserUpdateReq) (res *v1.UserUpdateRes, 
 
 	if err := access.CheckOperation(ctx, "admin:sys:user:update"); err != nil {
 		return nil, err
-	}	res = &v1.UserUpdateRes{}
+	}
+	res = &v1.UserUpdateRes{}
 	admin := coreCasbin.AdminScope()
 	roleIds := uniqueRoleIds(req.RoleIds)
 	if len(roleIds) != len(req.RoleIds) {
@@ -262,7 +264,8 @@ func Delete(ctx context.Context, req *v1.UserDeleteReq) (res *v1.UserDeleteRes, 
 
 	if err := access.CheckOperation(ctx, "admin:sys:user:delete"); err != nil {
 		return nil, err
-	}	res = &v1.UserDeleteRes{}
+	}
+	res = &v1.UserDeleteRes{}
 	if err = access.CheckUser(ctx, req.Id); err != nil {
 		return nil, err
 	}
@@ -388,7 +391,8 @@ func ChangePassword(ctx context.Context, req *v1.UserChangePasswordReq) (res *v1
 
 	if err := access.CheckOperation(ctx, "admin:sys:user:update"); err != nil {
 		return nil, err
-	}	res = &v1.UserChangePasswordRes{}
+	}
+	res = &v1.UserChangePasswordRes{}
 	if err = access.CheckUser(ctx, req.Id); err != nil {
 		return nil, err
 	}
@@ -487,7 +491,8 @@ func ChangeStatus(ctx context.Context, req *v1.UserChangeStatusReq) (*v1.UserCha
 
 	if err := access.CheckOperation(ctx, "admin:sys:user:update"); err != nil {
 		return nil, err
-	}	if req.Status == nil || (*req.Status != 0 && *req.Status != 1) {
+	}
+	if req.Status == nil || (*req.Status != 0 && *req.Status != 1) {
 		return nil, exception.Error("status 必须为 0 或 1")
 	}
 	if err := access.CheckUser(ctx, req.Id); err != nil {

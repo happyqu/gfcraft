@@ -41,7 +41,7 @@ func (s *Scheduler) requestRun(ctx context.Context, code string) (int64, error) 
 	// READ COMMITTED 避免无关任务之间不必要的间隙锁；若外层已有事务则沿用其提交边界。
 	err := dao.SysScheduleTask.DB().TransactionWithOptions(ctx, gdb.TxOptions{
 		Propagation: gdb.PropagationNested,
-		Isolation: sql.LevelReadCommitted,
+		Isolation:   sql.LevelReadCommitted,
 	}, func(ctx context.Context, tx gdb.TX) error {
 		taskID, err := tx.Model(dao.SysScheduleTask.Table()).Where("code", code).LockUpdate().Value("id")
 		if err != nil {
@@ -125,8 +125,8 @@ type runRequest struct {
 // claimRequest uses an atomic compare-and-set, including across worker processes.
 // Running requests are never automatically replayed after a crash: handlers may
 // have committed business side effects before the worker lost its connection.
-func claimRequest(ctx context.Context, id uint64) (bool, error) {
-	return claimRequestOn(backgroundModel(ctx, dao.SysScheduleRequest.DB(), requestTable), id, requestPendingTimeout(ctx))
+func claimRequest(ctx context.Context, id uint64, timeout int) (bool, error) {
+	return claimRequestOn(backgroundModel(ctx, dao.SysScheduleRequest.DB(), requestTable), id, timeout)
 }
 
 func claimRequestOn(model *gdb.Model, id uint64, timeout int) (bool, error) {
@@ -157,10 +157,16 @@ func interruptStaleRequests(ctx context.Context, codes []string) error {
 	if len(codes) == 0 {
 		return nil
 	}
-	_, err := backgroundModel(ctx, dao.SysScheduleRequest.DB(), requestTable).
-		Where("status", StatusRunning).WhereIn("task_code", codes).
-		WhereNotNull("heartbeat_at").
-		Where(fmt.Sprintf("heartbeat_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL %d SECOND)", int(requestHeartbeatTimeout.Seconds()))).
+	model := backgroundModel(ctx, dao.SysScheduleRequest.DB(), requestTable)
+	stale := model.Where("status", StatusRunning).
+		Where(fmt.Sprintf("heartbeat_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL %d SECOND)", int(requestHeartbeatTimeout.Seconds())))
+	ids, err := stale.
+		WhereIn("task_code", codes).Fields("id").
+		OrderAsc("heartbeat_at").Limit(requestMaintenanceBatch).Array()
+	if err != nil || len(ids) == 0 {
+		return err
+	}
+	_, err = stale.WhereIn("id", ids).
 		Data(g.Map{
 			"status":      requestStatusInterrupted,
 			"message":     "执行器心跳中断，结果未知，请核实业务记录后再决定是否重新执行",
@@ -199,42 +205,45 @@ func startRequestHeartbeat(ctx context.Context, id uint64) func() {
 	}
 }
 
-func (s *Scheduler) consumeRequests(ctx context.Context) error {
-	// 轮询 SQL 显式使用降噪 Model，原始上下文不绑定后台数据库。
-	timeout := requestPendingTimeout(ctx)
-	if err := expirePendingRequests(ctx, timeout); err != nil {
-		return err
-	}
-	tasks := s.Tasks()
-	codes := make([]string, 0, len(tasks))
-	var criticalCodes, normalCodes []string
-	for _, task := range tasks {
+func (s *Scheduler) requestCodes() []string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	codes := make([]string, 0, len(s.tasks))
+	for _, task := range s.tasks {
 		codes = append(codes, task.Code)
+	}
+	return codes
+}
+
+func (s *Scheduler) requestGroups() [][]string {
+	if s.config.CriticalReserved == 0 {
+		return [][]string{s.requestCodes()}
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var criticalCodes, normalCodes []string
+	for _, task := range s.tasks {
 		if task.Critical {
 			criticalCodes = append(criticalCodes, task.Code)
 		} else {
 			normalCodes = append(normalCodes, task.Code)
 		}
 	}
-	if len(codes) == 0 {
-		return nil
-	}
-	if err := interruptStaleRequests(ctx, codes); err != nil {
-		return err
-	}
-	var requests []runRequest
-	// Alternate classes by poll so sustained critical manual requests do not
-	// always take every shared slot before ordinary requests are considered.
 	groups := [][]string{criticalCodes, normalCodes}
-	if s.config.CriticalReserved == 0 {
-		groups = [][]string{codes}
-	} else if s.normalFirst {
+	if s.normalFirst {
 		groups[0], groups[1] = groups[1], groups[0]
 	}
-	if s.config.CriticalReserved > 0 {
-		s.normalFirst = !s.normalFirst
+	s.normalFirst = !s.normalFirst
+	return groups
+}
+
+func (s *Scheduler) consumeRequests(ctx context.Context) error {
+	if len(s.sem) == cap(s.sem) {
+		return nil
 	}
-	for _, group := range groups {
+	timeout := requestPendingTimeout(ctx)
+	var requests []runRequest
+	for _, group := range s.requestGroups() {
 		if len(group) == 0 {
 			continue
 		}
@@ -245,7 +254,17 @@ func (s *Scheduler) consumeRequests(ctx context.Context) error {
 		}
 		requests = append(requests, batch...)
 	}
-	configs, err := loadTaskConfigs(backgroundModel(ctx, dao.SysScheduleTask.DB(), dao.SysScheduleTask.Table()))
+	if len(requests) == 0 {
+		return nil
+	}
+	codes := make([]string, 0, len(requests))
+	for _, request := range requests {
+		codes = append(codes, request.TaskCode)
+	}
+	// Read from the primary after selecting requests so settings committed
+	// before submission are visible even when the scheduler snapshot is older.
+	configs, err := loadTaskConfigs(backgroundModel(ctx, dao.SysScheduleTask.DB(), dao.SysScheduleTask.Table()).
+		Master().WhereIn("code", codes))
 	if err != nil {
 		return err
 	}
@@ -262,7 +281,7 @@ func (s *Scheduler) consumeRequests(ctx context.Context) error {
 			s.releaseSlot(base)
 			return nil
 		}
-		claimed, err := claimRequest(ctx, request.ID)
+		claimed, err := claimRequest(ctx, request.ID, timeout)
 		if err != nil || !claimed {
 			s.releaseSlot(base)
 			s.work.Done()
@@ -302,7 +321,7 @@ func (s *Scheduler) executeRequest(runCtx context.Context, base Task, cfg taskCo
 		s.recordResult(runCtx, base, TriggerManual, time.Now(), result)
 		return result
 	}
-	if err := validateConfig(cfg); err != nil {
+	if _, err := validateConfig(cfg); err != nil {
 		result.message, result.errText = "任务配置无效", err.Error()
 		s.recordResult(runCtx, base, TriggerManual, time.Now(), result)
 		return result

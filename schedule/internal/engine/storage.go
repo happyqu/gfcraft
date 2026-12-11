@@ -2,7 +2,7 @@ package engine
 
 import (
 	"context"
-	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
@@ -13,14 +13,22 @@ import (
 
 	"github.com/happyqu/gfcraft/internal/dao"
 	"github.com/happyqu/gfcraft/internal/model/do"
-	"github.com/happyqu/gfcraft/internal/model/entity"
 )
 
 func (s *Scheduler) SyncKnownTasks(ctx context.Context) error {
 	for _, task := range s.Tasks() {
-		cfg := configFromTask(task)
-		cfg = applyYamlTaskConfig(ctx, cfg)
-		if err := upsertTaskConfig(ctx, cfg); err != nil {
+		cfg := applyYamlTaskConfig(ctx, configFromTask(task))
+		stored, err := ensureTaskConfig(ctx, cfg)
+		if err != nil {
+			return err
+		}
+		name := firstNonEmpty(cfg.Name, stored.Name)
+		group := firstNonEmpty(cfg.Group, stored.Group)
+		if stored.Name == name && stored.Group == group && stored.Remark == cfg.Remark {
+			continue
+		}
+		metadata := do.SysScheduleTask{Name: name, GroupName: group, Remark: cfg.Remark}
+		if _, err := dao.SysScheduleTask.Ctx(ctx).Where("code", stored.Code).Data(metadata).Update(); err != nil {
 			return err
 		}
 	}
@@ -147,12 +155,7 @@ func applyYamlTaskConfig(ctx context.Context, cfg taskConfig) taskConfig {
 	return cfg
 }
 
-func upsertTaskConfig(ctx context.Context, cfg taskConfig) error {
-	var existing *entity.SysScheduleTask
-	err := dao.SysScheduleTask.Ctx(ctx).Where(dao.SysScheduleTask.Columns().Code, cfg.Code).Scan(&existing)
-	if err != nil {
-		return err
-	}
+func ensureTaskConfig(ctx context.Context, cfg taskConfig) (taskConfig, error) {
 	data := do.SysScheduleTask{
 		Code:              cfg.Code,
 		Name:              cfg.Name,
@@ -168,22 +171,22 @@ func upsertTaskConfig(ctx context.Context, cfg taskConfig) error {
 		RunWindowEnd:      cfg.RunWindowEnd,
 		Envs:              cfg.Envs,
 		Remark:            cfg.Remark,
+		Status:            StatusIdle,
 	}
-	if existing == nil {
-		data.Status = StatusIdle
-		_, err = dao.SysScheduleTask.Ctx(ctx).Data(data).Insert()
-		return err
+	// A duplicate leaves the existing row intact, including archived tasks.
+	if _, err := dao.SysScheduleTask.Ctx(ctx).Data(data).
+		OnDuplicate(gdb.Map{"code": gdb.Raw("`code`")}).Save(); err != nil {
+		return taskConfig{}, err
 	}
-	data = do.SysScheduleTask{
-		Name:      firstNonEmpty(cfg.Name, existing.Name),
-		GroupName: firstNonEmpty(cfg.Group, existing.GroupName),
-		Remark:    cfg.Remark,
+	configs, err := loadTaskConfigs(dao.SysScheduleTask.Ctx(ctx).Master().Where("code", cfg.Code))
+	if err != nil {
+		return taskConfig{}, err
 	}
-	_, err = dao.SysScheduleTask.Ctx(ctx).
-		Where(dao.SysScheduleTask.Columns().Code, cfg.Code).
-		Data(data).
-		Update()
-	return err
+	stored, ok := configs[cfg.Code]
+	if !ok {
+		return taskConfig{}, fmt.Errorf("任务 %q 没有可用配置，请检查已删除记录或编码冲突", cfg.Code)
+	}
+	return stored, nil
 }
 
 var (
@@ -193,14 +196,9 @@ var (
 	registerMissingTask = defaultRegisterMissingTask
 )
 
-// defaultRegisterMissingTask 按代码里的默认配置插入任务记录，已存在则只更新展示字段。
+// defaultRegisterMissingTask 保留其他执行器或后台已经写入的配置。
 func defaultRegisterMissingTask(ctx context.Context, task Task) (taskConfig, error) {
-	cfg := configFromTask(task)
-	cfg = applyYamlTaskConfig(ctx, cfg)
-	if err := upsertTaskConfig(ctx, cfg); err != nil {
-		return taskConfig{}, err
-	}
-	return cfg, nil
+	return ensureTaskConfig(ctx, applyYamlTaskConfig(ctx, configFromTask(task)))
 }
 
 func defaultUpdateTaskStatus(ctx context.Context, task Task, status, message string) {
@@ -290,9 +288,4 @@ func trimMessage(value string, max int) string {
 		runes = runes[:max]
 	}
 	return string(runes)
-}
-
-func encodeJSON(value any) string {
-	b, _ := json.Marshal(value)
-	return string(b)
 }

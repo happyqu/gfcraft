@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/gogf/gf/v2/frame/g"
-	"github.com/gogf/gf/v2/os/gcron"
 
 	"github.com/happyqu/gfcraft/internal/dao"
 )
@@ -33,15 +32,10 @@ func (s *Scheduler) Shutdown(ctx context.Context) error {
 			s.pollCancel()
 		}
 		s.lifecycle.Unlock()
-		s.cron.Stop()
 		go func() {
 			s.work.Wait()
 			s.refreshMu.Lock()
-			for _, entry := range s.cron.Entries() {
-				s.cron.Remove(entry.Name)
-			}
 			clear(s.scheduled)
-			s.cron.Close()
 			s.refreshMu.Unlock()
 			close(s.stopDone)
 		}()
@@ -58,23 +52,10 @@ func (s *Scheduler) IsScheduled(code string) bool {
 	return s.scheduledEntry(code) != nil
 }
 
-func (s *Scheduler) scheduledEntry(code string) *gcron.Entry {
+func (s *Scheduler) scheduledEntry(code string) *scheduledTask {
 	s.refreshMu.Lock()
 	defer s.refreshMu.Unlock()
-	entry := s.scheduled[code]
-	// 单次或指定次数任务执行完后，gcron 会自行移除注册。
-	if entry != nil && s.cron.Search(entry.Name) == entry {
-		return entry
-	}
-	return nil
-}
-
-// removeScheduled 在 refreshMu 保护下移除该任务当前的注册。
-func (s *Scheduler) removeScheduled(code string) {
-	if entry := s.scheduled[code]; entry != nil {
-		entry.Close()
-		delete(s.scheduled, code)
-	}
+	return s.scheduled[code]
 }
 
 func (s *Scheduler) poll(ctx context.Context) {
@@ -94,14 +75,21 @@ func (s *Scheduler) poll(ctx context.Context) {
 			return
 		case <-cleanup.C:
 			cleanupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-			err := purgeRequestHistory(cleanupCtx, requestRetentionDays(ctx))
+			err := errors.Join(
+				expirePendingRequests(cleanupCtx, requestPendingTimeout(ctx)),
+				interruptStaleRequests(cleanupCtx, s.requestCodes()),
+				purgeRequestHistory(cleanupCtx, requestRetentionDays(ctx)),
+			)
 			cancel()
 			if err != nil && ctx.Err() == nil {
-				g.Log().Warningf(ctx, "schedule request history cleanup failed: %v", err)
+				g.Log().Warningf(ctx, "schedule request cleanup failed: %v", err)
 			}
 		case <-ticker.C:
 			if err := s.refresh(ctx); err != nil {
-				g.Log().Errorf(ctx, "schedule refresh failed: %v", err)
+				if ctx.Err() == nil {
+					g.Log().Errorf(ctx, "schedule refresh failed: %v", err)
+				}
+				continue
 			}
 			if err := s.consumeRequests(ctx); err != nil && ctx.Err() == nil {
 				g.Log().Errorf(ctx, "schedule request polling failed: %v", err)
@@ -111,52 +99,55 @@ func (s *Scheduler) poll(ctx context.Context) {
 }
 
 func (s *Scheduler) refresh(ctx context.Context) error {
-	s.refreshMu.Lock()
-	defer s.refreshMu.Unlock()
 	configs, err := loadTaskConfigs(backgroundModel(ctx, dao.SysScheduleTask.DB(), dao.SysScheduleTask.Table()))
 	if err != nil {
 		return err
 	}
-	return s.reconcile(ctx, configs)
+	if err := s.reconcile(ctx, configs); err != nil && ctx.Err() == nil {
+		g.Log().Errorf(ctx, "schedule configuration reload failed: %v", err)
+	}
+	return nil
 }
 
-// reconcile runs under refreshMu; unchanged configuration keeps once/times
-// counters intact instead of recreating timers on every poll.
 func (s *Scheduler) reconcile(ctx context.Context, configs map[string]taskConfig) error {
 	var refreshErr error
-	for _, task := range s.Tasks() {
-		if task.ModuleDisabled {
-			s.removeScheduled(task.Code)
+	tasks := s.taskSnapshot()
+	for _, task := range tasks {
+		if _, exists := configs[task.Code]; exists || task.ModuleDisabled {
+			continue
+		}
+		registered, err := registerMissingTask(ctx, task)
+		if err != nil {
+			refreshErr = errors.Join(refreshErr, fmt.Errorf("register schedule config %s: %w", task.Code, err))
+			continue
+		}
+		configs[task.Code] = registered
+	}
+	s.refreshMu.Lock()
+	defer s.refreshMu.Unlock()
+	for _, task := range tasks {
+		cfg, ok := configs[task.Code]
+		if !ok || task.ModuleDisabled {
+			delete(s.scheduled, task.Code)
 			delete(s.applied, task.Code)
 			continue
 		}
-		cfg, ok := configs[task.Code]
-		if !ok {
-			// 代码中已注册但数据库尚无记录：按代码里的默认配置补登记，
-			// 避免新项目必须先手动执行 schedule:sync 才能消除告警。
-			registered, err := registerMissingTask(ctx, task)
-			if err != nil {
-				s.removeScheduled(task.Code)
-				delete(s.applied, task.Code)
-				refreshErr = errors.Join(refreshErr, fmt.Errorf("register schedule config %s: %w", task.Code, err))
-				continue
-			}
-			cfg = registered
-			configs[task.Code] = registered
-		}
 		if limitedRunsExhausted(cfg) {
-			s.removeScheduled(task.Code)
+			delete(s.scheduled, task.Code)
 			s.applied[task.Code] = cfg
 			continue
 		}
 		if previous, ok := s.applied[task.Code]; ok && sameExecutionConfig(previous, cfg) {
+			if entry := s.scheduled[task.Code]; entry != nil && previous != cfg {
+				entry.task = applyTaskConfig(task, cfg)
+			}
 			s.applied[task.Code] = cfg
 			continue
 		}
-		if err := s.applyConfig(ctx, cfg); err != nil {
+		if err := s.applyConfig(task, cfg); err != nil {
 			// Invalid configuration must not leave an old enabled timer running.
-			s.removeScheduled(task.Code)
-			delete(s.applied, task.Code)
+			delete(s.scheduled, task.Code)
+			s.applied[task.Code] = cfg
 			refreshErr = errors.Join(refreshErr, fmt.Errorf("schedule %s: %w", task.Code, err))
 		}
 	}
@@ -172,39 +163,23 @@ func sameExecutionConfig(a, b taskConfig) bool {
 	return a == b
 }
 
-func validateConfig(cfg taskConfig) error {
+func validateConfig(cfg taskConfig) (triggerSchedule, error) {
 	if cfg.Mode != ModeNormal && cfg.Mode != ModeOnce && cfg.Mode != ModeTimes {
-		return fmt.Errorf("invalid schedule mode %q", cfg.Mode)
+		return triggerSchedule{}, fmt.Errorf("invalid schedule mode %q", cfg.Mode)
 	}
 	if cfg.Mode == ModeTimes && cfg.Times <= 0 {
-		return fmt.Errorf("指定次数必须大于 0")
+		return triggerSchedule{}, fmt.Errorf("指定次数必须大于 0")
 	}
 	if cfg.MaxRuntimeSeconds <= 0 {
-		return fmt.Errorf("最长运行时间必须大于 0")
+		return triggerSchedule{}, fmt.Errorf("最长运行时间必须大于 0")
 	}
 	if err := ValidateRunWindow(cfg.RunWindowStart, cfg.RunWindowEnd); err != nil {
-		return err
+		return triggerSchedule{}, err
 	}
-	// Use the same parser for distributed execution and administrative validation.
-	// This also rejects invalid steps and nonpositive intervals before gcron sees them.
-	if _, err := parseTriggerSchedule(cfg.Cron); err != nil {
-		return err
-	}
-	if cfg.SingleNode {
-		return nil
-	}
-	// Every-node timers retain GoFrame scheduling and syntax validation.
-	cron := gcron.New()
-	cron.Stop()
-	defer cron.Close()
-	entry, err := cron.Add(context.Background(), cfg.Cron, func(context.Context) {})
-	if err != nil {
-		return err
-	}
-	cron.Remove(entry.Name)
-	return nil
+	return parseTriggerSchedule(cfg.Cron, cfg.SingleNode)
 }
 
 func Validate(cron, mode string, times, maxRuntime int) error {
-	return validateConfig(taskConfig{Cron: cron, Mode: mode, Times: times, MaxRuntimeSeconds: maxRuntime})
+	_, err := validateConfig(taskConfig{Cron: cron, Mode: mode, Times: times, MaxRuntimeSeconds: maxRuntime})
+	return err
 }

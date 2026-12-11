@@ -7,13 +7,12 @@ import (
 	"time"
 
 	"github.com/gogf/gf/v2/frame/g"
-	"github.com/gogf/gf/v2/os/gcron"
 	"github.com/gogf/gf/v2/os/gtime"
 
+	appconfig "github.com/happyqu/gfcraft/config"
 	"github.com/happyqu/gfcraft/internal/dao"
 	"github.com/happyqu/gfcraft/redislock"
 	"github.com/happyqu/gfcraft/utils/exception"
-	appconfig "github.com/happyqu/gfcraft/config"
 )
 
 func Start(ctx context.Context) error {
@@ -38,8 +37,8 @@ func (s *Scheduler) PrepareExecution(ctx context.Context) error {
 	return nil
 }
 
-func (s *Scheduler) Start(ctx context.Context) (err error) {
-	if err = s.PrepareExecution(ctx); err != nil {
+func (s *Scheduler) Start(ctx context.Context) error {
+	if err := s.PrepareExecution(ctx); err != nil {
 		return err
 	}
 	if !s.beginWork() {
@@ -49,23 +48,11 @@ func (s *Scheduler) Start(ctx context.Context) (err error) {
 	if !s.config.Enabled {
 		return exception.Error("schedule.enabled=false: executor is disabled")
 	}
-	s.cron.Stop()
-	defer func() {
-		if err != nil {
-			s.refreshMu.Lock()
-			defer s.refreshMu.Unlock()
-			for _, entry := range s.cron.Entries() {
-				s.cron.Remove(entry.Name)
-			}
-			clear(s.scheduled)
-			s.cron.Close()
-		}
-	}()
-	// Fail before opening timers if deployment has not created the queue table.
-	if _, err = dao.SysScheduleRequest.Ctx(ctx).Count(); err != nil {
+	// Check that the queue exists without counting its history.
+	if _, err := dao.SysScheduleRequest.Ctx(ctx).Value("id"); err != nil {
 		return err
 	}
-	if err = s.refresh(ctx); err != nil {
+	if err := s.refresh(ctx); err != nil {
 		return err
 	}
 	pollCtx, cancel := context.WithCancel(ctx)
@@ -76,96 +63,36 @@ func (s *Scheduler) Start(ctx context.Context) (err error) {
 		return exception.Error("schedule startup cancelled")
 	}
 	s.pollCancel = cancel
-	s.work.Add(1)
-	s.cron.Start()
+	s.work.Add(2)
 	s.lifecycle.Unlock()
 	go s.poll(pollCtx)
+	go s.clock(pollCtx)
 	return nil
 }
 
-func (s *Scheduler) applyConfig(ctx context.Context, cfg taskConfig) error {
-	base, ok := s.Task(cfg.Code)
-	if !ok {
-		return exception.Errorf("计划任务不存在: %s", cfg.Code)
-	}
-	if err := validateConfig(cfg); err != nil {
+// applyConfig is called with refreshMu held.
+func (s *Scheduler) applyConfig(base Task, cfg taskConfig) error {
+	schedule, err := validateConfig(cfg)
+	if err != nil {
 		return err
 	}
-	task := applyTaskConfig(base, cfg)
-	s.removeScheduled(task.Code)
-	if task.Enabled && !limitedRunsExhausted(cfg) {
-		pattern := task.Cron
-		var schedule triggerSchedule
-		var lastTick time.Time
-		var entry *gcron.Entry
+	delete(s.scheduled, base.Code)
+	if cfg.Enabled {
+		task := applyTaskConfig(base, cfg)
+		registeredAt := time.Now().Truncate(time.Second)
+		if !task.SingleNode {
+			schedule.phase = registeredAt.Unix()
+		}
 		remaining := -1
-		times := -1
-		// Independent, non-persisted timers still count actual eligible callbacks.
 		if limit := limitedRunMax(task.Mode, task.Times); cfg.LimitedRunGeneration == 0 && limit > 0 {
-			times = limit
+			remaining = limit
 		}
-		if task.SingleNode {
-			var err error
-			schedule, err = parseTriggerSchedule(task.Cron)
-			if err != nil {
-				return err
-			}
-			// gcron does not expose its matched occurrence. Wake every second and
-			// choose the distributed occurrence ourselves from one clock sample.
-			pattern = "* * * * * *"
-			remaining, times = times, -1
+		s.scheduled[base.Code] = &scheduledTask{
+			task: task, schedule: schedule, generation: cfg.LimitedRunGeneration,
+			lastTick: registeredAt, remaining: remaining,
 		}
-		// Keep the callback alive for the actual job so gcron singleton semantics
-		// and its waiter cover the handler rather than a detached goroutine.
-		job := func(jobCtx context.Context) {
-			// Capture before waiting for refresh or concurrency admission.
-			triggeredAt := time.Now()
-			if task.SingleNode {
-				var due bool
-				triggeredAt, due = schedule.occurrence(triggeredAt)
-				if !due {
-					return
-				}
-			}
-			// Refresh descriptive fields without replacing the timer or its counters.
-			s.refreshMu.Lock()
-			latest, ok := s.applied[task.Code]
-			if s.scheduled[task.Code] != entry || !ok || !sameExecutionConfig(cfg, latest) || limitedRunsExhausted(latest) {
-				s.refreshMu.Unlock()
-				return
-			}
-			if task.SingleNode {
-				if !triggeredAt.After(lastTick) || remaining == 0 {
-					s.refreshMu.Unlock()
-					return
-				}
-				lastTick = triggeredAt
-				if remaining > 0 {
-					remaining--
-				}
-			}
-			current := applyTaskConfig(base, latest)
-			// Non-persisted limited timers count due occurrences rather than wakeups.
-			if task.SingleNode && remaining == 0 {
-				entry.Close()
-			}
-			s.refreshMu.Unlock()
-			if cfg.LimitedRunGeneration != 0 && limitedRunMax(task.Mode, task.Times) > 0 {
-				jobCtx = context.WithValue(jobCtx, limitedRunGenerationKey{}, cfg.LimitedRunGeneration)
-			}
-			s.dispatchSyncAt(jobCtx, current, TriggerSchedule, triggeredAt)
-		}
-		// Pass singleton at construction for every mode, including limited runs.
-		// 省略名称，由当前 cron 生成唯一名称。旧回调结束时会按名称清理，
-		// 因此不能在重载时复用任务编码，否则可能移除新注册。
-		var err error
-		entry, err = s.cron.AddEntry(ctx, pattern, job, times, task.NoOverlap)
-		if err != nil {
-			return err
-		}
-		s.scheduled[task.Code] = entry
 	}
-	s.applied[cfg.Code] = cfg
+	s.applied[base.Code] = cfg
 	return nil
 }
 
@@ -183,7 +110,7 @@ func (s *Scheduler) RunNow(ctx context.Context, code string) error {
 	if !ok {
 		return exception.Errorf("计划任务不存在: %s", code)
 	}
-	configs, err := s.LoadTaskConfigs(ctx)
+	configs, err := loadTaskConfigs(dao.SysScheduleTask.Ctx(ctx).Where("code", code))
 	if err != nil {
 		return err
 	}
@@ -191,7 +118,7 @@ func (s *Scheduler) RunNow(ctx context.Context, code string) error {
 	if !ok {
 		return exception.Errorf("任务配置不存在: %s; run schedule:sync", code)
 	}
-	if err := validateConfig(cfg); err != nil {
+	if _, err := validateConfig(cfg); err != nil {
 		return err
 	}
 	task := applyTaskConfig(base, cfg)
@@ -216,6 +143,10 @@ func (s *Scheduler) dispatchSyncAt(ctx context.Context, task Task, trigger strin
 		return runResult{status: StatusSkipped, message: "shutting_down"}
 	}
 	defer s.work.Done()
+	return s.dispatch(ctx, task, trigger, triggeredAt)
+}
+
+func (s *Scheduler) dispatch(ctx context.Context, task Task, trigger string, triggeredAt time.Time) runResult {
 	result, ok := s.prepareDispatch(ctx, task, trigger)
 	if !ok {
 		s.recordResult(ctx, task, trigger, time.Now(), result)
@@ -395,7 +326,7 @@ func (s *Scheduler) acquireSlot(ctx context.Context, task Task) bool {
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, s.config.BusyWaitTimeout)
 	defer cancel()
-	if !task.Critical {
+	if s.normalSem != nil && !task.Critical {
 		select {
 		case s.normalSem <- struct{}{}:
 		case <-waitCtx.Done():
@@ -410,7 +341,7 @@ func (s *Scheduler) acquireSlot(ctx context.Context, task Task) bool {
 		}
 		return true
 	case <-waitCtx.Done():
-		if !task.Critical {
+		if s.normalSem != nil && !task.Critical {
 			<-s.normalSem
 		}
 		return false
@@ -418,7 +349,7 @@ func (s *Scheduler) acquireSlot(ctx context.Context, task Task) bool {
 }
 
 func (s *Scheduler) tryAcquireSlot(task Task) bool {
-	if !task.Critical {
+	if s.normalSem != nil && !task.Critical {
 		select {
 		case s.normalSem <- struct{}{}:
 		default:
@@ -429,7 +360,7 @@ func (s *Scheduler) tryAcquireSlot(task Task) bool {
 	case s.sem <- struct{}{}:
 		return true
 	default:
-		if !task.Critical {
+		if s.normalSem != nil && !task.Critical {
 			<-s.normalSem
 		}
 		return false
@@ -438,7 +369,7 @@ func (s *Scheduler) tryAcquireSlot(task Task) bool {
 
 func (s *Scheduler) releaseSlot(task Task) {
 	<-s.sem
-	if !task.Critical {
+	if s.normalSem != nil && !task.Critical {
 		<-s.normalSem
 	}
 }
@@ -463,7 +394,7 @@ func loadRuntimeConfig(ctx context.Context) RuntimeConfig {
 	return RuntimeConfig{
 		Enabled:          enabled,
 		MaxConcurrent:    maxConcurrent,
-		CriticalReserved: g.Cfg().MustGet(ctx, "schedule.criticalReserved", 1).Int(),
+		CriticalReserved: g.Cfg().MustGet(ctx, "schedule.criticalReserved", 0).Int(),
 		WhenBusy:         whenBusy,
 		BusyWaitTimeout:  busyWaitTimeout,
 	}

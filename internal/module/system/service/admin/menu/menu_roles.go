@@ -90,7 +90,8 @@ func AssignRoles(ctx context.Context, req *v1.MenuAssignRolesReq) (res *v1.MenuA
 
 	if err := access.CheckOperation(ctx, "admin:sys:menu:update"); err != nil {
 		return nil, err
-	}	var menu *entity.SysMenu
+	}
+	var menu *entity.SysMenu
 	if err := dao.SysMenu.Ctx(ctx).Where("id", req.Id).Scan(&menu); err != nil {
 		return nil, err
 	}

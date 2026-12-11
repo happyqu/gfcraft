@@ -29,7 +29,7 @@ func limitedRunsExhausted(cfg taskConfig) bool {
 }
 
 // 领取发生在处理器调用前，失败、超时及进程退出都不返还次数。
-// 当前执行代次由 resetLimitedRunGeneration 在配置变更时推进，旧定时器不能领取新代次。
+// 保存执行配置及手动重置会推进代次，旧定时器不能领取新代次。
 func claimLimitedRun(ctx context.Context, code string, generation uint64, limit int) (bool, error) {
 	if generation == 0 || limit <= 0 {
 		return false, nil
@@ -49,9 +49,6 @@ func claimLimitedRun(ctx context.Context, code string, generation uint64, limit 
 }
 
 // ResetLimitedRun 推进代次并清零已领取次数，使计入次数的任务重新可用。
-//
-// 早期版本由数据库触发器在 UPDATE 时隐式完成；触发器会限制云数据库能力且难以排查，
-// 现改为显式调用：修改执行配置（后台页面、schedule:sync）或手动重置时触发。
 func (s *Scheduler) ResetLimitedRun(ctx context.Context, code string) error {
 	return resetLimitedRunGeneration(ctx, code)
 }

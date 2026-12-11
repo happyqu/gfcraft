@@ -307,7 +307,7 @@ func TestRunWindowBoundaries(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := taskConfig{Cron: "0 * * * * *", Mode: ModeNormal, MaxRuntimeSeconds: 30, RunWindowStart: "9:00"}
-	if err := validateConfig(cfg); err == nil {
+	if _, err := validateConfig(cfg); err == nil {
 		t.Fatal("invalid window accepted by executor validation")
 	}
 }
@@ -339,7 +339,7 @@ func TestDistributedCalendarOccurrenceDeduplication(t *testing.T) {
 	b.SetRedisLockGroup(group)
 	runs := 0
 	task := normalizeTask(Task{Code: "calendar", Enabled: true, SingleNode: true, Handler: func(context.Context) error { runs++; return nil }})
-	schedule, err := parseTriggerSchedule(task.Cron)
+	schedule, err := parseTriggerSchedule(task.Cron, task.SingleNode)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,7 +379,7 @@ func TestStaleDistributedOccurrenceIsNotReplayed(t *testing.T) {
 		t.Error("stale occurrence executed")
 		return nil
 	}})
-	at := time.Now().Add(-s.config.BusyWaitTimeout-time.Minute-time.Second)
+	at := time.Now().Add(-s.config.BusyWaitTimeout - time.Minute - time.Second)
 	if result := s.dispatchSyncAt(context.Background(), task, TriggerSchedule, at); result.message != "stale_trigger" {
 		t.Fatalf("stale result: %+v", result)
 	}
