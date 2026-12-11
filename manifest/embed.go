@@ -10,8 +10,8 @@ import "embed"
 //
 //	config/config.<env>.yaml.example
 //	casbin/model.conf
-//	hack/
+//	hack/config.yaml.tmpl、hack/hack-cli.mk、hack/hack.mk、hack/.gitignore
 //	main.go.tmpl 和 Makefile
 //
-//go:embed config/*.yaml.example casbin/model.conf hack hack/.gitignore main.go.tmpl Makefile
+//go:embed config/*.yaml.example casbin/model.conf hack/config.yaml.tmpl hack/hack-cli.mk hack/hack.mk hack/.gitignore main.go.tmpl Makefile
 var FS embed.FS

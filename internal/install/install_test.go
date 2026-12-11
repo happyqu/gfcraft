@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/happyqu/gfcraft/config"
+	"github.com/happyqu/gfcraft/manifest"
 	"gopkg.in/yaml.v3"
 )
 
@@ -46,6 +47,16 @@ func TestRunCreatesRequiredFiles(t *testing.T) {
 	}
 	if result.Env != "local" {
 		t.Fatalf("env = %q, want local", result.Env)
+	}
+}
+
+// TestHackTemplatesAreEmbedded 防止模板因目录级 .gitignore 未进入发布模块，
+// 依赖方执行 install 时才在运行时暴露缺文件。
+func TestHackTemplatesAreEmbedded(t *testing.T) {
+	for _, template := range hackTemplates {
+		if _, err := manifest.FS.ReadFile(template.source); err != nil {
+			t.Fatalf("hack template %s must be embedded: %v", template.source, err)
+		}
 	}
 }
 

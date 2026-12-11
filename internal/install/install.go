@@ -23,7 +23,19 @@ const (
 	HackConfigPath = "hack/config.yaml"
 )
 
-var hackTemplates = []string{HackConfigPath, "hack/hack-cli.mk", "hack/hack.mk"}
+// hackTemplates 同时记录嵌入模板和落地路径。
+// config 模板不能命名为 hack/config.yaml，否则会被 manifest/hack/.gitignore
+// 排除在 Git 与 Go 模块之外，导致依赖方运行时缺少嵌入文件。
+type hackTemplate struct {
+	source string
+	target string
+}
+
+var hackTemplates = []hackTemplate{
+	{source: "hack/config.yaml.tmpl", target: HackConfigPath},
+	{source: "hack/hack-cli.mk", target: "hack/hack-cli.mk"},
+	{source: "hack/hack.mk", target: "hack/hack.mk"},
+}
 
 // Options 描述一次安装请求。
 type Options struct {
@@ -96,8 +108,8 @@ func PlanInstall(options Options) Plan {
 		}
 	}
 	if options.ResetHack {
-		for _, name := range hackTemplates {
-			relative := filepath.FromSlash(name)
+		for _, template := range hackTemplates {
+			relative := filepath.FromSlash(template.target)
 			if _, err := os.Stat(filepath.Join(options.Root, relative)); err == nil {
 				plan.OverwritePaths = append(plan.OverwritePaths, relative)
 			}
@@ -193,8 +205,12 @@ func Run(options Options) (Result, error) {
 	templates := []templateFile{
 		{"casbin/model.conf", filepath.Join(CasbinDir, "model.conf"), options.Force},
 	}
-	for _, name := range hackTemplates {
-		templates = append(templates, templateFile{name, filepath.FromSlash(name), options.ResetHack})
+	for _, template := range hackTemplates {
+		templates = append(templates, templateFile{
+			template.source,
+			filepath.FromSlash(template.target),
+			options.ResetHack,
+		})
 	}
 	templates = append(templates,
 		templateFile{"hack/.gitignore", "hack/.gitignore", false},

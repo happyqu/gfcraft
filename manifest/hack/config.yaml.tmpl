@@ -1,0 +1,21 @@
+# GoFrame CLI 配置（gf gen dao 等命令读取本文件）。
+#
+# 修改数据库连接后，在包含 go.mod 的项目目录执行 gf gen dao。
+#
+# 框架自带的系统表由 GFCraft 维护（internal/dao、internal/model 随框架发布），
+# 业务表重新生成 DAO 时必须排除它们，避免覆盖/冲突。
+#   sys_*       —— 系统表：sys_user、sys_role、sys_menu、sys_permission、
+#                  sys_user_role、sys_role_menu、sys_operation_log、
+#                  sys_login_ip_rule、sys_schedule_task、sys_schedule_request、
+#                  sys_schedule_log、sys_menu_sync、sys_schema_migration 等
+#   casbin_rule —— 权限策略表
+gfcli:
+  gen:
+    dao:
+      # 按实际数据库修改 link（本框架使用 MySQL 驱动）。
+      - link: "mysql:user:password@tcp(127.0.0.1:3306)/myapp?loc=Local&parseTime=true&charset=utf8mb4"
+        # 输出到业务项目的 internal/ 下。
+        path: "./internal"
+        descriptionTag: true
+        noModelTag: false
+        tablesEx: "sys_*,casbin_rule"
