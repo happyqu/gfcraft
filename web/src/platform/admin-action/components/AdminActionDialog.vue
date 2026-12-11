@@ -5,7 +5,8 @@
     :width="dialogWidth"
     class="admin-action-dialog"
     center
-    @close="handleClose"
+    @close="visibleModel = false"
+    @closed="handleClosed"
   >
     <AdminResourceForm
       :ref="setFormRef"
@@ -59,7 +60,7 @@ const props = defineProps({
     type: String,
     default: '500px'
   },
-  handleClose: Function,
+  handleClosed: Function,
   handleSubmit: Function,
   getUploadAction: Function,
   getFormFieldProps: Function,

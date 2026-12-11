@@ -434,6 +434,38 @@ test('action submit stops after resource switches during validation, confirmatio
   }
 })
 
+test('closing an action dialog stops submission and keeps the form until the animation ends', async () => {
+  const validation = deferred()
+  let submissions = 0
+  let cleared = 0
+  const module = await loadComposable('useAdminResourceForm.js', {
+    ...actionApi,
+    runAdminxAction: async () => { submissions++ }
+  })
+  const fixture = actionFixture()
+  const action = { name: 'edit', form: { fields: fixture.actionFormFields.value } }
+  const row = { id: 7 }
+  fixture.currentAction.value = action
+  fixture.currentActionRow.value = row
+  fixture.actionContext.value = { isCurrent: () => true }
+  fixture.actionFormRef.value = { validate: () => validation.promise, clearValidate: () => { cleared++ } }
+  const form = module.useAdminResourceForm(fixture)
+
+  const pending = form.handleActionSubmit()
+  form.handleActionDialogClose()
+  validation.resolve()
+  await pending
+  assert.equal(submissions, 0)
+  assert.equal(fixture.currentAction.value, action)
+  assert.equal(fixture.currentActionRow.value, row)
+  assert.equal(cleared, 0)
+
+  form.handleActionDialogClosed()
+  assert.equal(fixture.currentAction.value, null)
+  assert.equal(fixture.currentActionRow.value, null)
+  assert.equal(cleared, 1)
+})
+
 test('old action completion cannot close or unlock a newer action dialog', async () => {
   const response = deferred(), calls = []
   let loads = 0

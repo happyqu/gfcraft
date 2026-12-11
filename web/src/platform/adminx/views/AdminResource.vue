@@ -109,6 +109,7 @@
       :handle-dialog-close="handleDialogClose"
       :handle-submit="handleSubmit"
       :handle-action-dialog-close="handleActionDialogClose"
+      :handle-action-dialog-closed="handleActionDialogClosed"
       :handle-action-submit="handleActionSubmit"
       @clear-external-frame="clearExternalFrame"
       :get-upload-action="getUploadAction"
@@ -242,6 +243,7 @@ const {
   handleBatchAction,
   handleActionSubmit,
   handleActionDialogClose,
+  handleActionDialogClosed,
   clearExternalFrame,
   handleSubmit,
   handleDialogClose,

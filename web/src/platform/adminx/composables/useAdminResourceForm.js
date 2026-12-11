@@ -317,6 +317,10 @@ export function useAdminResourceForm({
   const handleActionDialogClose = () => {
     actionContext.value = null
     actionSubmitting.value = false
+  }
+
+  const handleActionDialogClosed = () => {
+    if (actionContext.value) return
     actionFormRef.value?.clearValidate()
     currentAction.value = null
     currentActionRow.value = null
@@ -379,6 +383,7 @@ export function useAdminResourceForm({
   return {
     actionFormRules,
     handleActionDialogClose,
+    handleActionDialogClosed,
     handleActionSubmit,
     handleCreate,
     handleDelete,

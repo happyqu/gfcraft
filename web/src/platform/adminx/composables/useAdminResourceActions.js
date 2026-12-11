@@ -240,8 +240,6 @@ export function useAdminResourceActions({
   }
 
   async function openActionForm(action, row, context) {
-    currentAction.value = action
-    currentActionRow.value = row
     actionContext.value = null
     actionDialogVisible.value = false
     resetActionFormModel(action, row)
@@ -251,6 +249,8 @@ export function useAdminResourceActions({
     await loadSelectOptionFields(action.form.fields, nextModel, 'action', { preserveValue: true, isCurrent: context.isCurrent })
     if (!context.isCurrent()) return
     Object.assign(actionFormModel, nextModel)
+    currentAction.value = action
+    currentActionRow.value = row
     actionContext.value = { ...context, ids, filters }
     actionDialogVisible.value = true
   }

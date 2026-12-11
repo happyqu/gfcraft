@@ -75,6 +75,7 @@
     align-center
     center
     @close="handleActionDialogClose"
+    @closed="handleActionDialogClosed"
   >
     <AdminResourceForm
       :ref="el => setFormRef('actionFormRef', el)"
@@ -208,6 +209,7 @@ const props = defineProps({
   handleDialogClose: Function,
   handleSubmit: Function,
   handleActionDialogClose: Function,
+  handleActionDialogClosed: Function,
   handleActionSubmit: Function,
   getUploadAction: Function,
   getFormFieldProps: Function,

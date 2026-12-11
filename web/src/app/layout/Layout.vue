@@ -248,7 +248,7 @@
       :submitting="actionSubmitting"
       :is-mobile="globalActionMobile"
       :dialog-width="globalActionDialogWidth"
-      :handle-close="actionForm.handleActionFormClose"
+      :handle-closed="actionForm.handleActionFormClosed"
       :handle-submit="handleGlobalActionSubmit"
       :get-upload-action="actionForm.getUploadAction"
       :get-form-field-props="actionForm.getFormFieldProps"

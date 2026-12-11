@@ -34,7 +34,8 @@ export function useAdminActionForm(options = {}) {
     syncStaticDependentOptions(action?.form?.fields || [])
   }
 
-  const handleActionFormClose = () => {
+  const handleActionFormClosed = () => {
+    if (actionFormVisible.value) return
     actionFormRef.value?.clearValidate()
     currentAction.value = null
   }
@@ -85,7 +86,7 @@ export function useAdminActionForm(options = {}) {
     visibleActionFormFields,
     actionFormRules,
     openActionForm,
-    handleActionFormClose,
+    handleActionFormClosed,
     buildActionPayload,
     getFieldOptions,
     getRemoteMethod,

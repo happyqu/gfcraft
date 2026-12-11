@@ -73,7 +73,7 @@ export function useGlobalActions({ refreshPage = () => {} } = {}) {
 
   const handleGlobalActionSubmit = async () => {
     const action = actionForm.currentAction.value
-    if (!action) {
+    if (!action || !actionForm.actionFormVisible.value) {
       return
     }
     try {
@@ -81,6 +81,7 @@ export function useGlobalActions({ refreshPage = () => {} } = {}) {
     } catch {
       return
     }
+    if (!actionForm.actionFormVisible.value || actionForm.currentAction.value !== action) return
     await submitGlobalAction(action, {
       payload: actionForm.buildActionPayload()
     })
