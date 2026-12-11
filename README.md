@@ -9,7 +9,7 @@
 
 - **可版本化升级**：框架以 Go 模块形式引入，系统表结构变更随版本发布，`migrate:up` 即可升级。
 - **配置型后台**：AdminX 用代码声明页面，自动产出列表、表单、详情、导出、上传与字段级权限。
-- **开箱即用**：`install` 一条命令生成配置与权限模型，无需手工复制模板。
+- **开箱即用**：`install` 生成业务入口、应用配置、权限模型与 GoFrame CLI 文件。
 - **可替换登录**：`LoginHandler` 可整体替换，支持任意请求体与多步认证（邮箱验证码、SSO 等）。
 - **内置基础设施**：会话、缓存、分布式锁、定时任务、对象存储、数据库迁移。
 
@@ -34,39 +34,17 @@ go mod init myapp
 go get github.com/happyqu/gfcraft@latest
 ```
 
-创建 `cmd/server/main.go`：
-
-```go
-package main
-
-import "github.com/happyqu/gfcraft"
-
-func main() {
-	gfcraft.Run()
-}
-```
-
-业务模块和应用级全局操作通过独立的注册函数声明：
-
-```go
-func main() {
-	shop.Register()
-	actions.Register()
-	gfcraft.Run()
-}
-```
-
-模块使用 `gfcraft.RegisterModule("shop")` 注册路由和任务；全局操作使用 `gfcraft.GlobalActions().Action(...)`。
-注册完成后再启动，不需要配置集合或启动参数。详见 [业务模块接入](docs/modules.md)。
-
 ### 2. 初始化
 
 ```bash
-go run ./cmd/server install
+go run github.com/happyqu/gfcraft/cmd/gfcraft install
 ```
 
-生成 `manifest/config/config.local.yaml`（含随机密码密钥）与 `manifest/casbin/model.conf`。
-该命令不连接数据库，可重复执行；`--force` 覆盖前会确认，且始终保留原密码密钥。
+安装会在 `go.mod` 同级生成 `main.go`、`Makefile` 和 `hack/`，并写入 `manifest/config/config.local.yaml` 与 `manifest/casbin/model.conf`。
+已有业务入口可在项目根目录运行 `go run main.go install` 补齐 `Makefile`、`hack/` 和应用配置。入口依赖同目录其他 Go 文件时，用 `go run . install`。
+要生成业务表 DAO，填写 `hack/config.yaml` 的数据库连接后运行 `gf gen dao` 或 `make dao`。该文件由生成的 `hack/.gitignore` 排除，不会进入 Git。
+`make dao` 在未安装 `gf` 时会按项目的 GoFrame 版本临时运行 CLI，Windows 不需要额外的下载脚本。
+业务模块在 `main.go` 中调用 `gfcraft.Run()` 前注册，详见 [业务模块接入](docs/modules.md)。
 
 ### 3. 配置并建库
 
@@ -80,11 +58,11 @@ mysql -e "CREATE DATABASE myapp DEFAULT CHARSET utf8mb4"
 ### 4. 初始化数据并启动
 
 ```bash
-go run ./cmd/server migrate:up                    # 建系统表
-go run ./cmd/server seed:system                   # 内置角色与权限
-go run ./cmd/server admin:create --username=admin # 创建超级管理员
-go run ./cmd/server menu:sync                     # 写入后台菜单
-go run ./cmd/server                               # 启动，默认 :8000
+go run . migrate:up                    # 建系统表
+go run . seed:system                   # 内置角色与权限
+go run . admin:create --username=admin # 创建超级管理员
+go run . menu:sync                     # 写入后台菜单
+go run .                               # 启动，默认 :8000
 ```
 
 ### 5. 前端
@@ -107,7 +85,7 @@ mountAdmin('#app', {})
 
 | 命令 | 说明 |
 | --- | --- |
-| `install` | 初始化项目：生成本地配置与权限模型 |
+| `install` | 初始化项目配置、权限模型和 GoFrame CLI 文件 |
 | `migrate:up` / `migrate:status` | 执行 / 查看数据库迁移 |
 | `migrate:baseline` | 接管已有数据库时登记基线 |
 | `seed:system` | 初始化内置角色与权限 |
@@ -147,14 +125,14 @@ mountAdmin('#app', { loginComponent: TwoStepLogin })
 
 ```
 gfcraft/
-├── cmd/            业务入口（由业务项目提供）
+├── cmd/gfcraft/    GFCraft 项目安装入口
 ├── adminx/         配置型后台引擎
 ├── api/            请求/响应结构
 ├── cache/          Redis 缓存封装
 ├── config/         配置加载与校验
 ├── handler/        HTTP 响应封装
 ├── internal/       系统模块、路由、迁移
-├── manifest/       配置模板、casbin 模型、菜单与迁移 SQL
+├── manifest/       项目模板、Casbin 模型、菜单与迁移 SQL
 ├── redislock/      分布式锁
 ├── schedule/       定时任务
 ├── storage/        通用文件存储与内置 local 驱动

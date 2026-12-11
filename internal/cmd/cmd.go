@@ -45,7 +45,7 @@ func init() {
 	cmds = append(cmds, newMenuCommands()...)
 	cmds = append(cmds, newScheduleCommands()...)
 	cmds = append(cmds, newDatabaseCommands()...)
-	cmds = append(cmds, newInstallCommand())
+	cmds = append(cmds, newInstallCommand(false))
 	cmds = append(cmds, newSystemCommands()...)
 	if err := Main.AddCommand(cmds...); err != nil {
 		panic(err)

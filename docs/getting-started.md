@@ -1,6 +1,6 @@
 # 快速开始
 
-本文从空的数据库开始，把 GFCraft 跑成一个可登录的后台。GFCraft 本身没有 `main` 包，业务项目需要先搭一个最小入口。
+本文从创建业务项目开始，把 GFCraft 跑成一个可登录的后台。
 
 ## 0. 前置条件
 
@@ -14,8 +14,9 @@
 业务项目是一个普通的 GoFrame 项目，在 `go.mod` 中引用框架：
 
 ```bash
-go mod edit -require=github.com/happyqu/gfcraft@vX.Y.Z
-go mod tidy
+mkdir myapp && cd myapp
+go mod init myapp
+go get github.com/happyqu/gfcraft@latest
 ```
 
 开发阶段也可以直接用 `replace` 指向本地仓库：
@@ -25,10 +26,18 @@ require github.com/happyqu/gfcraft v0.0.0
 replace github.com/happyqu/gfcraft => ../gfcraft
 ```
 
-## 2. 编写入口 main 包
+## 2. 安装项目并注册业务模块
+
+在 `go.mod` 所在目录执行：
+
+```bash
+go run github.com/happyqu/gfcraft/cmd/gfcraft install
+```
+
+安装生成与 `go.mod` 同级的 `main.go`、`Makefile`、`hack/` 和 `manifest/`。最小入口会调用 `gfcraft.Run()`。有业务模块时，在入口中添加注册代码：
 
 ```go
-// cmd/server/main.go
+// main.go
 package main
 
 import (
@@ -67,14 +76,10 @@ func Register() {
 
 ## 3. 准备配置
 
-配置由 `install` 命令自动生成，不需要手工复制模板：
+安装会生成 `manifest/config/config.local.yaml`（含随机密码密钥、仅配置本地存储）、
+`manifest/casbin/model.conf`，以及 `hack/config.yaml`、`hack/hack-cli.mk` 和 `hack/hack.mk`。详见 [命令行](commands.md#初始化项目)。
 
-```bash
-app install
-```
-
-它会落地 `manifest/config/config.local.yaml`（含随机密码密钥、仅配置本地存储）、
-`manifest/casbin/model.conf`。详见 [commands.md](commands.md#初始化项目)。
+生成业务表 DAO 时，在 `hack/config.yaml` 填写连接串，从项目根目录运行 `gf gen dao` 或 `make dao`。模板排除了 `sys_*` 和 `casbin_rule`。本地 `hack/config.yaml` 已被生成的 `hack/.gitignore` 排除，不要把真实连接串复制到示例或文档中。
 
 生成后只需确认数据库连接：
 
@@ -108,16 +113,16 @@ session:
 mysql -uroot -p -e "CREATE DATABASE myapp DEFAULT CHARSET utf8mb4"
 
 # 查看待执行迁移
-go run ./cmd/server migrate:status
+go run . migrate:status
 
 # 执行框架迁移（系统表结构，无任何示例数据）
-go run ./cmd/server migrate:up
+go run . migrate:up
 ```
 
 如果库里**已经有** `sys_user` 等系统表（例如接管存量库），不要执行 `migrate:up`，改用基线登记：
 
 ```bash
-go run ./cmd/server migrate:baseline
+go run . migrate:baseline
 ```
 
 基线模式会用临时参考表逐列、逐索引比对已有表结构，不一致直接报错，不修改任何数据。
@@ -126,10 +131,10 @@ go run ./cmd/server migrate:baseline
 
 ```bash
 # 补充内置角色（admin:administrator / admin:admin / admin:user）和超级管理员基础权限
-go run ./cmd/server seed:system
+go run . seed:system
 
 # 创建第一个超级管理员（密码交互输入，或通过环境变量）
-go run ./cmd/server admin:create --username=admin
+go run . admin:create --username=admin
 
 # 自动化部署时：
 export GFCRAFT_ADMIN_PASSWORD='...'   # Bash；Windows PowerShell 使用 $env:GFCRAFT_ADMIN_PASSWORD
@@ -142,8 +147,8 @@ export GFCRAFT_ADMIN_PASSWORD='...'   # Bash；Windows PowerShell 使用 $env:GF
 系统菜单随框架编译发布，需要写入数据库才能在后台显示：
 
 ```bash
-go run ./cmd/server menu:check    # 校验内置与业务菜单配置
-go run ./cmd/server menu:sync     # 写入缺失菜单
+go run . menu:check    # 校验内置与业务菜单配置
+go run . menu:sync     # 写入缺失菜单
 ```
 
 菜单同步只新增和更新配置里的展示字段，保留数据库中的菜单 ID 与角色关联；已存在且未变化的菜单保持原样。
@@ -151,9 +156,9 @@ go run ./cmd/server menu:sync     # 写入缺失菜单
 ## 7. 启动
 
 ```bash
-go run ./cmd/server serve        # 只启动 HTTP
-go run ./cmd/server              # 按 app.mode 启动（默认 all）
-go run ./cmd/server --mode=all   # 显式指定
+go run . serve        # 只启动 HTTP
+go run .              # 按 app.mode 启动（默认 all）
+go run . --mode=all   # 显式指定
 ```
 
 启动成功后 stderr 会打印一行：

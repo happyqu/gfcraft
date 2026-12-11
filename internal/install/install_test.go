@@ -31,16 +31,61 @@ func TestRunCreatesRequiredFiles(t *testing.T) {
 	for _, relative := range []string{
 		filepath.Join(ConfigDir, "config.local.yaml"),
 		filepath.Join(CasbinDir, "model.conf"),
+		filepath.FromSlash(HackConfigPath),
+		filepath.Join("hack", "hack-cli.mk"),
+		filepath.Join("hack", "hack.mk"),
+		filepath.Join("hack", ".gitignore"),
+		"Makefile",
 	} {
 		if _, err = os.Stat(filepath.Join(root, relative)); err != nil {
 			t.Fatalf("expected %s to exist: %v", relative, err)
 		}
 	}
-	if len(result.Created) != 2 {
-		t.Fatalf("created = %v, want 2 files", result.Created)
+	if len(result.Created) != 7 {
+		t.Fatalf("created = %v, want 7 files", result.Created)
 	}
 	if result.Env != "local" {
 		t.Fatalf("env = %q, want local", result.Env)
+	}
+}
+
+func TestBootstrapCreatesRootEntryAndMakefile(t *testing.T) {
+	root := t.TempDir()
+	options := Options{Root: root, Bootstrap: true}
+	if _, err := Run(options); err == nil {
+		t.Fatal("bootstrap without go.mod should fail")
+	}
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.com/myapp\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Run(options); err != nil {
+		t.Fatal(err)
+	}
+	for name, expected := range map[string]string{
+		"main.go":  "gfcraft.Run()",
+		"Makefile": "include ./hack/hack.mk",
+	} {
+		if content := readProject(t, root, name); !strings.Contains(content, expected) {
+			t.Fatalf("%s: missing %q", name, expected)
+		}
+		if err := os.WriteFile(filepath.Join(root, name), []byte("custom"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, "cmd")); !os.IsNotExist(err) {
+		t.Fatalf("expected no cmd directory in the business project: %v", err)
+	}
+	if info, err := os.Stat(filepath.Join(root, "internal")); err != nil || !info.IsDir() {
+		t.Fatalf("expected DAO output directory: %v", err)
+	}
+	options.Force = true
+	if _, err := Run(options); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"main.go", "Makefile"} {
+		if content := readProject(t, root, name); content != "custom" {
+			t.Fatalf("existing %s must be preserved on force install", name)
+		}
 	}
 }
 
@@ -89,7 +134,7 @@ func TestRunInjectsRandomPasswordKey(t *testing.T) {
 	if strings.Contains(keyA, "${APP_PASSWORD_KEY}") {
 		t.Fatal("password key placeholder must be replaced")
 	}
-	if !strings.Contains(keyA, `"base64:`){
+	if !strings.Contains(keyA, `"base64:`) {
 		t.Fatalf("password key must be quoted base64, got %q", keyA)
 	}
 	if !strings.HasSuffix(strings.TrimSpace(keyA), `"`) {
@@ -141,7 +186,7 @@ func TestRunSkipsExistingWithoutForce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if len(result.Skipped) != 2 || len(result.Created) != 0 {
+	if len(result.Skipped) != 7 || len(result.Created) != 0 {
 		t.Fatalf("skipped=%v created=%v", result.Skipped, result.Created)
 	}
 	if content := readProject(t, root, filepath.Join(ConfigDir, "config.local.yaml")); content != "custom: true\n" {
@@ -164,10 +209,53 @@ func TestRunForceOverwrites(t *testing.T) {
 		t.Fatalf("Run: %v", err)
 	}
 	if len(result.Overwritten) != 2 {
-		t.Fatalf("overwritten = %v, want 2", result.Overwritten)
+		t.Fatalf("overwritten = %v, want application config and casbin model", result.Overwritten)
 	}
 	if content := readProject(t, root, filepath.Join(ConfigDir, "config.local.yaml")); content == "custom: true\n" {
 		t.Fatal("force must overwrite existing config")
+	}
+}
+
+func TestForcePreservesHackAndResetHackOverwrites(t *testing.T) {
+	root := t.TempDir()
+	if _, err := Run(Options{Root: root}); err != nil {
+		t.Fatal(err)
+	}
+	edited := map[string]string{
+		HackConfigPath:     "custom: dao-config\n",
+		"hack/hack-cli.mk": "custom cli\n",
+		"hack/hack.mk":     "custom targets\n",
+		"hack/.gitignore":  "/custom.yaml\n",
+	}
+	for name, content := range edited {
+		path := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	result, err := Run(Options{Root: root, Force: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if containsPath(result.Overwritten, HackConfigPath) || containsPath(result.Overwritten, "hack/hack.mk") {
+		t.Fatalf("force must preserve shared hack files: %+v", result.Overwritten)
+	}
+	for name, content := range edited {
+		if got := readProject(t, root, filepath.FromSlash(name)); got != content {
+			t.Fatalf("force changed %s", name)
+		}
+	}
+
+	result, err = Run(Options{Root: root, ResetHack: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !containsPath(result.Overwritten, HackConfigPath) || !containsPath(result.Overwritten, "hack/hack.mk") {
+		t.Fatalf("reset-hack must recreate shared hack files: %+v", result.Overwritten)
+	}
+	if got := readProject(t, root, filepath.FromSlash("hack/.gitignore")); got != "/custom.yaml\n" {
+		t.Fatal("reset-hack must preserve the user's hack/.gitignore")
 	}
 }
 
@@ -269,13 +357,24 @@ func TestPlanInstallDetectsOverwrite(t *testing.T) {
 		t.Fatal("skipping must not require confirmation")
 	}
 
-	// 已有配置且开启 force：需要确认。
+	// 已有应用配置且开启 force：需要确认。
 	plan := PlanInstall(Options{Root: root, Force: true})
 	if !plan.RequiresConfirmation() {
 		t.Fatal("force overwrite of existing config must require confirmation")
 	}
 	if plan.ConfigPath == "" {
 		t.Fatal("plan must report the affected config path")
+	}
+	if len(plan.OverwritePaths) != 2 || !containsPath(plan.OverwritePaths, filepath.Join(CasbinDir, "model.conf")) {
+		t.Fatalf("force plan must report config and casbin model: %+v", plan)
+	}
+	// 安装其他环境不会改动共享 hack 配置。
+	if plan := PlanInstall(Options{Root: root, Env: "prod", Force: true}); containsPath(plan.OverwritePaths, HackConfigPath) {
+		t.Fatalf("force install for a new environment must preserve hack files: %+v", plan)
+	}
+	// 只有显式 reset-hack 才确认覆盖共享文件。
+	if plan := PlanInstall(Options{Root: root, ResetHack: true}); !plan.RequiresConfirmation() || len(plan.OverwritePaths) != 3 {
+		t.Fatalf("reset-hack must confirm overwriting existing hack files: %+v", plan)
 	}
 }
 
@@ -309,12 +408,12 @@ func TestExistingPasswordKeyMissingFile(t *testing.T) {
 
 func TestSanitizeAppName(t *testing.T) {
 	tests := map[string]string{
-		"my.app":      "my_app",
-		"my app":      "my_app",
-		"already-ok":  "already-ok",
-		"___edge___":  "edge",
+		"my.app":     "my_app",
+		"my app":     "my_app",
+		"already-ok": "already-ok",
+		"___edge___": "edge",
 		"中文项目":       "",
-		"a..b":        "a_b",
+		"a..b":       "a_b",
 	}
 	for input, want := range tests {
 		if got := sanitizeAppName(input); got != want {
@@ -332,4 +431,13 @@ func extractLine(t *testing.T, content, prefix string) string {
 	}
 	t.Fatalf("line starting with %q not found", prefix)
 	return ""
+}
+
+func containsPath(paths []string, want string) bool {
+	for _, path := range paths {
+		if filepath.ToSlash(path) == filepath.ToSlash(want) {
+			return true
+		}
+	}
+	return false
 }

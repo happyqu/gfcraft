@@ -21,22 +21,24 @@ GFCraft 是基于 GoFrame v2 的模块化全栈开发套件：提供可版本化
 ## 快速开始（TL;DR）
 
 ```bash
-# 1. 准备配置（仓库内配置文件不入库，按 example 复制）
-cp manifest/config/config.local.yaml.example manifest/config/config.local.yaml
+# 1. 在业务项目目录初始化
+go mod init myapp
+go get github.com/happyqu/gfcraft@latest
+go run github.com/happyqu/gfcraft/cmd/gfcraft install
 
-# 2. 建库、执行框架迁移、补充内置角色、创建超级管理员
-go run ./cmd/<你的入口> migrate:up
-go run ./cmd/<你的入口> seed:system
-go run ./cmd/<你的入口> admin:create --username=admin
+# 2. 建库并设置 DB_DSN 后，执行框架迁移、补充内置角色、创建超级管理员
+go run . migrate:up
+go run . seed:system
+go run . admin:create --username=admin
 
 # 3. 启动（默认 app.mode=all）
-go run ./cmd/<你的入口>
+go run .
 
 # 4. 前端
 cd web && npm ci && npm run dev
 ```
 
-本仓库**不包含可直接运行的 `main` 包**：框架以 Go 模块形式被业务项目引用，业务项目在自己的 `main` 包中调用 `gfcraft.Run(...)`。完整步骤见 [getting-started.md](getting-started.md)。
+业务项目在根目录的 `main.go` 中调用 `gfcraft.Run()`。完整步骤见 [getting-started.md](getting-started.md)。
 
 ## 约定阅读顺序
 

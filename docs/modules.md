@@ -16,7 +16,7 @@ func Register() {
 ```
 
 ```go
-// cmd/server/main.go
+// main.go
 func main() {
 	shop.Register()
 	member.Register()

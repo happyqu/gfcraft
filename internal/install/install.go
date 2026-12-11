@@ -18,9 +18,12 @@ import (
 
 // 落地位置与 docs 中的约定一致。
 const (
-	ConfigDir = "manifest/config"
-	CasbinDir = "manifest/casbin"
+	ConfigDir      = "manifest/config"
+	CasbinDir      = "manifest/casbin"
+	HackConfigPath = "hack/config.yaml"
 )
+
+var hackTemplates = []string{HackConfigPath, "hack/hack-cli.mk", "hack/hack.mk"}
 
 // Options 描述一次安装请求。
 type Options struct {
@@ -30,8 +33,12 @@ type Options struct {
 	Env string
 	// AppName 写入 app.app_name，默认取根目录名；模板的 Redis 前缀引用该值。
 	AppName string
-	// Force 覆盖已存在的文件。
+	// Force 覆盖当前环境的应用配置和权限模型。
 	Force bool
+	// ResetHack 覆盖已存在的 GoFrame CLI 文件；应用配置由 Force 单独控制。
+	ResetHack bool
+	// Bootstrap 在包含 go.mod 的目录生成业务入口。
+	Bootstrap bool
 }
 
 // Result 汇总本次安装产生的结果。
@@ -53,27 +60,22 @@ type Result struct {
 	PreservedPasswordKey bool
 }
 
-// Plan 列出待覆盖的含状态文件，供调用方在强制覆盖前确认。
-//
-// 只有配置文件属于"含用户修改"的状态文件；casbin 模型与迁移目录占位
-// 属于可再生成的模板，覆盖无副作用。
+// Plan 列出待覆盖的配置文件，供调用方在强制覆盖前确认。
 type Plan struct {
 	// Root 项目根目录。
 	Root string
 	// Env 目标环境。
 	Env string
-	// OverwriteConfig 为 true 表示目标配置文件已存在。
-	OverwriteConfig bool
 	// Force 表示本次安装会覆盖已存在的文件。
 	Force bool
-	// ConfigPath 受影响的配置文件（相对 Root）。
+	// ConfigPath 主配置文件（相对 Root）。
 	ConfigPath string
+	// OverwritePaths 已存在的应用配置和 GoFrame CLI 文件（相对 Root）。
+	OverwritePaths []string
 }
 
-// RequiresConfirmation 返回 true 表示强制覆盖会丢弃已有配置内容。
-// 只有同时满足"文件已存在"与"本次确实要覆盖"时才需要确认；
-// 未开启 force 时会跳过写入，无需打扰用户。
-func (p Plan) RequiresConfirmation() bool { return p.OverwriteConfig && p.Force }
+// RequiresConfirmation 返回 true 表示本次安装会覆盖已有文件。
+func (p Plan) RequiresConfirmation() bool { return len(p.OverwritePaths) > 0 }
 
 // PlanInstall 在不写磁盘的前提下判断本次安装会影响哪些文件。
 func PlanInstall(options Options) Plan {
@@ -86,8 +88,20 @@ func PlanInstall(options Options) Plan {
 	if options.Root == "" {
 		return plan
 	}
-	if _, err := os.Stat(filepath.Join(options.Root, configRel)); err == nil {
-		plan.OverwriteConfig = true
+	if options.Force {
+		for _, name := range []string{configRel, filepath.Join(CasbinDir, "model.conf")} {
+			if _, err := os.Stat(filepath.Join(options.Root, name)); err == nil {
+				plan.OverwritePaths = append(plan.OverwritePaths, name)
+			}
+		}
+	}
+	if options.ResetHack {
+		for _, name := range hackTemplates {
+			relative := filepath.FromSlash(name)
+			if _, err := os.Stat(filepath.Join(options.Root, relative)); err == nil {
+				plan.OverwritePaths = append(plan.OverwritePaths, relative)
+			}
+		}
 	}
 	return plan
 }
@@ -113,6 +127,12 @@ func Run(options Options) (Result, error) {
 	absoluteRoot, err := filepath.Abs(root)
 	if err != nil {
 		return Result{}, fmt.Errorf("resolve root: %w", err)
+	}
+	if options.Bootstrap {
+		modulePath := filepath.Join(absoluteRoot, "go.mod")
+		if info, err := os.Stat(modulePath); err != nil || !info.Mode().IsRegular() {
+			return Result{}, fmt.Errorf("在包含 go.mod 的业务项目目录执行安装；新项目请先运行 go mod init")
+		}
 	}
 
 	appName := strings.TrimSpace(options.AppName)
@@ -161,17 +181,39 @@ func Run(options Options) (Result, error) {
 	result.record(action, configRel)
 	result.ConfigPath = configRel
 
-	// 2. Casbin 权限模型：启动必需。
-	casbinRel := filepath.Join(CasbinDir, "model.conf")
-	casbinBody, err := manifest.FS.ReadFile("casbin/model.conf")
-	if err != nil {
-		return Result{}, fmt.Errorf("read embedded casbin model: %w", err)
+	// GoFrame CLI 要求 DAO 配置的输出目录已经存在。
+	if err := os.MkdirAll(filepath.Join(absoluteRoot, "internal"), 0o755); err != nil {
+		return Result{}, fmt.Errorf("create DAO output directory: %w", err)
 	}
-	action, err = writeFile(absoluteRoot, casbinRel, casbinBody, options.Force)
-	if err != nil {
-		return Result{}, err
+	type templateFile struct {
+		source string
+		target string
+		force  bool
 	}
-	result.record(action, casbinRel)
+	templates := []templateFile{
+		{"casbin/model.conf", filepath.Join(CasbinDir, "model.conf"), options.Force},
+	}
+	for _, name := range hackTemplates {
+		templates = append(templates, templateFile{name, filepath.FromSlash(name), options.ResetHack})
+	}
+	templates = append(templates,
+		templateFile{"hack/.gitignore", "hack/.gitignore", false},
+		templateFile{"Makefile", "Makefile", false},
+	)
+	if options.Bootstrap {
+		templates = append(templates, templateFile{"main.go.tmpl", "main.go", false})
+	}
+	for _, template := range templates {
+		body, err := manifest.FS.ReadFile(template.source)
+		if err != nil {
+			return Result{}, fmt.Errorf("read embedded template %s: %w", template.source, err)
+		}
+		action, err := writeFile(absoluteRoot, template.target, body, template.force)
+		if err != nil {
+			return Result{}, err
+		}
+		result.record(action, template.target)
+	}
 
 	sort.Strings(result.Created)
 	sort.Strings(result.Skipped)
@@ -202,14 +244,15 @@ func (r *Result) record(action writeAction, relative string) {
 func writeFile(root, relative string, body []byte, force bool) (writeAction, error) {
 	path := filepath.Join(root, relative)
 	action := actionCreated
+	flags := os.O_WRONLY | os.O_CREATE | os.O_EXCL
 
-	if _, err := os.Stat(path); err == nil {
-		if !force {
-			return actionSkipped, nil
+	if force {
+		flags = os.O_WRONLY | os.O_CREATE | os.O_TRUNC
+		if _, err := os.Stat(path); err == nil {
+			action = actionOverwritten
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return action, fmt.Errorf("stat %s: %w", relative, err)
 		}
-		action = actionOverwritten
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return action, fmt.Errorf("stat %s: %w", relative, err)
 	}
 
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -220,7 +263,15 @@ func writeFile(root, relative string, body []byte, force bool) (writeAction, err
 	if strings.HasSuffix(relative, ".yaml") {
 		mode = 0o600
 	}
-	if err := os.WriteFile(path, body, mode); err != nil {
+	file, err := os.OpenFile(path, flags, mode)
+	if !force && errors.Is(err, fs.ErrExist) {
+		return actionSkipped, nil
+	}
+	if err != nil {
+		return action, fmt.Errorf("open %s: %w", relative, err)
+	}
+	_, writeErr := file.Write(body)
+	if err := errors.Join(writeErr, file.Close()); err != nil {
 		return action, fmt.Errorf("write %s: %w", relative, err)
 	}
 	return action, nil
