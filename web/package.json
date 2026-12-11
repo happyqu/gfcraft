@@ -1,6 +1,6 @@
 {
     "name": "@happyqu/gfcraft-admin",
-    "version": "0.1.9",
+    "version": "0.1.10",
     "description": "基于 Vue 3 + Element Plus 的 GFCraft 管理后台前端套件",
     "type": "module",
     "keywords": [
