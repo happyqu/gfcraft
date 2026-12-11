@@ -3,10 +3,36 @@ package cmd
 import (
 	"context"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/gogf/gf/v2/os/gcmd"
+
+	"github.com/happyqu/gfcraft/config"
 )
+
+func TestInstallUsesSelectedEnvironment(t *testing.T) {
+	t.Chdir(t.TempDir())
+	options, args, err := config.Parse([]string{"install", "--env=prod"}, func(string) string { return "" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Run(t.Context(), append([]string{"gfcraft"}, args...), options.Env); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join("manifest", "config")
+	prod, err := os.ReadFile(filepath.Join(dir, "config.prod.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(prod), `env: "prod"`) || !strings.Contains(string(prod), "secure: true") {
+		t.Fatal("install did not use the prod template")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "config.local.yaml")); !os.IsNotExist(err) {
+		t.Fatalf("unexpected local config: %v", err)
+	}
+}
 
 func TestMenuDryRunFlag(t *testing.T) {
 	parser, err := gcmd.ParseArgs([]string{"menu:sync", "--dry-run", "--module=system"}, map[string]bool{"dry-run": false, "module": true})

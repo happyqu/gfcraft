@@ -5,9 +5,10 @@ import (
 	"strconv"
 
 	"github.com/gogf/gf/v2/net/ghttp"
+	"github.com/gogf/gf/v2/util/gconv"
 
-	"github.com/happyqu/gfcraft/internal/dao"
 	"github.com/happyqu/gfcraft/handler"
+	"github.com/happyqu/gfcraft/internal/dao"
 	"github.com/happyqu/gfcraft/internal/model/entity"
 	coreCasbin "github.com/happyqu/gfcraft/internal/service/casbin"
 	"github.com/happyqu/gfcraft/utils/exception"
@@ -115,13 +116,18 @@ func currentUserId(r *ghttp.Request) (int, bool) {
 		return 0, false
 	}
 
-	sessionToken := r.Session.MustGet("token").String()
+	session, err := r.Session.Data()
+	if err != nil {
+		handler.WriteError(r, exception.Error("登录会话不可用，请稍后重试", 503))
+		return 0, false
+	}
+	sessionToken := gconv.String(session["token"])
 	if sessionToken == "" || sessionToken != token {
 		handler.WriteError(r, exception.Error("登录已过期", 401))
 		return 0, false
 	}
 
-	userIdStr := r.Session.MustGet("userId").String()
+	userIdStr := gconv.String(session["userId"])
 	if userIdStr == "" {
 		handler.WriteError(r, exception.Error("未登录", 401))
 		return 0, false
@@ -141,7 +147,7 @@ func currentUserId(r *ghttp.Request) (int, bool) {
 		handler.WriteError(r, exception.Wrap(err, "账号状态检查失败"))
 		return 0, false
 	}
-	if user == nil || r.Session.MustGet("passwordVersion").String() != hashutil.SHA256(user.Password) {
+	if user == nil || gconv.String(session["passwordVersion"]) != hashutil.SHA256(user.Password) {
 		r.Session.Remove("token")
 		r.Session.Remove("userId")
 		r.Session.Remove("passwordVersion")

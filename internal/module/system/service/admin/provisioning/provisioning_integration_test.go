@@ -89,8 +89,13 @@ func TestMySQLFreshInitialization(t *testing.T) {
 	ctx := context.Background()
 	notifications := configureProvisioningTest(t, "Asia/Shanghai")
 	statuses, err := migration.MigrationStatuses(ctx, db)
-	if err != nil || len(statuses) != 1 || statuses[0].Name != "000001_system_schema.sql" || statuses[0].State != "pending" {
+	if err != nil || len(statuses) == 0 {
 		t.Fatalf("status: %+v %v", statuses, err)
+	}
+	for _, status := range statuses {
+		if status.State != "pending" {
+			t.Fatalf("fresh migration %s has status %s, want pending", status.Name, status.State)
+		}
 	}
 	if count(t, db, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()") != 0 {
 		t.Fatal("status wrote to database")
@@ -104,8 +109,8 @@ func TestMySQLFreshInitialization(t *testing.T) {
 	if err = migration.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	if got := count(t, db, "SELECT COUNT(*) FROM sys_schema_migration WHERE state='applied'"); got != 1 {
-		t.Fatalf("applied migrations = %d, want 1", got)
+	if got := count(t, db, "SELECT COUNT(*) FROM sys_schema_migration WHERE state='applied'"); got != len(statuses) {
+		t.Fatalf("applied migrations = %d, want %d", got, len(statuses))
 	}
 	if count(t, db, "SELECT COUNT(*) FROM sys_user") != 0 {
 		t.Fatal("baseline created predefined users")

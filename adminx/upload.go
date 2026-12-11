@@ -21,6 +21,7 @@ func UploadForResource(request *ghttp.Request, resource string) (*upload.UploadR
 	return upload.UploadForResource(request, resource)
 }
 
+// DeleteUpload 供业务服务清理文件。调用方须完成记录鉴权并确认文件已无引用。
 func DeleteUpload(ctx context.Context, req *DeleteUploadReq) (*DeleteUploadRes, error) {
 	return upload.DeleteUpload(ctx, req)
 }

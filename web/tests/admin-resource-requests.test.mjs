@@ -5,7 +5,6 @@ import { dirname, resolve } from 'node:path'
 import { SourceTextModule, SyntheticModule, createContext } from 'node:vm'
 import test from 'node:test'
 import { applyResourcePermissions } from '../src/platform/adminx/utils/resource-permissions.js'
-import { removeUploadedFile } from '../src/platform/adminx/utils/upload-removal.js'
 import { initialFilterValue, serializeFilters } from '../src/platform/adminx/utils/filter-utils.js'
 import { normalizeCascaderValue } from '../src/platform/adminx/utils/cascader-utils.js'
 import { buildAreaOptions, normalizeAreaValues } from '../src/platform/adminx/utils/area-utils.js'
@@ -156,17 +155,6 @@ test('schema honors the configured expanded filter panel', async () => {
   })
   await loader.loadSchema()
   assert.equal(expanded.value, true)
-})
-
-test('attachment deletion requests the resource endpoint and propagates permission failures', async () => {
-  let sent
-  await removeUploadedFile('/test/upload/', 'local://upload/image.png', async input => { sent = input; return {} })
-  assert.equal(sent.url, '/test/upload/delete')
-  assert.equal(sent.data.ref, 'local://upload/image.png')
-  await assert.rejects(removeUploadedFile('/test/upload', 'local://upload/file.png', async () => {
-    throw new Error('permission denied')
-  }), /permission denied/)
-  await removeUploadedFile('/test/upload', 'data:image/png;base64,AAAA', () => assert.fail('unsaved image has no server file'))
 })
 
 function deferred() {

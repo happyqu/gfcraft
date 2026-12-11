@@ -86,9 +86,6 @@ func Mount(group *ghttp.RouterGroup, page pageconfig.Page) {
 			}
 			handler.Success("OK", res, request)
 		})
-		r.Attachment("/upload/delete", handler.Wrap(func(ctx context.Context, req *upload.DeleteUploadReq) (*upload.DeleteUploadRes, error) {
-			return upload.DeleteUpload(upload.WithUploadResource(ctx, page.Key()), req)
-		}))
 		r.PUT("/{id}/inline", rbac.ActionUpdate, func(request *ghttp.Request) {
 			var req engine.InlineUpdateInput
 			if err := request.Parse(&req); err != nil {
@@ -193,9 +190,6 @@ func MountForm(group *ghttp.RouterGroup, page pageconfig.AdminFormPage) {
 			}
 			handler.Success("OK", res, request)
 		})
-		r.Attachment("/upload/delete", handler.Wrap(func(ctx context.Context, req *upload.DeleteUploadReq) (*upload.DeleteUploadRes, error) {
-			return upload.DeleteUpload(upload.WithUploadResource(ctx, page.Key()), req)
-		}))
 		r.POST("/submit", rbac.ActionUpdate, func(request *ghttp.Request) {
 			req := formRequestMap(request)
 			res, err := submitForm(request.Context(), page, &req)
@@ -288,9 +282,6 @@ func mountActions(root *ghttp.RouterGroup, resource, permissionPrefix string, ac
 				}
 				handler.Success("OK", res, request)
 			})
-			group.POST("/action/"+action.Name+"/upload/delete", handler.Wrap(func(ctx context.Context, req *upload.DeleteUploadReq) (*upload.DeleteUploadRes, error) {
-				return upload.DeleteUpload(upload.WithUploadResource(ctx, resource), req)
-			}))
 		})
 	}
 }

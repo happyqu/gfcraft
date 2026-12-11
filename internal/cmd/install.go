@@ -13,6 +13,8 @@ import (
 	"github.com/happyqu/gfcraft/internal/install"
 )
 
+type installEnvironmentKey struct{}
+
 func newInstallCommand() *gcmd.Command {
 	return &gcmd.Command{
 		Name:  "install",
@@ -35,10 +37,11 @@ func newInstallCommand() *gcmd.Command {
 			args := os.Args[1:]
 			force := forceFlagPresent(args)
 			assumeYes := switchFlagPresent(args, "yes")
+			env, _ := ctx.Value(installEnvironmentKey{}).(string)
 
 			options := install.Options{
 				Root:    root,
-				Env:     parser.GetOpt("env", "").String(),
+				Env:     env,
 				AppName: parser.GetOpt("app-name", "").String(),
 				Force:   force,
 			}
@@ -74,15 +77,20 @@ func newInstallCommand() *gcmd.Command {
 				fmt.Println("\n项目已初始化，无需重复安装。")
 				return nil
 			}
+			command := "app"
+			if result.Env != "local" {
+				command += " --env=" + result.Env
+			}
 			fmt.Println("\n下一步：")
 			fmt.Println("  1. 按需修改配置文件中的数据库连接：", filepath.ToSlash(result.ConfigPath))
 			fmt.Println("  2. 创建数据库")
 			fmt.Println("  3. 执行迁移并初始化：")
-			fmt.Println("       app migrate:up")
-			fmt.Println("       app seed:system")
-			fmt.Println("       app admin:create --username=admin")
+			fmt.Println("       " + command + " migrate:up")
+			fmt.Println("       " + command + " seed:system")
+			fmt.Println("       " + command + " admin:create --username=admin")
+			fmt.Println("       " + command + " menu:sync")
 			fmt.Println("  4. 启动：")
-			fmt.Println("       app")
+			fmt.Println("       " + command)
 			return nil
 		},
 	}

@@ -32,20 +32,16 @@ func TestRedisProbeTimesOutWhenServerDoesNotReply(t *testing.T) {
 		_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
 		_, _ = io.Copy(io.Discard, conn)
 	}()
-	previous, configured := gredis.GetConfig()
-	gredis.SetConfig(&gredis.Config{Address: listener.Addr().String(), Protocol: 2})
+	const group = "readiness_session"
+	gredis.SetConfig(&gredis.Config{Address: listener.Addr().String(), Protocol: 2}, group)
 	t.Cleanup(func() {
-		if configured {
-			gredis.SetConfig(previous)
-		} else {
-			gredis.RemoveConfig()
-		}
+		gredis.RemoveConfig(group)
 	})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	started := time.Now()
-	if err := checkRedis(ctx); !errors.Is(err, context.DeadlineExceeded) {
+	if err := checkRedis(ctx, group); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("probe error = %v, want context deadline", err)
 	}
 	if elapsed := time.Since(started); elapsed > time.Second {

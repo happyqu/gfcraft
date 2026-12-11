@@ -7,6 +7,9 @@ import (
 	"github.com/gogf/gf/v2/frame/g"
 )
 
+// CacheRedisGroup is the Redis group used by framework caching and login limits.
+const CacheRedisGroup = "cache"
+
 // RedisPrefix combines redis.prefix, app.env and an optional purpose.
 // Empty components are omitted. Purpose names such as cache and session live in code.
 func RedisPrefix(ctx context.Context, purpose string) string {

@@ -431,11 +431,13 @@ adminx.MountFormRoutes(root, adminx.FormRoute("/settings", page.NewSettingsPage(
 
 ## 上传
 
-页面的上传路由由框架自动挂载：`POST <resource>/upload`、`POST <resource>/upload/delete`，操作级上传为 `POST <resource>/action/<name>/upload`。
+框架自动挂载 `POST <resource>/upload` 和操作级上传路由 `POST <resource>/action/<name>/upload`。
 
 - 上传目录按服务端声明的资源 Key 隔离（`upload/resources/<key>`），客户端不能指定资源。
 - 危险扩展名（`.html`、`.svg`、`.js`、`.php` 等）被拒绝。
 - 需要固定权限时，用 `adminx.UploadForResource(request, resource)` / `adminx.WithUploadResource(ctx, resource)`。
+- 表单提交时按对应记录和字段权限更新附件引用。`Removable()` 为移除引用增加确认提示。
+- 物理清理由业务在确认记录操作权限和文件已无引用后调用 `adminx.DeleteUpload`。
 - 文件公开访问由 nginx 或对象存储提供（本地驱动默认根目录 `resource/public`）。
 
 ## 前端交互摘要

@@ -27,7 +27,7 @@ var (
 	ErrInvalidTTL = errors.New("cache ttl is invalid")
 )
 
-const defaultGroup = "cache"
+const defaultGroup = appconfig.CacheRedisGroup
 
 const pullScript = `
 local value = redis.call("GET", KEYS[1])

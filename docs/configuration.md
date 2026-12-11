@@ -50,12 +50,22 @@ database:
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
 | `app.app_name` | 空 | 启动日志打印的 `app_name` |
-| `app.env` | 必填 | 环境名，非空字符串，参与 Redis key 前缀 |
+| `app.env` | 必填 | 环境标识，非空字符串，参与 Redis key 前缀 |
+| `app.envName` | `app.env` | 管理后台右上角显示的环境名称，支持中文，留空时显示环境标识 |
 | `app.mode` | `all` | `http` / `schedule` / `all` |
 | `app.timezone` | `Asia/Shanghai` | 应用时区，影响 `gtime` 与入库时间格式化 |
 | `app.shutdownTimeout` | `30`（秒） | 退出时组件排空的等待秒数；同时作为 HTTP 优雅退出时限 |
 
 `app.mode` 优先级：命令行 `--mode` > 环境变量 `APP_MODE` > 配置文件 `app.mode`。
+
+### server
+
+| 键 | 默认 | 说明 |
+| --- | --- | --- |
+| `server.healthEnabled` | `true` | 注册存活和就绪探针。就绪检查覆盖系统迁移、默认 Redis、登录限流 Redis 和实际会话连接 |
+| `server.trustedProxies` | `[]` | 可转发客户端 IP 的代理 IPv4 或 IPv6 CIDR 列表 |
+
+登录 IP 限制、限流和后台日志默认使用直接连接的地址。配置可信代理时，将实际转发流量的代理地址加入 `server.trustedProxies`，并让代理写入 `X-Forwarded-For`。后端从离自己最近的地址向客户端检查。可信代理未提供有效地址时，登录会失败。
 
 ### session
 

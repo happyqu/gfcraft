@@ -54,6 +54,5 @@ func run() error {
 			g.Cfg().MustGet(ctx, "app.app_name", "").String(),
 			g.Cfg().MustGet(ctx, "app.env").String(), path)
 	}
-	_, err = cmd.Main.RunWithSpecificArgs(ctx, append([]string{os.Args[0]}, args...))
-	return err
+	return cmd.Run(ctx, append([]string{os.Args[0]}, args...), configOptions.Env)
 }

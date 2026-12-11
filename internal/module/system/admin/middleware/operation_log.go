@@ -7,6 +7,7 @@ import (
 
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
+	"github.com/happyqu/gfcraft/config"
 
 	adminOperationLog "github.com/happyqu/gfcraft/internal/module/system/service/admin/operationlog"
 )
@@ -39,7 +40,7 @@ func OperationLog(module, action string) ghttp.HandlerFunc {
 			ResourceId:   resourceId(r),
 			Description:  operationDescription(module, action, r.URL.Path),
 			RequestData:  requestData(r),
-			IpAddress:    r.GetClientIp(),
+			IpAddress:    config.ClientIP(r),
 			UserAgent:    r.UserAgent(),
 			Status:       status,
 			ErrorMsg:     errorMsg,

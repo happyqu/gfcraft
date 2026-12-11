@@ -11,6 +11,7 @@ import (
 	"github.com/gogf/gf/v2/net/ghttp"
 
 	v1 "github.com/happyqu/gfcraft/api/admin/system/v1"
+	"github.com/happyqu/gfcraft/config"
 	"github.com/happyqu/gfcraft/handler"
 	"github.com/happyqu/gfcraft/internal/dao"
 	adminOperationLog "github.com/happyqu/gfcraft/internal/module/system/service/admin/operationlog"
@@ -144,7 +145,7 @@ func CompleteLogin(request *ghttp.Request, account *LoginAccount) (*v1.LoginRes,
 	token := hex.EncodeToString(tokenBytes[:])
 
 	// 保持现有会话字段及有效期行为，不在 Session 中保存密码哈希本身。
-	if err := request.Session.SetMap(g.Map{
+	if err := config.PersistSession(request, g.Map{
 		"token":           token,
 		"userId":          user.Id,
 		"passwordVersion": current.PasswordVersion(),
@@ -152,7 +153,7 @@ func CompleteLogin(request *ghttp.Request, account *LoginAccount) (*v1.LoginRes,
 		"nickname":        user.Nickname,
 		"session_ttl":     time.Now().Add(time.Hour * 24),
 	}); err != nil {
-		return nil, exception.Wrap(err, "登录会话写入失败")
+		return nil, exception.Error("登录会话不可用，请稍后重试", 503)
 	}
 	return &v1.LoginRes{Token: token, UserInfo: userInfo}, nil
 }
@@ -179,7 +180,7 @@ func Logout(ctx context.Context, req *v1.LogoutReq) (res *v1.LogoutRes, err erro
 		ResourceType: "auth",
 		ResourceId:   gconvString(userId),
 		Description:  "logout auth",
-		IpAddress:    request.GetClientIp(),
+		IpAddress:    config.ClientIP(request),
 		UserAgent:    request.UserAgent(),
 		Status:       1,
 		Duration:     int(time.Since(startedAt).Milliseconds()),

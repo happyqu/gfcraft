@@ -20,7 +20,7 @@
 | Go | 1.26+ |
 | MySQL | 8.0+ |
 | Redis | 6.0+ |
-| Node.js | 18+（仅前端） |
+| Node.js | `^20.19.0` 或 `>=22.12.0`（仅前端） |
 
 ## 快速开始
 
@@ -83,6 +83,7 @@ mysql -e "CREATE DATABASE myapp DEFAULT CHARSET utf8mb4"
 go run ./cmd/server migrate:up                    # 建系统表
 go run ./cmd/server seed:system                   # 内置角色与权限
 go run ./cmd/server admin:create --username=admin # 创建超级管理员
+go run ./cmd/server menu:sync                     # 写入后台菜单
 go run ./cmd/server                               # 启动，默认 :8000
 ```
 
@@ -99,6 +100,8 @@ import '@happyqu/gfcraft-admin/style.css'
 
 mountAdmin('#app', {})
 ```
+
+开发代理和生产网关都需要将 `/api/admin/...` 转发到 Go 服务的 `/admin/...`。详见 [前端接入](docs/frontend.md#代理)。
 
 ## 命令行
 

@@ -33,6 +33,13 @@ var (
 	}
 )
 
+// Run dispatches the remaining CLI arguments with the selected environment.
+func Run(ctx context.Context, args []string, env string) error {
+	ctx = context.WithValue(ctx, installEnvironmentKey{}, env)
+	_, err := Main.RunWithSpecificArgs(ctx, args)
+	return err
+}
+
 func init() {
 	cmds := []*gcmd.Command{newVersionCommand()}
 	cmds = append(cmds, newMenuCommands()...)
@@ -46,4 +53,3 @@ func init() {
 	// 该命令只操作磁盘文件，不依赖配置与数据库。
 	registerOfflineCommands("install")
 }
-

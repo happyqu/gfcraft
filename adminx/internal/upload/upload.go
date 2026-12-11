@@ -1,14 +1,14 @@
 package upload
 
 import (
-	_ "image/gif"
-	_ "image/jpeg"
-	_ "image/png"
 	"bytes"
 	"context"
 	"encoding/hex"
 	"errors"
 	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
 	"io"
 	"path/filepath"
 	"strings"
@@ -126,7 +126,7 @@ func uploadWithContext(ctx context.Context, request *ghttp.Request) (*UploadRes,
 	return &UploadRes{Ref: path, URL: url}, nil
 }
 
-// DeleteUpload 在资源路由完成附件权限校验后删除文件，只允许当前资源磁盘和目录。
+// DeleteUpload 删除业务已授权清理的文件，并校验当前资源的磁盘和目录。
 func DeleteUpload(ctx context.Context, req *DeleteUploadReq) (*DeleteUploadRes, error) {
 	if err := deleteUpload(ctx, req.Ref); err != nil {
 		return nil, err

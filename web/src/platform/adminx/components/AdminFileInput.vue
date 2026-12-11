@@ -30,8 +30,7 @@ import { computed, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Upload } from '@element-plus/icons-vue'
 import request from '@/common/http/request'
-import { removeUploadedFile } from '../utils/upload-removal'
-import { sameStorageValue, storageFile, storageName, storageRef } from '../utils/storage-file'
+import { sameStorageValue, storageFile, storageName } from '../utils/storage-file'
 
 defineOptions({
   name: 'AdminFileInput'
@@ -184,12 +183,11 @@ async function beforeRemove(file) {
     return true
   }
   try {
-    await ElMessageBox.confirm('确认删除该文件？原文件将立即从服务器移除。', '提示', {
+    await ElMessageBox.confirm('确认从表单移除此文件？提交后生效。', '提示', {
       type: 'warning',
       confirmButtonText: '确认',
       cancelButtonText: '取消'
     })
-    await deleteRemoteFile(storageRef(file.modelValue))
     return true
   } catch {
     return false
@@ -213,10 +211,6 @@ function handleExceed() {
   if (limit) {
     ElMessage.warning(`最多上传 ${limit} 个文件`)
   }
-}
-
-async function deleteRemoteFile(ref) {
-  return removeUploadedFile(props.action, ref, request)
 }
 
 function emitValue() {

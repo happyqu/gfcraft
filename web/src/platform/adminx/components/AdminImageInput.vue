@@ -44,8 +44,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import Cropper from 'cropperjs'
 import request from '@/common/http/request'
-import { removeUploadedFile } from '../utils/upload-removal'
-import { sameStorageValue, storageFile, storageName, storageRef } from '../utils/storage-file'
+import { sameStorageValue, storageFile, storageName } from '../utils/storage-file'
 
 defineOptions({
   name: 'AdminImageInput'
@@ -386,14 +385,11 @@ async function beforeRemove(file) {
     return true
   }
   try {
-    await ElMessageBox.confirm('确认删除该图片？原文件将立即从服务器移除。', '提示', {
+    await ElMessageBox.confirm('确认从表单移除此图片？提交后生效。', '提示', {
       type: 'warning',
       confirmButtonText: '确认',
       cancelButtonText: '取消'
     })
-    if (props.action && storageRef(props.modelValue)) {
-      await deleteRemoteImage(storageRef(props.modelValue))
-    }
     return true
   } catch {
     resetUploadFocus()
@@ -430,12 +426,6 @@ function handlePreview(file) {
   previewUrl.value = file.url
   previewVisible.value = true
 }
-
-async function deleteRemoteImage(ref) {
-  return removeUploadedFile(props.action, ref, request)
-}
-
-
 
 function imageName(url) {
   if (isDataUrl(url)) {

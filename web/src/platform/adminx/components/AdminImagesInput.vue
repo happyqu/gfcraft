@@ -87,8 +87,7 @@ import { ArrowDown, ArrowUp, Delete, Plus, Rank } from '@element-plus/icons-vue'
 import { VueDraggableNext as draggable } from 'vue-draggable-next'
 import Cropper from 'cropperjs'
 import request from '@/common/http/request'
-import { removeUploadedFile } from '../utils/upload-removal'
-import { sameStorageValue, storageFile, storageName, storageRef } from '../utils/storage-file'
+import { sameStorageValue, storageFile, storageName } from '../utils/storage-file'
 
 defineOptions({
   name: 'AdminImagesInput'
@@ -450,14 +449,13 @@ async function removeImage(file) {
   if (!file) {
     return
   }
-  if (props.removable && storageRef(file.modelValue)) {
+  if (props.removable && file.modelValue) {
     try {
-      await ElMessageBox.confirm('确认删除该图片？原文件将立即从服务器移除。', '提示', {
+      await ElMessageBox.confirm('确认从表单移除此图片？提交后生效。', '提示', {
         type: 'warning',
         confirmButtonText: '确认',
         cancelButtonText: '取消'
       })
-      await deleteRemoteImage(storageRef(file.modelValue))
     } catch {
       return
     }
@@ -476,10 +474,6 @@ function moveImage(index, direction) {
   next.splice(nextIndex, 0, item)
   fileList.value = next
   emitValue()
-}
-
-async function deleteRemoteImage(url) {
-  return removeUploadedFile(props.action, url, request)
 }
 
 function emitValue() {

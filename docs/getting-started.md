@@ -7,7 +7,7 @@
 - Go 1.26+
 - MySQL 5.7+/8.0（InnoDB）
 - Redis
-- Node.js + npm（仅前端需要）
+- Node.js `^20.19.0` 或 `>=22.12.0`，以及 npm（仅前端需要）
 
 ## 1. 创建业务项目并引入框架
 
@@ -166,7 +166,7 @@ app_name=myapp environment=local config=/abs/path/manifest/config/config.local.y
 
 ```bash
 curl http://127.0.0.1:8000/healthz   # 存活
-curl http://127.0.0.1:8000/readyz    # MySQL + Redis 就绪（不可用时 503）
+curl http://127.0.0.1:8000/readyz    # 系统迁移及 Redis 就绪（未就绪时 503）
 ```
 
 两个探针由 `server.healthEnabled` 控制（默认 `true`）。不需要这两个路由时设为 `false`，重启后它们不再注册（请求返回 404），`server` 段其余配置保持不变。

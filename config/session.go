@@ -3,14 +3,24 @@ package config
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/gogf/gf/v2/container/gmap"
+	"github.com/gogf/gf/v2/database/gredis"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/os/gsession"
 )
+
+type sessionBindingKey struct{}
+
+type sessionBinding struct {
+	manager      *gsession.Manager
+	cookieOutput bool
+}
 
 func ConfigureSession(ctx context.Context, s *ghttp.Server) error {
 	driver := g.Cfg().MustGet(ctx, "session.driver", "redis").String()
@@ -45,9 +55,64 @@ func ConfigureSession(ctx context.Context, s *ghttp.Server) error {
 	s.SetSessionMaxAge(lifetime)
 	s.SetSessionCookieMaxAge(cookieMaxAge)
 
-	group := g.Cfg().MustGet(ctx, "session.connection", "session").String()
+	group, err := SessionRedisGroup(ctx)
+	if err != nil {
+		return err
+	}
 	prefix := RedisPrefix(ctx, "session")
-	s.SetSessionStorage(gsession.NewStorageRedis(g.Redis(group), prefix))
+	storage := gsession.NewStorageRedis(g.Redis(group), prefix)
+	s.SetSessionStorage(storage)
+	binding := sessionBinding{
+		manager:      gsession.New(lifetime, storage),
+		cookieOutput: g.Cfg().MustGet(ctx, "server.sessionCookieOutput", true).Bool(),
+	}
+	s.BindMiddlewareDefault(func(r *ghttp.Request) {
+		r.SetCtx(context.WithValue(r.Context(), sessionBindingKey{}, binding))
+		r.Middleware.Next()
+	})
+	return nil
+}
+
+// SessionRedisGroup resolves the Redis group used by HTTP sessions and readiness.
+func SessionRedisGroup(ctx context.Context) (string, error) {
+	value, err := g.Cfg().Get(ctx, "session.connection", "session")
+	if err != nil {
+		return "", err
+	}
+	if value.String() == "" {
+		return gredis.DefaultGroupName, nil
+	}
+	return value.String(), nil
+}
+
+// PersistSession saves session changes before the handler reports success.
+func PersistSession(r *ghttp.Request, values map[string]any) error {
+	ctx := r.Context()
+	binding, ok := ctx.Value(sessionBindingKey{}).(sessionBinding)
+	if !ok {
+		return fmt.Errorf("request has no configured session storage")
+	}
+	id, err := r.Session.Id()
+	if err != nil {
+		return err
+	}
+	current, err := r.Session.Data()
+	if err != nil {
+		return err
+	}
+	data := make(map[string]any, len(current)+len(values))
+	maps.Copy(data, current)
+	maps.Copy(data, values)
+	manager := binding.manager
+	if err := manager.GetStorage().SetSession(ctx, id, gmap.NewStrAnyMapFrom(data), manager.GetTTL()); err != nil {
+		return err
+	}
+	// Reset the request session to the committed state so GoFrame's deferred
+	// close leaves the stored snapshot alone unless the handler changes it again.
+	r.Session = manager.New(ctx, id)
+	if binding.cookieOutput && id != r.GetSessionId() {
+		r.Cookie.SetSessionId(id)
+	}
 	return nil
 }
 

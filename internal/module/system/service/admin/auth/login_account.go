@@ -7,6 +7,7 @@ import (
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 
+	"github.com/happyqu/gfcraft/config"
 	"github.com/happyqu/gfcraft/internal/dao"
 	"github.com/happyqu/gfcraft/internal/model/entity"
 	adminOperationLog "github.com/happyqu/gfcraft/internal/module/system/service/admin/operationlog"
@@ -97,12 +98,16 @@ func findLoginAccount(ctx context.Context, field string, value any) (*LoginAccou
 
 // CheckLoginRate 复用框架 Redis 登录频率限制，包含 IP 与账号维度。
 func CheckLoginRate(request *ghttp.Request, username string) error {
-	return checkLoginRate(request.Context(), username, request.GetClientIp())
+	return checkLoginRate(request.Context(), username, config.ClientIP(request))
 }
 
 // CheckLoginIP 复用系统登录 IP 白名单与黑名单。
 func CheckLoginIP(request *ghttp.Request) error {
-	if err := checkLoginIP(request.Context(), request.GetClientIp()); err != nil {
+	ip := config.ClientIP(request)
+	if ip == "" {
+		return exception.Error("无法识别登录IP", 403)
+	}
+	if err := checkLoginIP(request.Context(), ip); err != nil {
 		return exception.Error(err.Error(), 403)
 	}
 	return nil
@@ -119,7 +124,7 @@ func RecordLoginAttempt(request *ghttp.Request, username string, account *LoginA
 		ResourceType: "auth",
 		Description:  "login auth",
 		RequestData:  loginRequestData(username),
-		IpAddress:    request.GetClientIp(),
+		IpAddress:    config.ClientIP(request),
 		UserAgent:    request.UserAgent(),
 		Duration:     int(time.Since(startedAt).Milliseconds()),
 	}

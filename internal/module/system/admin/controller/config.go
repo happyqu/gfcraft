@@ -28,6 +28,7 @@ func (c *ConfigController) AdminConfig(ctx context.Context, req *v1.AdminConfigR
 
 	return &v1.AdminConfigRes{
 		Env:        g.Cfg().MustGet(ctx, "app.env").String(),
+		EnvName:    strings.TrimSpace(g.Cfg().MustGet(ctx, "app.envName", "").String()),
 		Title:      title,
 		Logo:       strings.TrimSpace(g.Cfg().MustGet(ctx, "adminx.logo", "").String()),
 		MenuSearch: g.Cfg().MustGet(ctx, "adminx.menuSearch", true).Bool(),

@@ -24,11 +24,11 @@ try{
  browser=await chromium.launch()
  const page=await browser.newPage()
  page.setDefaultTimeout(7000)
- const deleted=[],errors=[]
+ const deleteRequests=[],errors=[]
  page.on('pageerror',e=>errors.push(e.message))
  await page.route('**/upload/images/*.png',route=>route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+yX2sAAAAASUVORK5CYII=','base64')}))
  await page.route('**/api/admin/form-test/upload/delete',route=>{
-  deleted.push(route.request().postDataJSON().ref)
+  deleteRequests.push(route.request().url())
   return route.fulfill({json:{code:0,message:'OK',data:{}}})
  })
  await page.goto(`${baseUrl}/tests/fixtures/admin-form.html`)
@@ -109,15 +109,16 @@ try{
   const dialog=page.getByRole('dialog',{name:'上传图片',exact:true})
   await remove(dialog)
   await dialog.getByRole('button',{name:'Close this dialog'}).click()
+  await page.waitForFunction(tableIndex=>tableIndex===0?window.model.rows[0].cover==='':window.model.children[0].photos[0].cover==='',index)
  }
- assert.deepEqual(deleted.sort(),['embeds','many','one','table','nested'].map(name=>`local://upload/resources/test/media/images/20261209/${name}.png`).sort())
+ assert.deepEqual(deleteRequests,[])
  const date=page.locator('.admin-date-range-input').filter({has:page.getByPlaceholder('开始日期',{exact:true})})
  await date.hover()
  await date.locator('.el-range__close-icon').click()
  assert.equal(await page.evaluate(()=>window.validate().then(()=>true,()=>false)),false)
  assert.equal(await page.evaluate(()=>window.model.startAt===''&&window.model.endAt===''),true)
  assert.deepEqual(errors,[])
- console.log('PASS: submit-time validation, field correction, HH:mm time entry, mapped ranges, and nested image deletion')
+ console.log('PASS: validation, mapped ranges, and attachment removal through the form')
 }finally{
  await browser?.close()
  server.kill()

@@ -434,11 +434,7 @@ watch([() => route.fullPath, () => tabsStore.getRefreshKey(route.path)], () => {
   resourceCacheVersion.value++
 }, { immediate: true })
 const adminTitle = computed(() => adminConfig.value.title || '管理系统')
-const environmentLabel = computed(() => {
-  const env = adminConfig.value.env || ''
-  const labels = new Map([['local', '本地环境'], ['dev', '开发环境'], ['test', '测试环境'], ['prod', '生产环境']])
-  return labels.get(env) || env
-})
+const environmentLabel = computed(() => adminConfig.value.envName || adminConfig.value.env || '')
 const adminLogo = computed(() => adminConfig.value.logo || '')
 const menuSearchInputRef = ref()
 const menuKeyword = ref('')

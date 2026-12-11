@@ -2,13 +2,16 @@ package router
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/gogf/gf/v2/database/gredis"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 
+	"github.com/happyqu/gfcraft/config"
 	"github.com/happyqu/gfcraft/handler"
+	"github.com/happyqu/gfcraft/internal/database/migration"
 )
 
 // healthTimeout 是健康检查探测依赖的上限，避免探针被慢依赖拖住。
@@ -20,7 +23,7 @@ type healthRes struct {
 }
 
 // registerHealth 注册存活与就绪探测。
-// /healthz 只反映进程存活；/readyz 额外检查 MySQL 与 Redis，供负载均衡摘流。
+// /readyz 检查系统迁移和 Redis 连接，供负载均衡摘流。
 func registerHealth(root *ghttp.RouterGroup) {
 	root.GET("/healthz", func(r *ghttp.Request) {
 		handler.Success("OK", healthRes{Status: "ok", Checks: map[string]string{}}, r)
@@ -35,43 +38,76 @@ func registerHealth(root *ghttp.RouterGroup) {
 	})
 }
 
-// checkDependencies 探测数据库与 Redis，任一不可用即视为未就绪。
 func checkDependencies(ctx context.Context) (healthRes, bool) {
 	ctx, cancel := context.WithTimeout(ctx, healthTimeout)
 	defer cancel()
 	res := healthRes{Status: "ok", Checks: map[string]string{
 		"mysql": "ok",
-		"redis": "ok",
 	}}
-	healthy := true
-	if _, err := g.DB().GetAll(ctx, "SELECT 1"); err != nil {
-		res.Checks["mysql"] = err.Error()
-		res.Status, healthy = "degraded", false
+	if err := checkDatabase(ctx); err != nil {
+		res.Checks["mysql"] = "not_ready"
+		res.Status = "degraded"
 	}
-	if err := checkRedis(ctx); err != nil {
-		res.Checks["redis"] = err.Error()
-		res.Status, healthy = "degraded", false
+	redisChecks := []struct{ name, group string }{
+		{"redis", gredis.DefaultGroupName},
+		{"redisCache", config.CacheRedisGroup},
 	}
-	return res, healthy
+	if sessionGroup, err := config.SessionRedisGroup(ctx); err != nil {
+		res.Checks["redisSession"] = "unavailable"
+		res.Status = "degraded"
+	} else {
+		redisChecks = append(redisChecks, struct{ name, group string }{"redisSession", sessionGroup})
+	}
+	groupStatus := make(map[string]string, len(redisChecks))
+	for _, check := range redisChecks {
+		if status, checked := groupStatus[check.group]; checked {
+			res.Checks[check.name] = status
+			continue
+		}
+		status := "ok"
+		if err := checkRedis(ctx, check.group); err != nil {
+			status = "unavailable"
+			res.Status = "degraded"
+		}
+		groupStatus[check.group] = status
+		res.Checks[check.name] = status
+	}
+	return res, res.Status == "ok"
+}
+
+func checkDatabase(ctx context.Context) error {
+	db, err := g.DB().Master()
+	if err != nil {
+		return err
+	}
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	return migration.RequireReady(ctx, conn)
 }
 
 // checkRedis 使用独立的短连接池，避免探测超时影响业务连接。
-func checkRedis(ctx context.Context) error {
+func checkRedis(ctx context.Context, group string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	config, ok := gredis.GetConfig()
+	redisConfig, ok := gredis.GetConfig(group)
 	if !ok {
-		value, err := g.Cfg().Get(ctx, "redis.default")
+		value, err := g.Cfg().Get(ctx, "redis."+group)
 		if err != nil {
 			return err
 		}
-		config, err = gredis.ConfigFromMap(value.Map())
+		redisConfig, err = gredis.ConfigFromMap(value.Map())
 		if err != nil {
 			return err
 		}
 	}
-	probeConfig := *config
+	if redisConfig.Address == "" {
+		return fmt.Errorf("missing Redis address for %q", group)
+	}
+	probeConfig := *redisConfig
 	probeConfig.MinIdle, probeConfig.MaxIdle, probeConfig.MaxActive = 0, 1, 1
 	probeConfig.DialTimeout, probeConfig.ReadTimeout = healthTimeout, healthTimeout
 	probeConfig.WriteTimeout, probeConfig.WaitTimeout = healthTimeout, healthTimeout

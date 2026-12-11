@@ -86,8 +86,11 @@ mysql -e "CREATE DATABASE mydb DEFAULT CHARSET utf8mb4"   # 2. 建库
 app migrate:up                       # 3. 建系统表
 app seed:system                      # 4. 初始化内置角色
 app admin:create --username=admin    # 5. 创建超级管理员
-app                                  # 6. 启动
+app menu:sync                         # 6. 初始化后台菜单
+app                                  # 7. 启动
 ```
+
+生产环境可通过 `app install --env=prod` 生成 `manifest/config/config.prod.yaml`。后续命令用 `--env=prod` 或 `APP_ENV=prod` 选择该配置。
 
 `install` 属于**离线命令**：不加载配置、不连接数据库，
 因此在环境变量尚未配置的全新项目上也能直接使用。

@@ -3,9 +3,14 @@ package transport
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/gogf/gf/v2/net/ghttp"
+
 	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
 	"github.com/happyqu/gfcraft/adminx/internal/schema"
-	"testing"
 )
 
 type testAdminFormPage struct {
@@ -86,5 +91,41 @@ func TestSubmitForm(t *testing.T) {
 	}
 	if page.submitted.String("name") != "新名称" {
 		t.Fatalf("submitted name = %q, want 新名称", page.submitted.String("name"))
+	}
+}
+
+type testUploadPage struct{ *testAdminFormPage }
+
+func (*testUploadPage) Grid() *pageconfig.Grid     { return nil }
+func (*testUploadPage) Filter() *pageconfig.Filter { return nil }
+func (*testUploadPage) Detail() *pageconfig.Detail { return nil }
+
+func TestAttachmentRoutesExposeUpload(t *testing.T) {
+	s := ghttp.GetServer(t.Name())
+	s.SetAddr("127.0.0.1:0")
+	page := newTestAdminFormPage()
+	s.Group("/records", func(group *ghttp.RouterGroup) { Mount(group, &testUploadPage{page}) })
+	s.Group("/form", func(group *ghttp.RouterGroup) { MountForm(group, page) })
+	action := pageconfig.NewAction("attach", "附件").Access(pageconfig.Permission("admin:files:attach"))
+	s.Group("/actions", func(group *ghttp.RouterGroup) { MountGlobalActions(group, action) })
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := s.Shutdown(); err != nil {
+			t.Error(err)
+		}
+	})
+	wantUploads := map[string]bool{"/records/upload": true, "/form/upload": true, "/actions/action/attach/upload": true}
+	for _, route := range s.GetRoutes() {
+		if strings.HasSuffix(route.Route, "/upload/delete") {
+			t.Errorf("unexpected file deletion route %s", route.Route)
+		}
+		if route.Method == http.MethodPost {
+			delete(wantUploads, route.Route)
+		}
+	}
+	if len(wantUploads) != 0 {
+		t.Fatalf("missing upload routes: %v", wantUploads)
 	}
 }

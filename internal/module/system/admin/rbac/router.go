@@ -40,9 +40,7 @@ func (r *ResourceRouter) Export(path string, handler any) {
 	r.GET(path, ActionExport, handler)
 }
 
-// Attachment is shared by create/edit forms. The same resource permission
-// authorizes uploads and removal; handlers must enforce the attachment's resource
-// directory with adminx.UploadForResource / adminx.WithUploadResource.
+// Attachment allows create and edit forms to upload to their resource directory.
 func (r *ResourceRouter) Attachment(path string, handler any) {
 	r.group.Group("/", func(group *ghttp.RouterGroup) {
 		group.Middleware(middleware.PermissionAny(r.Permission(ActionCreate), r.Permission(ActionUpdate)))

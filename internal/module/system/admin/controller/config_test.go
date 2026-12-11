@@ -10,15 +10,24 @@ import (
 	v1 "github.com/happyqu/gfcraft/api/admin/system/v1"
 )
 
-func TestAdminConfigMenuSearch(t *testing.T) {
+func TestAdminConfig(t *testing.T) {
 	tests := []struct {
-		name   string
-		config string
-		want   bool
+		name       string
+		config     string
+		env        string
+		envName    string
+		menuSearch bool
 	}{
-		{name: "default enabled", config: "app:\n  env: test\n", want: true},
-		{name: "explicit enabled", config: "adminx:\n  menuSearch: true\n", want: true},
-		{name: "disabled", config: "adminx:\n  menuSearch: false\n", want: false},
+		{name: "default enabled", config: "app:\n  env: test\n", env: "test", menuSearch: true},
+		{name: "explicit enabled", config: "adminx:\n  menuSearch: true\n", menuSearch: true},
+		{name: "disabled", config: "adminx:\n  menuSearch: false\n", menuSearch: false},
+		{
+			name:       "custom environment name",
+			config:     "app:\n  env: test\n  envName: '  验收环境  '\n",
+			env:        "test",
+			envName:    "验收环境",
+			menuSearch: true,
+		},
 	}
 
 	for _, test := range tests {
@@ -37,8 +46,11 @@ func TestAdminConfigMenuSearch(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if res.MenuSearch != test.want {
-				t.Fatalf("MenuSearch = %v, want %v", res.MenuSearch, test.want)
+			if res.Env != test.env || res.EnvName != test.envName {
+				t.Fatalf("Env = %q, EnvName = %q, want %q and %q", res.Env, res.EnvName, test.env, test.envName)
+			}
+			if res.MenuSearch != test.menuSearch {
+				t.Fatalf("MenuSearch = %v, want %v", res.MenuSearch, test.menuSearch)
 			}
 		})
 	}

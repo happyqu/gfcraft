@@ -13,10 +13,10 @@ npm run build:lib
 npm pack
 ```
 
-`npm pack` 会打包 `dist-lib`，生成本地安装包。当前包设置为 private，尚未发布到 npm registry。业务项目安装打包生成的 tgz 文件即可。
+`npm pack` 会将构建产物 `dist-lib` 打包成 tgz，供业务项目本地安装。
 
 ```bash
-npm install /path/to/gfcraft-admin-0.0.0.tgz
+npm install /path/to/happyqu-gfcraft-admin-x.y.z.tgz
 ```
 
 正式发布时 Go 模块与前端包应使用同一版本。私有 registry 的发布策略另行配置。
@@ -78,4 +78,4 @@ npm run build:lib
 npm pack --dry-run
 ```
 
-以上命令需在具备 Node.js 和 npm 依赖的环境运行。本阶段尚未实际执行构建验证。
+前端源码开发和构建需要 Node.js `^20.19.0` 或 `>=22.12.0`。

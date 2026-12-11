@@ -5,6 +5,7 @@ let adminConfigCache = null
 
 const defaultAdminConfig = {
   env: '',
+  envName: '',
   title: '管理系统',
   logo: '',
   menuSearch: true
