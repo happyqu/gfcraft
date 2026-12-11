@@ -236,30 +236,37 @@ func TemporaryURL(ctx context.Context, name string, ttl time.Duration) (string, 
 	return disk.TemporaryURL(ctx, name, ttl)
 }
 
-// ResolveURL 按磁盘能力生成公开 URL，私有磁盘使用限时签名 URL。
+// ResolveURL 按磁盘能力生成公开或限时签名 URL。未指定磁盘的相对路径使用默认磁盘。
 func ResolveURL(ctx context.Context, value string) (string, error) {
-	if value == "" {
-		return "", nil
+	if value == "" || strings.HasPrefix(value, "http://") || strings.HasPrefix(value, "https://") {
+		return value, nil
 	}
-	ref, err := ParseRef(value)
-	if err != nil {
-		if strings.HasPrefix(value, "http://") || strings.HasPrefix(value, "https://") {
-			return value, nil
+	ref, refErr := ParseRef(value)
+	path := ref.Path
+	var (
+		disk *Disk
+		err  error
+	)
+	if refErr == nil {
+		disk, err = DiskFor(ctx, ref.Disk)
+	} else {
+		path, err = NormalizePath(value)
+		if err != nil {
+			return "", refErr
 		}
-		return "", err
+		disk, err = Default(ctx)
 	}
-	disk, err := DiskFor(ctx, ref.Disk)
 	if err != nil {
 		return "", err
 	}
-	url, err := disk.URL(ctx, ref.Path)
+	url, err := disk.URL(ctx, path)
 	if err == nil {
 		return url, nil
 	}
 	if !errors.Is(err, ErrURLUnsupported) {
 		return "", err
 	}
-	url, temporaryErr := disk.TemporaryURL(ctx, ref.Path, 0)
+	url, temporaryErr := disk.TemporaryURL(ctx, path, 0)
 	if temporaryErr != nil {
 		return "", fmt.Errorf("resolve file URL: %w", temporaryErr)
 	}

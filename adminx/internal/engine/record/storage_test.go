@@ -19,7 +19,7 @@ func TestResolveStorageFieldsBuildsFileViewsForNestedFields(t *testing.T) {
 	page := &displayTestPage{form: form}
 	row := map[string]any{
 		"cover": "local://upload/resources/test/media/images/20261209/a.png",
-		"media": `[{"url":"local://upload/resources/test/media/images/20261209/b.png","link":"https://example.com"}]`,
+		"media": `[{"url":"upload/resources/test/media/images/20261209/b.png","link":"https://example.com"}]`,
 	}
 	if err := ResolveStorageFields(context.Background(), page, row); err != nil {
 		t.Fatal(err)
@@ -30,7 +30,8 @@ func TestResolveStorageFieldsBuildsFileViewsForNestedFields(t *testing.T) {
 	}
 	media := row["media"].([]any)[0].(map[string]any)
 	image := media["url"].(*storage.FileView)
-	if image.URL != "/upload/resources/test/media/images/20261209/b.png" || media["link"] != "https://example.com" {
+	if image.Ref != "upload/resources/test/media/images/20261209/b.png" ||
+		image.URL != "/"+image.Ref || media["link"] != "https://example.com" {
 		t.Fatalf("media = %#v", media)
 	}
 }

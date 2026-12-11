@@ -115,6 +115,7 @@ storage:
 
 | 键 | 说明 |
 | --- | --- |
+| `storage.default` | 默认磁盘名，缺省为 `local`。读取未带磁盘名的相对文件路径时使用该磁盘 |
 | `storage.disks.<name>.driver` | 已注册的驱动名称；框架仅内置 `local`，仅名为 `local` 的磁盘可省略 driver |
 | `root` | 仅 local 使用，实际存储根目录 |
 | `prefix` | 逻辑路径前缀，做安全校验 |

@@ -180,6 +180,47 @@ func TestResolveURLKeepsExternalURL(t *testing.T) {
 	}
 }
 
+func TestResolveURLUsesDefaultDiskForRelativePath(t *testing.T) {
+	t.Chdir(t.TempDir())
+	adapter, err := gcfg.NewAdapterContent(`
+storage:
+  default: archive
+  disks:
+    archive:
+      driver: local
+      publicBaseURL: https://media.example.com
+adminx:
+  upload:
+    disk: local
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := g.Cfg().GetAdapter()
+	g.Cfg().SetAdapter(adapter)
+	t.Cleanup(func() { g.Cfg().SetAdapter(previous) })
+	t.Cleanup(UseManagerForTest("local"))
+
+	const image = "uploads/photo.jpg"
+	for _, tc := range []struct {
+		value string
+		url   string
+		err   error
+	}{
+		{value: image, url: "https://media.example.com/" + image},
+		{value: "local://" + image, url: "/" + image},
+		{value: "missing://" + image, err: ErrDiskNotFound},
+		{value: "/" + image, err: ErrInvalidRef},
+		{value: "../" + image, err: ErrInvalidRef},
+		{value: "local:///" + image, err: ErrInvalidRef},
+	} {
+		got, err := ResolveURL(context.Background(), tc.value)
+		if got != tc.url || !errors.Is(err, tc.err) {
+			t.Errorf("ResolveURL(%q) = %q, %v, want %q, %v", tc.value, got, err, tc.url, tc.err)
+		}
+	}
+}
+
 func TestDiskCacheReloadsChangedConfiguration(t *testing.T) {
 	configureStorage(t, t.TempDir())
 	first, err := DiskFor(context.Background(), "local")
