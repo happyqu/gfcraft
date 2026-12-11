@@ -1,4 +1,4 @@
-/** 一条命令完成发布：升版本号 → 打 tag → 发布到 npm → 推送提交与 tag。 */
+/** 一条命令完成发布：检查 npm 登录 → 升版本号 → 打 tag → 发布到 npm → 推送提交与 tag。 */
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 
 const webDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const root = resolve(webDir, '..')
+const npmCli = process.env.npm_execpath
 
 function run(command, args, { capture = false, cwd = root } = {}) {
   const result = spawnSync(command, args, {
@@ -21,8 +22,43 @@ function run(command, args, { capture = false, cwd = root } = {}) {
   return capture ? result.stdout.trim() : ''
 }
 
+function runNpm(args, options) {
+  return run(process.execPath, [npmCli, ...args], { cwd: webDir, ...options })
+}
+
 function readPackage() {
   return JSON.parse(readFileSync(resolve(webDir, 'package.json'), 'utf8'))
+}
+
+function assertCleanWorktree() {
+  if (run('git', ['status', '--porcelain', '--untracked-files=all'], { capture: true })) {
+    throw new Error('工作区有未提交的修改，请先提交代码，再执行 npm run release。')
+  }
+}
+
+function ensureNpmLogin(pkg) {
+  const scope = pkg.name.startsWith('@') ? pkg.name.split('/')[0] : ''
+  const registryKey = `${scope}:registry`
+  const scopedRegistry = scope && (pkg.publishConfig?.[registryKey] ||
+    runNpm(['config', 'get', registryKey], { capture: true }))
+  const registry = scopedRegistry && scopedRegistry !== 'undefined'
+    ? scopedRegistry
+    : pkg.publishConfig?.registry || runNpm(['config', 'get', 'registry'], { capture: true })
+  const whoami = ['whoami', '--registry', registry]
+  const result = spawnSync(process.execPath, [npmCli, ...whoami, '--json'], {
+    cwd: webDir,
+    encoding: 'utf8',
+    windowsHide: true,
+  })
+  if (result.error) throw result.error
+  if (result.status === 0) return
+  if (!/"code"\s*:\s*"(?:ENEEDAUTH|E401)"/.test(result.stdout)) {
+    throw new Error(`检查 npm 登录状态失败：${result.stderr.trim() || result.stdout.trim() || result.signal}`)
+  }
+
+  console.log('npm 尚未登录或凭证已失效，请按提示完成登录。')
+  runNpm(['login', '--registry', registry])
+  runNpm(whoami, { capture: true })
 }
 
 /** 按行拆分命令输出，去掉空行。 */
@@ -84,7 +120,7 @@ function assertTagConsistent(version) {
 /** 已发布到 npm 的版本不能再发，提前挡掉，避免白升一次版本号。 */
 function assertNotPublished(pkg) {
   // 版本不存在时 npm view 会非 0 退出，这里只看输出，不当作错误。
-  const result = spawnSync('npm', ['view', `${pkg.name}@${pkg.version}`, 'version'], {
+  const result = spawnSync(process.execPath, [npmCli, 'view', `${pkg.name}@${pkg.version}`, 'version'], {
     cwd: webDir,
     encoding: 'utf8',
     windowsHide: true,
@@ -102,12 +138,13 @@ try {
   if (args.length > 1 || !['patch', 'minor', 'major'].includes(bump)) {
     throw new Error('用法：npm run release [-- patch|minor|major]')
   }
-  if (!process.env.npm_execpath) throw new Error('请通过 npm run release 执行。')
+  if (!npmCli) throw new Error('请通过 npm run release 执行。')
 
+  assertCleanWorktree()
+  ensureNpmLogin(readPackage())
+  // 登录可能需要等待浏览器确认，继续发布前重新检查工作区。
+  assertCleanWorktree()
   const branch = run('git', ['symbolic-ref', '--quiet', '--short', 'HEAD'], { capture: true })
-  if (run('git', ['status', '--porcelain', '--untracked-files=all'], { capture: true })) {
-    throw new Error('工作区有未提交的修改，请先提交代码，再执行 npm run release。')
-  }
   run('git', ['remote', 'get-url', 'origin'], { capture: true })
   // 先确认能推送且与远程无分叉，避免发布成功后卡在推送或版本提交上。
   run('git', ['push', '--dry-run', 'origin', 'HEAD'])
@@ -132,7 +169,7 @@ try {
   // 只让 npm 改版本号（同步 package.json 与 package-lock.json）。
   // 不能用 npm version 自带的 --git-tag-version：package.json 位于子目录时，
   // 它会静默跳过提交和打 tag，导致 npm 上的版本没有对应 tag。
-  run(process.execPath, [process.env.npm_execpath, 'version', bump, '--no-git-tag-version'], { cwd: webDir })
+  runNpm(['version', bump, '--no-git-tag-version'])
 
   const next = readPackage()
   assertLockSynced(next)
@@ -150,7 +187,7 @@ try {
   run('git', ['tag', '-a', releaseTag, '-m', commitMessage])
 
   // prepack 会构建 dist-lib，npm 发出去的就是这份构建产物。
-  run('npm', ['publish', '--access', 'public'], { cwd: webDir })
+  runNpm(['publish', '--access', 'public'])
   console.log(`已发布 ${next.name}@${next.version}`)
 
   // 分支与 tag 一起推，失败也不会只留下其中一半。

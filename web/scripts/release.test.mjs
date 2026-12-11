@@ -1,4 +1,4 @@
-// 发布脚本的自检：不需要网络、不发包，只验证版本号推算与 tag 解析等纯逻辑。
+// 发布脚本的自检：不需要网络，也不实际登录或发包。
 // 运行：node --test web/scripts/release.test.mjs
 
 import { test } from 'node:test'
@@ -10,11 +10,11 @@ import { fileURLToPath } from 'node:url'
 const scriptPath = resolve(dirname(fileURLToPath(import.meta.url)), 'release.mjs')
 const source = readFileSync(scriptPath, 'utf8')
 
-/** 取出脚本里的纯函数求值，避免为了测试去执行发布流程。 */
-function load(name) {
+/** 单独加载要测试的函数，避免执行发布流程。 */
+function load(name, bindings = {}) {
     const body = source.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n\\}`))?.[0]
     assert.ok(body, `release.mjs 中找不到函数 ${name}`)
-    return new Function(`${body}; return ${name};`)()
+    return new Function(...Object.keys(bindings), `${body}; return ${name};`)(...Object.values(bindings))
 }
 
 test('nextVersion 按 npm 语义升版本号', () => {
@@ -34,6 +34,61 @@ test('nextVersion 拒绝非 x.y.z 版本号', () => {
 test('lines 丢掉空行与首尾空白', () => {
     const lines = load('lines')
     assert.deepEqual(lines('a\n\n b \n'), ['a', 'b'])
+})
+
+test('发布时检查目标 registry 的 npm 凭证', async (t) => {
+    const registry = 'https://registry.example.test/'
+    const pkg = { name: '@happyqu/gfcraft-admin' }
+    const whoami = ['whoami', '--registry', registry]
+    const config = ['config', 'get', '@happyqu:registry']
+
+    function check(result, verifyLoginError) {
+        const calls = []
+        const ensureNpmLogin = load('ensureNpmLogin', {
+            npmCli: 'npm-cli.js',
+            webDir: 'web',
+            spawnSync: (command, [cli, ...args]) => {
+                assert.equal(command, process.execPath)
+                assert.equal(cli, 'npm-cli.js')
+                calls.push(args)
+                return result
+            },
+            runNpm: (args, options) => {
+                calls.push(args)
+                if (args[0] === 'config') return registry
+                if (args[0] === 'login') assert.equal(options, undefined)
+                if (args[0] === 'whoami' && verifyLoginError) throw verifyLoginError
+            },
+            console: { log() {} },
+        })
+        return { calls, ensureNpmLogin }
+    }
+
+    await t.test('凭证有效时直接继续', () => {
+        const { calls, ensureNpmLogin } = check({ status: 0 })
+        ensureNpmLogin(pkg)
+        assert.deepEqual(calls, [config, [...whoami, '--json']])
+    })
+
+    for (const code of ['ENEEDAUTH', 'E401']) {
+        await t.test(`${code} 时启动登录并复查凭证`, () => {
+            const { calls, ensureNpmLogin } = check({ status: 1, stdout: JSON.stringify({ error: { code } }) })
+            ensureNpmLogin(pkg)
+            assert.deepEqual(calls, [config, [...whoami, '--json'], ['login', '--registry', registry], whoami])
+        })
+    }
+
+    await t.test('登录后凭证仍无效时停止', () => {
+        const error = new Error('npm 登录凭证仍无效')
+        const { ensureNpmLogin } = check({ status: 1, stdout: '{"error":{"code":"E401"}}' }, error)
+        assert.throws(() => ensureNpmLogin(pkg), error)
+    })
+
+    await t.test('网络错误时停止', () => {
+        const { calls, ensureNpmLogin } = check({ status: 1, stdout: '{"error":{"code":"ENOTFOUND"}}', stderr: 'getaddrinfo ENOTFOUND' })
+        assert.throws(() => ensureNpmLogin(pkg), /ENOTFOUND/)
+        assert.deepEqual(calls, [config, [...whoami, '--json']])
+    })
 })
 
 // 脚本里所有被调用到的顶层函数都必须存在，避免再次出现运行时才暴露的缺失函数。
