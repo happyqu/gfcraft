@@ -333,7 +333,7 @@ func TestOSSDriverIsNotBuiltIn(t *testing.T) {
 
 func TestBusinessStorageDriverRegistration(t *testing.T) {
 	root := t.TempDir()
-	const name = "test_business_disk"
+	const name = "test-business-disk"
 	adapter, err := gcfg.NewAdapterContent("storage:\n  default: archive\n  disks:\n    archive:\n      driver: " + name + "\n      customOption: example\n")
 	if err != nil {
 		t.Fatal(err)
