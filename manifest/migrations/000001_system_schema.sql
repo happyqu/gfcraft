@@ -216,5 +216,8 @@ CREATE TABLE sys_schedule_request (
  deleted_at datetime NULL DEFAULT NULL COMMENT '删除时间',
  PRIMARY KEY (id),
  KEY idx_schedule_request_status (status, id),
- KEY idx_schedule_request_heartbeat (status, heartbeat_at)
+ KEY idx_schedule_request_heartbeat (status, heartbeat_at),
+ KEY idx_schedule_request_active (task_code, status, id),
+ KEY idx_schedule_request_expire (status, created_at),
+ KEY idx_schedule_request_finished (finished_at)
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE=utf8mb4_unicode_ci;
