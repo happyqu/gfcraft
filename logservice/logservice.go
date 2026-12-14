@@ -1,0 +1,78 @@
+// Package logservice 按业务名称将日志写入 GoFrame 配置的日志目录。
+package logservice
+
+import (
+	"context"
+	"fmt"
+	"regexp"
+	"strings"
+
+	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/net/ghttp"
+	"github.com/gogf/gf/v2/os/glog"
+)
+
+var validName = regexp.MustCompile(`^[\p{L}\p{N}_-][\p{L}\p{N}_.-]{0,63}$`)
+
+// GetLogger 返回独立的业务日志器。默认最低等级为 info，不能放宽全局等级限制。
+// name 使用固定业务名，如 payment，不要使用订单号等动态值。
+func GetLogger(name string, minLevel ...string) *glog.Logger {
+	level := "info"
+	if len(minLevel) > 0 {
+		level = minLevel[0]
+	}
+	return newLogger(g.Log(), name, level)
+}
+
+func newLogger(base *glog.Logger, name, level string) *glog.Logger {
+	name = strings.TrimSpace(name)
+	if !validName.MatchString(name) {
+		name = "app"
+	}
+	logger := base.Clone()
+	logger.SetFile(name + "-{Y-m-d}.log")
+	if err := logger.SetLevelStr(strings.TrimSpace(level)); err != nil {
+		_ = logger.SetLevelStr("info")
+	}
+	logger.SetLevel(logger.GetLevel() & base.GetLevel())
+
+	handlers := base.GetConfig().Handlers
+	if len(handlers) == 0 && glog.GetDefaultHandler() != nil {
+		handlers = []glog.Handler{glog.GetDefaultHandler()}
+	}
+	logger.SetHandlers(append([]glog.Handler{requestContext}, handlers...)...)
+	return logger
+}
+
+func requestContext(ctx context.Context, in *glog.HandlerInput) {
+	// 异步输出时请求对象可能已经被回收。只在同步输出时读取请求信息。
+	if ctx != nil && !in.IsAsync {
+		if r := ghttp.RequestFromCtx(ctx); r != nil {
+			in.Content += fmt.Sprintf("method=%s path=%s ip=%q", r.Method, r.URL.EscapedPath(), r.GetClientIp())
+		}
+	}
+	in.Next(ctx)
+}
+
+// Write 用于运行时决定日志等级的场景。未知等级返回错误，不触发 panic 或退出进程。
+func Write(ctx context.Context, name, level string, values ...any) error {
+	logger := GetLogger(name, "debug")
+	logger.SetStackSkip(logger.GetConfig().StSkip + 1)
+	switch strings.ToLower(strings.TrimSpace(level)) {
+	case "debug", "debu":
+		logger.Debug(ctx, values...)
+	case "info":
+		logger.Info(ctx, values...)
+	case "notice", "noti":
+		logger.Notice(ctx, values...)
+	case "warn", "warning":
+		logger.Warning(ctx, values...)
+	case "error", "erro":
+		logger.Error(ctx, values...)
+	case "critical", "crit":
+		logger.Critical(ctx, values...)
+	default:
+		return fmt.Errorf("未知日志等级 %q", level)
+	}
+	return nil
+}

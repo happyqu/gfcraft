@@ -94,3 +94,47 @@ func TestReadPageKeepsUTF8AcrossLongLine(t *testing.T) {
 		t.Fatalf("pages did not reconstruct the long line: %v", err)
 	}
 }
+
+func TestDeleteLogs(t *testing.T) {
+	base := t.TempDir()
+	dir := filepath.Join(base, "logs")
+	if err := os.MkdirAll(filepath.Join(dir, "folder.log"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"a.log", "b.LOG", "c.log", "keep.txt", "folder.log/nested.log", "../outside.log"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("test"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := os.Symlink(filepath.Join(base, "outside.log"), filepath.Join(dir, "link.log")) == nil
+	for _, name := range []string{"", "keep.txt", "folder.log", "folder.log/nested.log", "../outside.log", "link.log"} {
+		if _, err := Delete(dir, name); err == nil {
+			t.Fatalf("accepted %q", name)
+		}
+	}
+	if _, err := DeleteAll(""); err == nil {
+		t.Fatal("accepted empty directory")
+	}
+	if result, err := Delete(dir, "a.log"); err != nil || result.Deleted != 1 {
+		t.Fatal(result, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "a.log")); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if result, err := DeleteAll(dir); err != nil || result.Deleted != 2 || result.Failed != 0 {
+		t.Fatal(result, err)
+	}
+	for _, name := range []string{"keep.txt", "folder.log/nested.log", "../outside.log"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if link {
+		if _, err := os.Lstat(filepath.Join(dir, "link.log")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if result, err := DeleteAll(dir); err != nil || result.Deleted != 0 {
+		t.Fatal(result, err)
+	}
+}

@@ -122,6 +122,70 @@ func Read(directory, name string, before *int64) (*Page, error) {
 	return readPage(file, end)
 }
 
+type DeleteResult struct {
+	Deleted int `json:"deleted"`
+	Failed  int `json:"failed"`
+}
+
+func Delete(directory, name string) (*DeleteResult, error) {
+	if !validName(name) {
+		return nil, exception.Error("日志文件名无效", 400)
+	}
+	if directory == "" {
+		return nil, exception.Error("尚未配置日志目录", 404)
+	}
+	root, err := os.OpenRoot(directory)
+	if err != nil {
+		return nil, logFileError(err)
+	}
+	defer root.Close()
+	if err := removeRegular(root, name); err != nil {
+		return nil, err
+	}
+	return &DeleteResult{Deleted: 1}, nil
+}
+
+func DeleteAll(directory string) (*DeleteResult, error) {
+	if directory == "" {
+		return nil, exception.Error("尚未配置日志目录", 404)
+	}
+	root, err := os.OpenRoot(directory)
+	if err != nil {
+		return nil, logFileError(err)
+	}
+	defer root.Close()
+	entries, err := fs.ReadDir(root.FS(), ".")
+	if err != nil {
+		return nil, exception.Error("无法读取日志目录")
+	}
+	result := &DeleteResult{}
+	for _, entry := range entries {
+		if !validName(entry.Name()) || !entry.Type().IsRegular() {
+			continue
+		}
+		if err := removeRegular(root, entry.Name()); err != nil {
+			result.Failed++
+		} else {
+			result.Deleted++
+		}
+	}
+	return result, nil
+}
+
+func removeRegular(root *os.Root, name string) error {
+	info, err := root.Lstat(name)
+	if err != nil {
+		return logFileError(err)
+	}
+	if !info.Mode().IsRegular() {
+		return logFileError(fs.ErrNotExist)
+	}
+	if err := root.Remove(name); err != nil {
+		return exception.Error("无法删除日志文件，请检查文件占用或目录权限")
+	}
+	return nil
+}
+
 func validName(name string) bool {
 	return fs.ValidPath(name) && !strings.ContainsAny(name, "/\\:\x00") &&
 		strings.EqualFold(filepath.Ext(name), ".log")

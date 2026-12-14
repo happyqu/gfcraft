@@ -20,7 +20,29 @@ func RegisterLogFiles(root *ghttp.RouterGroup) {
 	rbac.Resource(root, "/", "sys:runtimeLog", func(r *rbac.ResourceRouter) {
 		r.Query("/list", handler.WrapEmpty(listLogFiles))
 		r.Query("/read", handler.Wrap(readLogFile))
+		r.Delete("/delete", handler.Wrap(deleteLogFile))
+		r.Delete("/delete-all", handler.WrapEmpty(deleteAllLogFiles))
 	})
+}
+
+type deleteLogRequest struct {
+	Name string `json:"name"`
+}
+
+func deleteLogFile(ctx context.Context, req *deleteLogRequest) (*logfile.DeleteResult, error) {
+	directory, err := logfile.Directory(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return logfile.Delete(directory, req.Name)
+}
+
+func deleteAllLogFiles(ctx context.Context) (*logfile.DeleteResult, error) {
+	directory, err := logfile.Directory(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return logfile.DeleteAll(directory)
 }
 
 func listLogFiles(ctx context.Context) (*logfile.Listing, error) {

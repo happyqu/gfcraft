@@ -148,6 +148,30 @@ logger:
 
 查看器读取目录第一层中的普通 `.log` 文件，每次最多读取 128 KiB，打开时从文件末尾读取。已有项目升级后执行 `app menu:sync -m system` 同步入口，并为需要查看的角色分配菜单和 `sys:runtimeLog:query` 权限。
 
+需要删除日志的角色还需分配 `sys:runtimeLog:delete` 权限。删除所有日志文件会处理目录第一层的全部普通 `.log` 文件，不受页面搜索条件限制。删除后无法恢复。
+
+### 业务日志
+
+导入 `github.com/happyqu/gfcraft/logservice`。配置上面的 `logger.path` 后，以下调用按天写入 `./logs/payment-YYYY-MM-DD.log`。未配置目录时沿用 GoFrame 的控制台或自定义输出。
+
+```go
+// 单条日志传入业务名、等级和内容。
+logservice.Write(ctx, "payment", "info", "支付成功", orderID)
+
+// 同一业务多次记录时，复用日志器和 GoFrame 的格式化方法。
+log := logservice.GetLogger("payment")
+log.Infof(ctx, "开始支付 order=%s", orderID)
+log.Error(ctx, "支付失败", err)
+
+// 第二个参数是最低输出等级，下面的日志器只输出 warn 及以上等级。
+alerts := logservice.GetLogger("payment", "warn")
+alerts.Warning(ctx, "支付回调超时", orderID)
+```
+
+业务名使用固定名称，支持字母、数字、中文、下划线、短横线和非首位的点，最多 64 个字符。空名称或非法名称回退为 `app`。同名日志写入同一文件。同步 HTTP 请求会附带方法、路径和客户端 IP，省略查询参数。
+
+`Write` 支持 `debug`、`info`、`notice`、`warn`、`error`、`critical`，未知等级返回错误。`GetLogger` 默认最低等级为 `info`，两种方式都受全局 `logger.level` 限制。按日命名不会自动清理历史文件。
+
 ### database
 
 使用 GoFrame 标准结构。`database.default` 为默认组；配置型页面可通过 `WithDatabaseGroup` 指定其他组。
