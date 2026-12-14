@@ -54,7 +54,7 @@ func TestLazyLogFields(t *testing.T) {
 		for range 2 {
 			select {
 			case fields := <-got:
-				if fields != cache.text || strings.Contains(fields, "private") || strings.Contains(fields, "changed") {
+				if fields != cache.text || !strings.Contains(fields, "private") || strings.Contains(fields, "changed") {
 					t.Fatal(fields)
 				}
 			case <-time.After(3 * time.Second):
@@ -76,7 +76,7 @@ func TestSnapshot(t *testing.T) {
 	for _, async := range []bool{false, true} {
 		got := Fields(ctx, async, false)
 		if !strings.Contains(got, `route="/orders/:id"`) ||
-			strings.Contains(got, "secret") || strings.Contains(got, "\n") {
+			!strings.Contains(got, "token=secret") || strings.Contains(got, "\n") {
 			t.Fatal(got)
 		}
 		if got := Fields(t.Context(), async, false); got != "" {

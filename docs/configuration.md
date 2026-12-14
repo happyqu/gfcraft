@@ -143,7 +143,7 @@ logger:
   level: "info"
   path: "./logs"
   file: "app-{Y-m-d}.log"
-  requestBody: true
+  requestBody: false
   requestBodyMaxSize: 16384
   stdout: true
   rotateExpire: "168h"
@@ -181,11 +181,11 @@ alerts.Warning(ctx, "支付回调超时", orderID)
 
 将请求的 `ctx` 传给日志器即可自动附带 HTTP 方法、路径、主机和客户端 IP（遵循 `server.trustedProxies`），有值时还会附带路由模板、`X-Request-ID`、来源页面和 User-Agent。所有路由使用相同规则，无需绑定用户或接入认证逻辑。非 HTTP 场景直接记录传入的内容。
 
-配置模板默认启用 `logger.requestBody`，将查询参数记为 `query`，JSON 和表单记为 `body`。设为 `false` 可同时关闭两者。请求首次输出业务日志时生成脱敏快照，后续日志复用。未写日志或日志被等级过滤时，日志服务不会读取正文。
+默认关闭 `logger.requestBody`，业务可自行选择并处理需要记录的字段。开启后按原文记录 Query、JSON 和 URL 编码表单，不解析 JSON、不自动脱敏，控制字符替换为空格。密码和令牌可能明文写入控制台或文件。请求首次输出业务日志时生成快照，后续日志复用。后台操作审计仍使用独立的脱敏规则。
 
-`requestBodyMaxSize` 分别限制查询参数和正文的输入及输出大小，默认 16384 字节，上限 1 MiB。已知长度超限时直接省略，分块传输最多探测限制值加 1 字节。无法安全解析的正文记为 `[omitted]`。日志器不主动解析上传文件，首次输出前业务已解析表单时可记录脱敏字段、文件名和大小，否则仅标记 `[multipart]`。
+`requestBodyMaxSize` 分别限制查询参数和正文的输入及输出大小，默认 16384 字节，上限 1 MiB。已知长度超限时直接省略，分块传输最多探测限制值加 1 字节。不支持的正文类型记为 `[omitted]`。日志器不主动解析上传文件，首次输出前业务已解析表单时可记录表单字段、文件名和大小，否则仅标记 `[multipart]`。
 
-不采集 Cookie、授权头和文件正文。字段名脱敏无法识别全部个人信息，处理敏感数据时建议关闭参数记录。业务代码主动传入的日志内容仍应自行脱敏。
+不采集 Cookie、授权头和文件正文。业务代码主动传入的日志内容仍应自行脱敏。
 
 `Write` 支持 `debug`、`info`、`notice`、`warn`、`error`、`critical`，未知等级返回错误。`GetLogger` 默认最低等级为 `info`，两种方式都受全局 `logger.level` 限制。业务日志继承 GoFrame 的滚动配置。
 

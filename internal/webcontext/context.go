@@ -51,7 +51,7 @@ func (f *requestFields) release() {
 }
 
 func bodyLimit(ctx context.Context) int {
-	enabled, err := g.Cfg().Get(ctx, "logger.requestBody", true)
+	enabled, err := g.Cfg().Get(ctx, "logger.requestBody", false)
 	if err != nil || !enabled.Bool() {
 		return 0
 	}
@@ -79,7 +79,7 @@ func snapshot(r *ghttp.Request, limit int) string {
 	}
 	if limit > 0 {
 		if raw := r.URL.RawQuery; raw != "" {
-			out.WriteString(" query=" + formData(raw, limit))
+			out.WriteString(" query=" + rawText(raw, limit))
 		}
 		if body := bodyData(r, limit); body != "" {
 			out.WriteString(" body=" + body)

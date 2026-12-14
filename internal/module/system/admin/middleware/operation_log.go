@@ -8,7 +8,6 @@ import (
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/happyqu/gfcraft/config"
-	"github.com/happyqu/gfcraft/internal/webcontext"
 
 	adminOperationLog "github.com/happyqu/gfcraft/internal/module/system/service/admin/operationlog"
 )
@@ -103,12 +102,35 @@ func sanitizeAuditJSON(raw []byte) string {
 	if err := json.Unmarshal(raw, &value); err != nil {
 		return ""
 	}
-	webcontext.Redact(value)
+	redactAuditValue(value)
 	cleaned, err := json.Marshal(value)
 	if err != nil || len(cleaned) > maxAuditRequestBytes {
 		return `{"omitted":"request too large"}`
 	}
 	return string(cleaned)
+}
+
+var normalizeKey = strings.NewReplacer("_", "", "-", "", ".", "", " ", "", "[", "", "]", "")
+
+// redactAuditValue 只处理日志副本，不修改业务请求中的字段。
+func redactAuditValue(value any) {
+	switch v := value.(type) {
+	case map[string]any:
+		for key, item := range v {
+			normalized := normalizeKey.Replace(strings.ToLower(key))
+			for _, name := range []string{"password", "passwd", "pwd", "token", "secret", "apikey", "apiv2key", "apiv3key", "authorization", "privatekey", "credential", "sessionid", "accesskey", "signkey", "cookie", "passphrase", "verificationcode", "captcha", "otp"} {
+				if strings.Contains(normalized, name) {
+					v[key] = "[REDACTED]"
+					break
+				}
+			}
+			redactAuditValue(item)
+		}
+	case []any:
+		for _, item := range v {
+			redactAuditValue(item)
+		}
+	}
 }
 
 func operationDescription(module, action, path string) string {

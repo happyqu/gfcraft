@@ -64,27 +64,20 @@ func bodyData(r *ghttp.Request, limit int) string {
 	if err != nil || len(raw) > limit {
 		return omitted
 	}
-	if !isJSON {
-		return formData(string(raw), limit)
-	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	var value any
-	if decoder.Decode(&value) != nil || len(bytes.TrimSpace(raw[decoder.InputOffset():])) != 0 {
-		return omitted
-	}
-	return encode(value, limit)
+	return rawText(string(raw), limit)
 }
 
-func formData(raw string, limit int) string {
-	if len(raw) > limit {
+func rawText(raw string, limit int) string {
+	if len(raw) > limit || !utf8.ValidString(raw) || strings.IndexByte(raw, 0) >= 0 {
 		return omitted
 	}
-	values, err := url.ParseQuery(raw)
-	if err != nil {
-		return omitted
-	}
-	return encode(formValues(values), limit)
+	// 保持单行，避免请求中的控制字符干扰日志展示。
+	return strings.Map(func(c rune) rune {
+		if c < ' ' || c == 127 || c == '\u2028' || c == '\u2029' {
+			return ' '
+		}
+		return c
+	}, raw)
 }
 
 func formValues(values url.Values) map[string]any {
@@ -125,7 +118,6 @@ func uploadData(form *multipart.Form, limit int) string {
 }
 
 func encode(value any, limit int) string {
-	Redact(value)
 	data, err := json.Marshal(value)
 	if err != nil {
 		return omitted
@@ -141,27 +133,4 @@ func encode(value any, limit int) string {
 		end--
 	}
 	return string(data[:end]) + "…"
-}
-
-var normalizeKey = strings.NewReplacer("_", "", "-", "", ".", "", " ", "", "[", "", "]", "")
-
-// Redact 只处理日志副本，不修改业务请求中的字段。
-func Redact(value any) {
-	switch v := value.(type) {
-	case map[string]any:
-		for key, item := range v {
-			normalized := normalizeKey.Replace(strings.ToLower(key))
-			for _, name := range []string{"password", "passwd", "pwd", "token", "secret", "apikey", "apiv2key", "apiv3key", "authorization", "privatekey", "credential", "sessionid", "accesskey", "signkey", "cookie", "passphrase", "verificationcode", "captcha", "otp"} {
-				if strings.Contains(normalized, name) {
-					v[key] = "[REDACTED]"
-					break
-				}
-			}
-			Redact(item)
-		}
-	case []any:
-		for _, item := range v {
-			Redact(item)
-		}
-	}
 }

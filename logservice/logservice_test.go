@@ -88,7 +88,7 @@ func TestBusinessLog(t *testing.T) {
 	info := newLogger(base, "payment", "info")
 	warn := newLogger(base, "payment", "warn")
 	warn.Info(t.Context(), "filtered")
-	r := &ghttp.Request{Request: httptest.NewRequest("POST", "/pay?token=secret", strings.NewReader(`{"amount":12,"password":"secret"}`))}
+	r := &ghttp.Request{Request: httptest.NewRequest("POST", "/pay?source=test", strings.NewReader(`{"amount":12,"password":"example"}`))}
 	r.Header.Set("Content-Type", "application/json")
 	r.Router = &ghttp.Router{Uri: "/pay"}
 	r.Header.Set("X-Forwarded-For", "198.51.100.7")
@@ -112,7 +112,7 @@ func TestBusinessLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, part := range []string{"paid", "retry", "method=POST", "path=/pay", "192.0.2.1",
-		`host="example.com"`, `route="/pay"`, `user_agent="test-client"`, `body={"amount":12,"password":"[REDACTED]"}`,
+		`host="example.com"`, `route="/pay"`, `user_agent="test-client"`, `body={"amount":12,"password":"example"}`,
 		`request_id="request-123"`, `referer="https://example.org/cart"`} {
 		if !strings.Contains(string(data), part) {
 			t.Errorf("missing %q in %s", part, data)
