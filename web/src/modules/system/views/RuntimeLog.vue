@@ -30,7 +30,17 @@
               </td>
               <td>{{ entry.env || environment || '—' }}</td>
               <td class="log-time" :title="entry.time">{{ entry.displayTime || '—' }}</td>
-              <td><code>{{ entry.message }}</code></td>
+              <td>
+                <div class="message" :class="{ expanded: expanded === entry, partial: entry.older || entry.newer }">
+                  <div class="preview"><code v-measure>{{ expanded === entry ? fullEntry.message : entry.message }}</code></div>
+                  <div class="message-actions">
+                    <button class="expand" @click="showEntry(entry, false)">
+                      {{ pending === entry && !dialog ? '取消加载' : expanded === entry ? '收起' : '展开' }}
+                    </button>
+                    <button @click="showEntry(entry, true)">查看详情</button>
+                  </div>
+                </div>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -51,11 +61,31 @@
         <el-empty v-if="filter && !visibleFiles.length" :image-size="52" description="无匹配文件" />
       </div>
     </aside>
+    <el-dialog v-model="dialog" title="日志详情" width="min(880px, 94vw)" top="8vh" append-to-body
+      destroy-on-close @close="cancelDetail">
+      <div v-loading="!!pending" class="detail">
+        <template v-if="detail">
+          <div class="detail-meta">
+            <el-tag v-if="detail.level" size="small" :type="levelType(detail.level)">{{ detail.level }}</el-tag>
+            <span>{{ detail.env || environment }}</span>
+            <span>{{ detail.time }}</span>
+            <span>{{ selected }}</span>
+          </div>
+          <pre tabindex="0">{{ formatted ? pretty : detail.message }}</pre>
+        </template>
+      </div>
+      <template #footer>
+        <el-button v-if="pretty" @click="formatted = !formatted">{{ formatted ? '查看原文' : '格式化 JSON' }}</el-button>
+        <el-button :disabled="!detail" type="primary" @click="copyMessage">复制内容</el-button>
+        <el-button @click="dialog = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { computed, onDeactivated, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onDeactivated, onMounted, onUnmounted, ref, shallowRef } from 'vue'
+import { completeEntry, pageEntries, prettyMessage } from './logEntries.js'
 import { ArrowLeft, ArrowRight, Delete, Document, Refresh, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import { getAdminConfig } from '@/platform/config/api/config'
 import { hasPerm } from '@/platform/auth/permission'
@@ -80,34 +110,93 @@ function levelType(level) {
   return level === 'INFO' ? 'primary' : 'info'
 }
 
-const levelNames = {
-  DEBU: 'DEBUG',
-  TRAC: 'TRACE',
-  NOTI: 'NOTICE',
-  ERRO: 'ERROR',
-  CRIT: 'CRITICAL',
-  PANI: 'PANIC',
-  FATA: 'FATAL'
+const entries = computed(() => pageEntries(page.value, history.value))
+const expanded = shallowRef(null)
+const fullEntry = shallowRef(null)
+const pending = shallowRef(null)
+const dialog = ref(false)
+const detail = shallowRef(null)
+const formatted = ref(false)
+const pretty = computed(() => detail.value && prettyMessage(detail.value.message))
+let detailRequest
+
+// 测量未裁剪的内容，窗口宽度变化后同步更新折叠按钮。
+const observer = new ResizeObserver(items => {
+  for (const { target, contentRect } of items) {
+    const lines = contentRect.height / parseFloat(getComputedStyle(target).lineHeight)
+    target.closest('.message')?.classList.toggle('long', lines > 3.05)
+  }
+})
+const vMeasure = {
+  mounted: el => observer.observe(el),
+  unmounted: el => observer.unobserve(el)
 }
 
-const entries = computed(() => {
-  const rows = []
-  const header = /^\[?(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)\]?\s+(?:([\w-]+)\.)?\[?(DEBU(?:G)?|INFO|NOTI(?:CE)?|WARN(?:ING)?|ERRO(?:R)?|CRIT(?:ICAL)?|PANI(?:C)?|FATA(?:L)?|TRAC(?:E)?)\]?[:\s]*(.*)$/i
-  for (const line of (page.value?.content || '').trimEnd().split(/\r?\n/)) {
-    const match = line.match(header)
-    if (match) {
-      const [, time, env, level, message] = match
-      const key = level.toUpperCase()
-      const displayTime = time.slice(0, 19).replace('T', ' ')
-      rows.push({ time, displayTime, env, level: levelNames[key] ?? key, message })
-    } else if (rows.length) {
-      rows.at(-1).message += '\n' + line
-    } else if (line) {
-      rows.push({ message: line })
-    }
+function cancelDetail() {
+  detailRequest?.abort()
+  pending.value = null
+  detail.value = null
+}
+
+async function showEntry(entry, modal) {
+  const cancel = pending.value === entry && !modal
+  cancelDetail()
+  if (cancel) return
+  if (!modal && expanded.value === entry) {
+    expanded.value = null
+    fullEntry.value = null
+    return
   }
-  return rows.reverse()
-})
+  const operation = new AbortController()
+  detailRequest = operation
+  pending.value = entry
+  dialog.value = modal
+  formatted.value = false
+  const name = selected.value
+  try {
+    const result = expanded.value === entry ? fullEntry.value : await completeEntry(
+      entry, page.value, history.value, offset => request({
+        url: '/admin/runtime-log/read', params: { name, before: offset }, signal: operation.signal
+      })
+    )
+    if (operation.signal.aborted) return
+    if (modal) {
+      detail.value = result
+    } else {
+      fullEntry.value = result
+      expanded.value = entry
+    }
+  } catch (error) {
+    if (!operation.signal.aborted) {
+      dialog.value = false
+      ElMessage.error(error.message)
+    }
+  } finally {
+    if (detailRequest === operation) pending.value = null
+  }
+}
+
+async function copyMessage() {
+  const text = formatted.value ? pretty.value : detail.value.message
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+    } else {
+      const input = document.createElement('textarea')
+      input.value = text
+      document.body.appendChild(input)
+      try {
+        input.select()
+        if (!document.execCommand('copy')) throw new Error()
+      } finally {
+        input.remove()
+      }
+    }
+    ElMessage.success('已复制')
+  } catch {
+    ElMessage.error('复制失败，请手动选择内容复制')
+  }
+}
 
 let timer
 function stopLive() {
@@ -119,10 +208,9 @@ function toggleLive() {
   if (live.value) return stopLive()
   live.value = true
   timer = setInterval(() => {
-    if (!busy.value && !document.hidden) readPage(null, [], true)
+    if (!busy.value && !document.hidden && !dialog.value && !pending.value && !expanded.value) readPage(null, [], true)
   }, 3000)
 }
-const before = ref(null)
 const history = ref([])
 const busy = ref(false)
 const failure = ref('')
@@ -199,7 +287,6 @@ async function selectFile(name) {
   stopLive()
   selected.value = name
   page.value = null
-  before.value = null
   history.value = []
   failure.value = ''
   if (name) await readPage(null, [])
@@ -207,14 +294,22 @@ async function selectFile(name) {
 
 function readOlder() {
   stopLive()
-  return readPage(page.value.start, [...history.value, before.value])
+  const cursor = {
+    end: page.value.end,
+    continuation: entries.value.at(-1)?.older,
+    prefix: page.value.content.slice(0, 256)
+  }
+  return readPage(page.value.start, [...history.value, cursor])
 }
 
 function readNewer() {
-  return readPage(history.value.at(-1), history.value.slice(0, -1))
+  return readPage(history.value.at(-1).end, history.value.slice(0, -1))
 }
 
 async function readPage(offset, nextHistory, silent = false) {
+  cancelDetail()
+  expanded.value = null
+  fullEntry.value = null
   busy.value = true
   failure.value = ''
   try {
@@ -224,7 +319,6 @@ async function readPage(offset, nextHistory, silent = false) {
       signal: controller.signal
     })
     page.value = result
-    before.value = offset
     history.value = nextHistory
     if (!silent && viewport.value) viewport.value.scrollTop = 0
   } catch (error) {
@@ -240,8 +334,14 @@ onMounted(() => {
   getAdminConfig().then(config => { environment.value = config.env || config.envName })
   refresh()
 })
-onDeactivated(stopLive)
+onDeactivated(() => {
+  stopLive()
+  dialog.value = false
+  cancelDetail()
+})
 onUnmounted(() => {
+  observer.disconnect()
+  cancelDetail()
   stopLive()
   controller.abort()
 })
@@ -330,9 +430,72 @@ th {
   background: var(--admin-header-bg);
 }
 
-code {
+code, .detail pre {
+  display: block;
   white-space: pre-wrap;
   font: 13px/1.6 Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.preview {
+  font-size: 13px;
+}
+
+.message:not(.expanded) .preview {
+  max-height: 4.8em;
+  overflow: hidden;
+}
+
+.message-actions, .detail-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.message-actions {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  padding-top: 2px;
+}
+
+.message-actions button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  color: var(--el-color-primary);
+  font-size: 12px;
+}
+
+.message {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: start;
+}
+
+.message:not(.long, .partial, .expanded) .expand {
+  display: none;
+}
+
+.detail {
+  min-height: 100px;
+}
+
+.detail-meta {
+  color: var(--admin-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.detail pre {
+  margin: 12px 0 0;
+  max-height: 55vh;
+  overflow: auto;
+  padding: 12px;
+  background: var(--admin-header-bg);
+  border-radius: 6px;
 }
 
 h3 {
