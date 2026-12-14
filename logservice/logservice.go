@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/gogf/gf/v2/frame/g"
-	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/os/glog"
+	"github.com/happyqu/gfcraft/internal/webcontext"
 )
 
 var validName = regexp.MustCompile(`^[\p{L}\p{N}_-][\p{L}\p{N}_.-]{0,63}$`)
@@ -34,6 +34,8 @@ func newLogger(base *glog.Logger, name, level string) *glog.Logger {
 		base = g.Log("business-" + name)
 	}
 	logger := base.Clone()
+	keys := base.GetCtxKeys()
+	logger.SetCtxKeys(append(keys[:len(keys):len(keys)], webcontext.LogKey{})...)
 	logger.SetFile(name + "-{Y-m-d}.log")
 	if err := logger.SetLevelStr(strings.TrimSpace(level)); err != nil {
 		_ = logger.SetLevelStr("info")
@@ -49,11 +51,8 @@ func newLogger(base *glog.Logger, name, level string) *glog.Logger {
 }
 
 func requestContext(ctx context.Context, in *glog.HandlerInput) {
-	// 异步输出时请求对象可能已经被回收。只在同步输出时读取请求信息。
-	if ctx != nil && !in.IsAsync {
-		if r := ghttp.RequestFromCtx(ctx); r != nil {
-			in.Content += fmt.Sprintf("method=%s path=%s ip=%q", r.Method, r.URL.EscapedPath(), r.GetClientIp())
-		}
+	if ctx != nil {
+		in.Content += webcontext.Fields(ctx, in.IsAsync, in.Logger.GetConfig().HeaderPrint)
 	}
 	in.Next(ctx)
 }

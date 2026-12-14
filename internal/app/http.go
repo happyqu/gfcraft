@@ -9,6 +9,7 @@ import (
 
 	appconfig "github.com/happyqu/gfcraft/config"
 	"github.com/happyqu/gfcraft/internal/router"
+	"github.com/happyqu/gfcraft/internal/webcontext"
 )
 
 // routerOptions 汇集已启用模块的路由和应用级全局操作，保留停用模块的 key 供后台过滤菜单。
@@ -60,7 +61,7 @@ func startHTTP(ctx context.Context, options router.Options) (*ghttp.Server, erro
 	// 服务本身不开启静态文件服务，避免绕过网关直接暴露目录。
 	s.SetFileServerEnabled(false)
 	s.Group("/", func(group *ghttp.RouterGroup) {
-		group.Middleware(clientIP)
+		group.Middleware(clientIP, webcontext.Capture(ctx))
 		router.Register(group, options)
 	})
 	// 使用 Start 启动服务，由命令入口统一监听信号和清理组件，

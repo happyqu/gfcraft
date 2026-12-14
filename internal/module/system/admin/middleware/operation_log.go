@@ -8,6 +8,7 @@ import (
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/happyqu/gfcraft/config"
+	"github.com/happyqu/gfcraft/internal/webcontext"
 
 	adminOperationLog "github.com/happyqu/gfcraft/internal/module/system/service/admin/operationlog"
 )
@@ -102,37 +103,12 @@ func sanitizeAuditJSON(raw []byte) string {
 	if err := json.Unmarshal(raw, &value); err != nil {
 		return ""
 	}
-	redactAuditValue(value)
+	webcontext.Redact(value)
 	cleaned, err := json.Marshal(value)
 	if err != nil || len(cleaned) > maxAuditRequestBytes {
 		return `{"omitted":"request too large"}`
 	}
 	return string(cleaned)
-}
-
-func redactAuditValue(value any) {
-	switch v := value.(type) {
-	case map[string]any:
-		for key, item := range v {
-			normalized := strings.NewReplacer("_", "", "-", "", ".", "", " ", "").Replace(strings.ToLower(key))
-			sensitive := false
-			for _, name := range []string{"password", "passwd", "pwd", "token", "secret", "apikey", "apiv2key", "apiv3key", "authorization", "privatekey", "credential", "sessionid", "accesskey", "signkey"} {
-				if strings.Contains(normalized, name) {
-					sensitive = true
-					break
-				}
-			}
-			if sensitive {
-				v[key] = "[REDACTED]"
-			} else {
-				redactAuditValue(item)
-			}
-		}
-	case []any:
-		for _, item := range v {
-			redactAuditValue(item)
-		}
-	}
 }
 
 func operationDescription(module, action, path string) string {

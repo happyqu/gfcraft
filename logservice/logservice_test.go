@@ -70,6 +70,14 @@ func TestNativeRotation(t *testing.T) {
 }
 
 func TestBusinessLog(t *testing.T) {
+	cfg := g.Cfg()
+	previous := cfg.GetAdapter()
+	t.Cleanup(func() { cfg.SetAdapter(previous) })
+	adapter, err := gcfg.NewAdapterContent(`{"logger":{"requestBody":true,"requestBodyMaxSize":16384}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.SetAdapter(adapter)
 	base := glog.New()
 	base.SetStdoutPrint(false)
 	dir := t.TempDir()
@@ -80,7 +88,15 @@ func TestBusinessLog(t *testing.T) {
 	info := newLogger(base, "payment", "info")
 	warn := newLogger(base, "payment", "warn")
 	warn.Info(t.Context(), "filtered")
-	r := &ghttp.Request{Request: httptest.NewRequest("POST", "/pay?token=secret", nil)}
+	r := &ghttp.Request{Request: httptest.NewRequest("POST", "/pay?token=secret", strings.NewReader(`{"amount":12,"password":"secret"}`))}
+	r.Header.Set("Content-Type", "application/json")
+	r.Router = &ghttp.Router{Uri: "/pay"}
+	r.Header.Set("X-Forwarded-For", "198.51.100.7")
+	r.Header.Set("User-Agent", "test-client")
+	r.Header.Set("X-Request-ID", "request-123")
+	r.Header.Set("Referer", "https://user:secret@example.org/cart?key=secret#secret")
+	r.Header.Set("Authorization", "Bearer secret")
+	r.Header.Set("Cookie", "session=secret")
 	info.Info(r.Context(), "paid")
 	warn.Warning(t.Context(), "retry")
 
@@ -95,7 +111,9 @@ func TestBusinessLog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, part := range []string{"paid", "retry", "method=POST", "path=/pay", "192.0.2.1"} {
+	for _, part := range []string{"paid", "retry", "method=POST", "path=/pay", "192.0.2.1",
+		`host="example.com"`, `route="/pay"`, `user_agent="test-client"`, `body={"amount":12,"password":"[REDACTED]"}`,
+		`request_id="request-123"`, `referer="https://example.org/cart"`} {
 		if !strings.Contains(string(data), part) {
 			t.Errorf("missing %q in %s", part, data)
 		}

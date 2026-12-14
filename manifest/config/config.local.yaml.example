@@ -84,6 +84,8 @@ logger:
   stdout: true
   # path: "./logs"  # 请使用独立日志目录，滚动清理会扫描子目录
   file: "app-{Y-m-d}.log"   # 默认日志文件名
+  requestBody: true         # 记录脱敏后的 Query、JSON 和表单参数
+  requestBodyMaxSize: 16384 # 每项最大记录字节数
   rotateExpire: "168h"       # 最后修改超过 7 天的日志参与滚动，0 关闭时间滚动
   rotateBackupLimit: 0       # 滚动时直接删除，不留备份
   rotateCheckInterval: "1h"  # 每小时检查一次
