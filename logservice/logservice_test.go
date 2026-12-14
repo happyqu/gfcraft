@@ -2,6 +2,7 @@ package logservice
 
 import (
 	"bytes"
+	"context"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -11,9 +12,62 @@ import (
 
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
+	"github.com/gogf/gf/v2/os/gcfg"
 	"github.com/gogf/gf/v2/os/gfpool"
 	"github.com/gogf/gf/v2/os/glog"
 )
+
+func TestNativeRotation(t *testing.T) {
+	data, err := os.ReadFile("../manifest/config/config.local.yaml.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := gcfg.NewAdapterContent(string(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings, err := cfg.Get(t.Context(), "logger")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	logger := g.Log()
+	business := g.Log("business-payment")
+	options := settings.(map[string]any)
+	options["path"] = dir
+	for _, instance := range []*glog.Logger{logger, business} {
+		original := instance.GetConfig()
+		t.Cleanup(func() { _ = instance.SetConfig(original) })
+		if err := instance.SetConfig(glog.DefaultConfig()); err != nil {
+			t.Fatal(err)
+		}
+		if err := instance.SetConfigWithMap(options); err != nil {
+			t.Fatal(err)
+		}
+		// 触发 GoFrame 首次写入的滚动检查，不在临时目录留下写入句柄。
+		instance.SetHandlers(func(context.Context, *glog.HandlerInput) {})
+	}
+	for _, name := range []string{"app-2025-01-01.log", "payment-2025-01-01.log", "app-recent.log", "keep.txt"} {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		age := 169 * time.Hour
+		if name == "app-recent.log" {
+			age = 167 * time.Hour
+		}
+		stamp := time.Now().Add(-age)
+		if err := os.Chtimes(path, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	logger.Info(t.Context(), "startup")
+	GetLogger("payment").Info(t.Context(), "payment")
+	files, err := os.ReadDir(dir)
+	if err != nil || len(files) != 2 || files[0].Name() != "app-recent.log" || files[1].Name() != "keep.txt" {
+		t.Fatalf("unexpected files after rotation: %v, %v", files, err)
+	}
+}
 
 func TestBusinessLog(t *testing.T) {
 	base := glog.New()

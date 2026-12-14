@@ -82,7 +82,11 @@ session:
 logger:
   level : "info"
   stdout: true
-  # path: "./logs"  # 日志写入和后台读取共用的目录
+  # path: "./logs"  # 请使用独立日志目录，滚动清理会扫描子目录
+  file: "app-{Y-m-d}.log"   # 默认日志文件名
+  rotateExpire: "168h"       # 最后修改超过 7 天的日志参与滚动，0 关闭时间滚动
+  rotateBackupLimit: 0       # 滚动时直接删除，不留备份
+  rotateCheckInterval: "1h"  # 每小时检查一次
 
 # ===== 计划任务执行器（仅 app.mode 含 schedule 时生效） =====
 schedule:

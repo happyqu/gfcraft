@@ -29,6 +29,10 @@ func newLogger(base *glog.Logger, name, level string) *glog.Logger {
 	if !validName.MatchString(name) {
 		name = "app"
 	}
+	// Clone 共享滚动初始化状态。按业务名使用独立实例，避免仅首个文件模板触发清理。
+	if cfg := base.GetConfig(); cfg.Path != "" && (cfg.RotateExpire > 0 || cfg.RotateSize > 0) {
+		base = g.Log("business-" + name)
+	}
 	logger := base.Clone()
 	logger.SetFile(name + "-{Y-m-d}.log")
 	if err := logger.SetLevelStr(strings.TrimSpace(level)); err != nil {

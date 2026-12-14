@@ -142,9 +142,16 @@ storage:
 logger:
   level: "info"
   path: "./logs"
-  file: "gfcraft-{Y-m-d}.log"
+  file: "app-{Y-m-d}.log"
   stdout: true
+  rotateExpire: "168h"
+  rotateBackupLimit: 0
+  rotateCheckInterval: "1h"
 ```
+
+配置模板使用 GoFrame 原生滚动清理。日志器首次输出时检查，随后每小时检查一次。匹配的日志文件在最后修改超过 168 小时（7 天）后直接删除，不保留备份。将 `rotateExpire` 设为 `0` 可关闭按时间滚动。旧配置中的 `retentionDays` 需替换为上面的三个滚动配置项。
+
+请使用独立的日志目录。GoFrame 会递归检查子目录，后台查看器只显示目录第一层的日志。默认日志使用 `app-{Y-m-d}.log`，旧版无前缀的日期日志不会被这个模板清理。业务日志按名称独立触发滚动检查，例如本次启动后首次写入 `payment` 日志时才开始检查该业务的历史文件。
 
 查看器读取目录第一层中的普通 `.log` 文件，每次最多读取 128 KiB，打开时从文件末尾读取。已有项目升级后执行 `app menu:sync -m system` 同步入口，并为需要查看的角色分配菜单和 `sys:runtimeLog:query` 权限。
 
@@ -170,7 +177,7 @@ alerts.Warning(ctx, "支付回调超时", orderID)
 
 业务名使用固定名称，支持字母、数字、中文、下划线、短横线和非首位的点，最多 64 个字符。空名称或非法名称回退为 `app`。同名日志写入同一文件。同步 HTTP 请求会附带方法、路径和客户端 IP，省略查询参数。
 
-`Write` 支持 `debug`、`info`、`notice`、`warn`、`error`、`critical`，未知等级返回错误。`GetLogger` 默认最低等级为 `info`，两种方式都受全局 `logger.level` 限制。按日命名不会自动清理历史文件。
+`Write` 支持 `debug`、`info`、`notice`、`warn`、`error`、`critical`，未知等级返回错误。`GetLogger` 默认最低等级为 `info`，两种方式都受全局 `logger.level` 限制。业务日志继承 GoFrame 的滚动配置。
 
 ### database
 
