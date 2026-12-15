@@ -137,6 +137,26 @@ func TestFallbackAndGlobalLevel(t *testing.T) {
 	}
 }
 
+func TestRotatingBusinessLoggerKeepsGlobalLevel(t *testing.T) {
+	base := glog.New()
+	cfg := base.GetConfig()
+	cfg.Path = t.TempDir()
+	cfg.RotateExpire = time.Hour
+	cfg.Level = glog.LEVEL_PROD
+	if err := base.SetConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	const name = "rotation-level-test"
+	named := g.Log("business-" + name)
+	original := named.GetConfig()
+	t.Cleanup(func() { _ = named.SetConfig(original) })
+	named.SetLevel(glog.LEVEL_ALL)
+	level := newLogger(base, name, "debug").GetLevel()
+	if level&glog.LEVEL_INFO != 0 || level&glog.LEVEL_ERRO == 0 {
+		t.Fatalf("rotating business logger exceeded global level: %v", level)
+	}
+}
+
 func TestWrite(t *testing.T) {
 	base := g.Log()
 	original := base.GetConfig()

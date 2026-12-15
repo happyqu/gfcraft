@@ -66,14 +66,14 @@ test('发布时检查目标 registry 的 npm 凭证', async (t) => {
 
     await t.test('凭证有效时直接继续', () => {
         const { calls, ensureNpmLogin } = check({ status: 0 })
-        ensureNpmLogin(pkg)
+        assert.equal(ensureNpmLogin(pkg), registry)
         assert.deepEqual(calls, [config, [...whoami, '--json']])
     })
 
     for (const code of ['ENEEDAUTH', 'E401']) {
         await t.test(`${code} 时启动登录并复查凭证`, () => {
             const { calls, ensureNpmLogin } = check({ status: 1, stdout: JSON.stringify({ error: { code } }) })
-            ensureNpmLogin(pkg)
+            assert.equal(ensureNpmLogin(pkg), registry)
             assert.deepEqual(calls, [config, [...whoami, '--json'], ['login', '--registry', registry], whoami])
         })
     }
@@ -89,6 +89,34 @@ test('发布时检查目标 registry 的 npm 凭证', async (t) => {
         assert.throws(() => ensureNpmLogin(pkg), /ENOTFOUND/)
         assert.deepEqual(calls, [config, [...whoami, '--json']])
     })
+})
+
+test('发布前只允许目标 registry 明确返回 E404', () => {
+    const registry = 'https://registry.example.test/'
+    const check = result => load('assertNotPublished', {
+        npmCli: 'npm-cli.js',
+        webDir: 'web',
+        spawnSync: (_, args) => {
+            assert.deepEqual(args, ['npm-cli.js', 'view', '@scope/demo@1.2.3', 'version', '--registry', registry, '--json'])
+            return result
+        },
+    })('@scope/demo', '1.2.3', registry)
+    check({ status: 1, stdout: '{"error":{"code":"E404"}}' })
+    assert.throws(() => check({ status: 0, stdout: '"1.2.3"' }), /已存在于 npm/)
+    for (const code of ['E401', 'ENOTFOUND', 'ETIMEDOUT']) {
+        assert.throws(() => check({ status: 1, stdout: JSON.stringify({ error: { code } }), stderr: '' }), /检查 npm 版本失败/)
+    }
+})
+
+test('本地有未推送的目标 tag 时停止发布', () => {
+    const check = load('assertTagConsistent', {
+        root: 'repo',
+        remoteVersionTags: () => new Map(),
+        spawnSync: () => ({}),
+        run: () => 'v1.2.3',
+        lines: load('lines'),
+    })
+    assert.throws(() => check('1.2.3'), /本地已存在 tag v1.2.3/)
 })
 
 // 脚本里所有被调用到的顶层函数都必须存在，避免再次出现运行时才暴露的缺失函数。

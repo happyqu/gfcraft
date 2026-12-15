@@ -3,7 +3,9 @@ package logfile
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -35,9 +37,10 @@ type Listing struct {
 }
 
 type Page struct {
-	Content string `json:"content"`
-	Start   int64  `json:"start"`
-	End     int64  `json:"end"`
+	Generation string `json:"generation,omitempty"`
+	Content    string `json:"content"`
+	Start      int64  `json:"start"`
+	End        int64  `json:"end"`
 }
 
 func Directory(ctx context.Context) (string, error) {
@@ -119,7 +122,20 @@ func Read(directory, name string, before *int64) (*Page, error) {
 		}
 		end = *before
 	}
-	return readPage(file, end)
+	page, err := readPage(file, end)
+	if err != nil || opened.Size() <= pageBytes {
+		return page, err
+	}
+	// 跨页时校验文件身份和固定前缀。正常追加不会改变指纹，截断重写则可能复用文件身份。
+	var prefix [4096]byte
+	if _, err := file.ReadAt(prefix[:], 0); err != nil {
+		return nil, exception.Error("日志文件已变化，请刷新", 409)
+	}
+	hash := sha256.New()
+	hash.Write(prefix[:])
+	hash.Write([]byte(fileID(file, opened)))
+	page.Generation = fmt.Sprintf("%x", hash.Sum(nil)[:16])
+	return page, nil
 }
 
 type DeleteResult struct {

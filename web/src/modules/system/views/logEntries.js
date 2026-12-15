@@ -34,13 +34,20 @@ export function pageEntries(page, history) {
   }).reverse()
 }
 
+// 文件同名且字节偏移一致，也可能已经轮转。
+export function assertSameLog(page, next) {
+  if (page.generation !== next.generation) throw new Error('日志文件已更换，请刷新后查看')
+}
+
 // 每次只补读一个相邻页，遇到日志头即停止。保留原始换行，避免拆断 JSON 或堆栈。
 export async function completeEntry(entry, page, history, read) {
   if (!entry.older && !entry.newer) return entry
+  if (!page.generation) throw new Error('无法核对日志文件版本，请升级服务端后刷新')
   const parts = []
   let offset = page.start
   while (entry.older && offset > 0) {
     const previous = await read(offset)
+    assertSameLog(page, previous)
     if (previous.end !== offset || previous.start >= offset) throw new Error('日志文件已变化，请刷新')
     const prefix = (parts.at(-1) ?? entry.raw).slice(0, 256)
     const last = entryStarts(previous.content, prefix).at(-1)
@@ -53,6 +60,7 @@ export async function completeEntry(entry, page, history, read) {
   offset = page.end
   for (let i = history.length - 1; entry.newer && i >= 0; i--) {
     const next = await read(history[i].end)
+    assertSameLog(page, next)
     if (next.start !== offset || next.end !== history[i].end) throw new Error('日志文件已变化，请刷新')
     const boundary = entryStarts(next.content, history[i - 1]?.prefix)[0]
     parts.push(next.content.slice(0, boundary))

@@ -45,6 +45,15 @@ func TestMySQLBaselinePreservesDataAndChecksSchema(t *testing.T) {
 	if _, err = db.Exec("ALTER TABLE sys_user MODIFY username varchar(50) NOT NULL"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err = db.Exec("ALTER TABLE sys_login_ip_rule MODIFY updated_at datetime NULL DEFAULT CURRENT_TIMESTAMP"); err != nil {
+		t.Fatal(err)
+	}
+	if err = Baseline(ctx, db); err == nil || !strings.Contains(err.Error(), "sys_login_ip_rule.updated_at") {
+		t.Fatalf("accepted missing ON UPDATE: %v", err)
+	}
+	if _, err = db.Exec("ALTER TABLE sys_login_ip_rule MODIFY updated_at datetime NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = db.Exec("ALTER TABLE sys_user DROP INDEX uniq_username, ADD UNIQUE INDEX uniq_username(username,id)"); err != nil {
 		t.Fatal(err)
 	}

@@ -3,6 +3,7 @@ package logfile
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -136,5 +137,60 @@ func TestDeleteLogs(t *testing.T) {
 	}
 	if result, err := DeleteAll(dir); err != nil || result.Deleted != 0 {
 		t.Fatal(result, err)
+	}
+}
+
+func TestPageGeneration(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "current.log")
+	write := func(content string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(before *int64) *Page {
+		t.Helper()
+		page, err := Read(dir, "current.log", before)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return page
+	}
+	write("short")
+	if page := read(nil); page.Start != 0 || page.Generation != "" {
+		t.Fatal("short log should not require a cursor")
+	}
+	content := strings.Repeat("a", pageBytes+100)
+	write(content)
+	latest := read(nil)
+	if latest.Generation == "" {
+		t.Fatal("missing generation for a multi-page log")
+	}
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = file.WriteString("more")
+	if closeErr := file.Close(); err != nil || closeErr != nil {
+		t.Fatal(err, closeErr)
+	}
+	if read(&latest.Start).Generation != latest.Generation {
+		t.Fatal("appending invalidated an older page")
+	}
+	write("b" + content[1:])
+	replaced := read(&latest.Start)
+	if replaced.Generation == latest.Generation {
+		t.Fatal("rewritten prefix was not detected")
+	}
+	if runtime.GOOS == "plan9" || runtime.GOOS == "js" || runtime.GOOS == "wasip1" {
+		return
+	}
+	if err := os.Rename(path, path+".old"); err != nil {
+		t.Fatal(err)
+	}
+	write("b" + content[1:])
+	if read(&latest.Start).Generation == replaced.Generation {
+		t.Fatal("same-name replacement with identical prefix was not detected")
 	}
 }

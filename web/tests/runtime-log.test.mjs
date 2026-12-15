@@ -14,7 +14,7 @@ test('从任意一页补齐跨页日志，不包含前后记录', async () => {
   const pages = chunks.map(content => {
     const start = end
     end += Buffer.byteLength(content)
-    return { start, end, content }
+    return { start, end, content, generation: 'a' }
   })
   const read = async offset => pages.find(p => p.end === offset)
   const history = []
@@ -32,15 +32,18 @@ test('普通记录无需补读，文件位置改变时拒绝错误拼接', async
   const page = { start: 22, end: 100, content: 'continued\n' + prefix + 'one\nstack\n' }
   const [regular, partial] = pageEntries(page, [])
   assert.equal((await completeEntry(regular, page, [], assert.fail)).message, 'one\nstack')
-  await assert.rejects(completeEntry(partial, page, [], async () => ({ end: 21 })), /已变化/)
+  await assert.rejects(completeEntry(partial, page, [], assert.fail), /无法核对/)
+  page.generation = 'a'
+  await assert.rejects(completeEntry(partial, page, [], async () => ({ end: 21, generation: 'a' })), /已变化/)
+  await assert.rejects(completeEntry(partial, page, [], async () => ({ start: 0, end: 22 })), /已更换/)
 })
 
 test('分页切在时间戳或等级内时，前后两页均能定位同一条日志', async () => {
   for (const cut of [8, prefix.indexOf('INFO') + 2]) {
     const left = prefix + 'previous\n' + prefix.slice(0, cut)
     const right = prefix.slice(cut) + 'target\n'
-    const older = { start: 0, end: left.length, content: left }
-    const newer = { start: left.length, end: left.length + right.length, content: right }
+    const older = { start: 0, end: left.length, content: left, generation: 'a' }
+    const newer = { start: left.length, end: left.length + right.length, content: right, generation: 'a' }
     const history = [{ end: newer.end, continuation: true, prefix: right }]
     const [first, previous] = pageEntries(older, history)
     assert.equal(previous.message, 'previous')
@@ -56,4 +59,17 @@ test('格式化保留追踪 ID、大整数和字符串转义', () => {
   assert.ok(formatted.startsWith('{abc123} data={\n  "id": 12345678901234567890,'))
   assert.ok(formatted.includes('"a\\"b"'))
   assert.equal(prettyMessage('not JSON {broken}'), null)
+})
+
+test('日志换档后即使偏移一致也不拼接新旧内容，正常追加仍能补齐', async () => {
+  const left = prefix + 'first'
+  const older = { start: 0, end: left.length, content: left, generation: 'a' }
+  const newer = { start: older.end, end: older.end + 4, content: 'tail', generation: 'a' }
+  const history = [{ end: newer.end, continuation: true, prefix: newer.content }]
+  const [top] = pageEntries(newer, [])
+  const [bottom] = pageEntries(older, history)
+  const replacement = page => ({ ...page, generation: 'b' })
+  await assert.rejects(completeEntry(top, newer, [], async () => replacement(older)), /日志文件已更换/)
+  await assert.rejects(completeEntry(bottom, older, history, async () => replacement(newer)), /日志文件已更换/)
+  assert.equal((await completeEntry(top, newer, [], async () => older)).message, 'firsttail')
 })

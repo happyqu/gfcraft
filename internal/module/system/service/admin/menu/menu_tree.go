@@ -26,7 +26,24 @@ func List(ctx context.Context, req *v1.MenuListReq) (res *v1.MenuListRes, err er
 		return nil, err
 	}
 
-	res.List = buildMenuTreeWithPermissions(menus, 0, ctx)
+	roles := make(map[int][]string)
+	if len(menus) > 0 {
+		// 一次读取角色关联，避免在组装菜单树时逐条查询。
+		rows, err := dao.SysRoleMenu.Ctx(ctx).
+			InnerJoin("sys_role", "sys_role.id = sys_role_menu.role_id").
+			WhereIn("sys_role_menu.menu_id", menuSubtreeIDs(menus)).
+			WhereNull("sys_role.deleted_at").
+			Fields("sys_role_menu.menu_id", "sys_role.code").
+			All()
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			id := row["menu_id"].Int()
+			roles[id] = append(roles[id], row["code"].String())
+		}
+	}
+	res.List = buildMenuTree(menus, roles)
 	return res, nil
 }
 
@@ -94,7 +111,7 @@ func UserMenu(ctx context.Context, req *v1.UserMenuReq, disabledModules []string
 	}
 
 	if isAdmin {
-		res.List = buildMenuTree(menus, 0)
+		res.List = buildMenuTree(menus, nil)
 		return res, nil
 	}
 
@@ -124,7 +141,7 @@ func UserMenu(ctx context.Context, req *v1.UserMenuReq, disabledModules []string
 		g.Log().Debug(ctx, "过滤后的菜单:", menu.Id, menu.Name, menu.ParentId)
 	}
 
-	menuTree := buildMenuTree(filteredMenus, 0)
+	menuTree := buildMenuTree(filteredMenus, nil)
 	g.Log().Debug(ctx, "构建的菜单树数量:", len(menuTree))
 	res.List = menuTree
 	return res, nil
@@ -173,11 +190,17 @@ func addParentMenus(menuMap map[int]*entity.SysMenu, includedMenuIds map[int]boo
 	}
 }
 
-func buildMenuTree(menus []*entity.SysMenu, parentId int) []map[string]interface{} {
-	tree := make([]map[string]interface{}, 0)
-
+// 按查询顺序分组，只从根节点组装；用户菜单不返回角色列表。
+func buildMenuTree(menus []*entity.SysMenu, roles map[int][]string) []map[string]interface{} {
+	children := make(map[int][]*entity.SysMenu)
 	for _, menu := range menus {
-		if menu.ParentId == parentId {
+		children[menu.ParentId] = append(children[menu.ParentId], menu)
+	}
+
+	var build func(int) []map[string]interface{}
+	build = func(parentId int) []map[string]interface{} {
+		tree := make([]map[string]interface{}, 0, len(children[parentId]))
+		for _, menu := range children[parentId] {
 			node := map[string]interface{}{
 				"id":        menu.Id,
 				"parentId":  menu.ParentId,
@@ -191,13 +214,16 @@ func buildMenuTree(menus []*entity.SysMenu, parentId int) []map[string]interface
 				"status":    menu.Status,
 				"createdAt": menu.CreatedAt,
 				"updatedAt": menu.UpdatedAt,
-				"children":  buildMenuTree(menus, menu.Id),
+				"children":  build(menu.Id),
+			}
+			if roles != nil {
+				node["roles"] = roles[menu.Id]
 			}
 			tree = append(tree, node)
 		}
+		return tree
 	}
-
-	return tree
+	return build(0)
 }
 
 func uniqueInts(items []int) []int {
@@ -293,43 +319,4 @@ func normalizeMenuRolePermissionMap(menu *entity.SysMenu, items []*v1.MenuRolePe
 		}
 	}
 	return result, nil
-}
-
-func buildMenuTreeWithPermissions(menus []*entity.SysMenu, parentId int, ctx context.Context) []map[string]interface{} {
-	tree := make([]map[string]interface{}, 0)
-
-	for _, menu := range menus {
-		if menu.ParentId == parentId {
-			var roleCodes []string
-			roleData, err := dao.SysRoleMenu.Ctx(ctx).
-				LeftJoin(dao.SysRole.Table(), dao.SysRole.Columns().Id, dao.SysRoleMenu.Columns().RoleId).
-				Where(dao.SysRoleMenu.Columns().MenuId, menu.Id).
-				Array(dao.SysRole.Columns().Code)
-			if err == nil {
-				for _, role := range roleData {
-					roleCodes = append(roleCodes, role.String())
-				}
-			}
-
-			node := map[string]interface{}{
-				"id":        menu.Id,
-				"parentId":  menu.ParentId,
-				"name":      menu.Name,
-				"path":      menu.Path,
-				"component": menu.Component,
-				"perms":     menu.Perms,
-				"icon":      menu.Icon,
-				"type":      menu.Type,
-				"orderNum":  menu.OrderNum,
-				"status":    menu.Status,
-				"createdAt": menu.CreatedAt,
-				"updatedAt": menu.UpdatedAt,
-				"roles":     roleCodes,
-				"children":  buildMenuTreeWithPermissions(menus, menu.Id, ctx),
-			}
-			tree = append(tree, node)
-		}
-	}
-
-	return tree
 }

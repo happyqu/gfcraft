@@ -5,6 +5,8 @@ package menu
 import (
 	"context"
 
+	"github.com/gogf/gf/v2/database/gdb"
+
 	v1 "github.com/happyqu/gfcraft/api/admin/system/v1"
 	"github.com/happyqu/gfcraft/internal/dao"
 	"github.com/happyqu/gfcraft/internal/model/do"
@@ -17,26 +19,34 @@ import (
 func Create(ctx context.Context, req *v1.MenuCreateReq) (res *v1.MenuCreateRes, err error) {
 	res = &v1.MenuCreateRes{}
 
-	result, err := dao.SysMenu.Ctx(ctx).Data(do.SysMenu{
-		ParentId:  req.ParentId,
-		Name:      req.Name,
-		Path:      req.Path,
-		Component: req.Component,
-		Perms:     coreCasbin.AdminScope().Perm(req.Perms),
-		Icon:      req.Icon,
-		Type:      req.Type,
-		OrderNum:  req.OrderNum,
-		Status:    req.Status,
-	}).Insert()
+	err = dao.SysMenu.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		if err := checkMenuParent(ctx, tx, 0, req.ParentId); err != nil {
+			return err
+		}
+		result, err := dao.SysMenu.Ctx(ctx).TX(tx).Data(do.SysMenu{
+			ParentId:  req.ParentId,
+			Name:      req.Name,
+			Path:      req.Path,
+			Component: req.Component,
+			Perms:     coreCasbin.AdminScope().Perm(req.Perms),
+			Icon:      req.Icon,
+			Type:      req.Type,
+			OrderNum:  req.OrderNum,
+			Status:    req.Status,
+		}).Insert()
+		if err != nil {
+			return err
+		}
+		menuId, err := result.LastInsertId()
+		if err != nil {
+			return err
+		}
+		res.Id = int(menuId)
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-
-	menuId, err := result.LastInsertId()
-	if err != nil {
-		return nil, err
-	}
-	res.Id = int(menuId)
 
 	return res, nil
 }
@@ -49,24 +59,52 @@ func Update(ctx context.Context, req *v1.MenuUpdateReq) (res *v1.MenuUpdateRes, 
 		return nil, exception.Error("父菜单不能是自己")
 	}
 
-	_, err = dao.SysMenu.Ctx(ctx).
-		Where(dao.SysMenu.Columns().Id, req.Id).
-		Data(do.SysMenu{
-			ParentId:  req.ParentId,
-			Name:      req.Name,
-			Path:      req.Path,
-			Component: req.Component,
-			Perms:     coreCasbin.AdminScope().Perm(req.Perms),
-			Icon:      req.Icon,
-			Type:      req.Type,
-			OrderNum:  req.OrderNum,
-			Status:    req.Status,
-		}).Update()
+	err = dao.SysMenu.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		if err := checkMenuParent(ctx, tx, req.Id, req.ParentId); err != nil {
+			return err
+		}
+		_, err := dao.SysMenu.Ctx(ctx).TX(tx).
+			Where(dao.SysMenu.Columns().Id, req.Id).
+			Data(do.SysMenu{
+				ParentId:  req.ParentId,
+				Name:      req.Name,
+				Path:      req.Path,
+				Component: req.Component,
+				Perms:     coreCasbin.AdminScope().Perm(req.Perms),
+				Icon:      req.Icon,
+				Type:      req.Type,
+				OrderNum:  req.OrderNum,
+				Status:    req.Status,
+			}).Update()
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
 
 	return res, nil
+}
+
+// 0 表示根菜单。沿父链加锁直至根节点，防止挂到自己的子树或已删除的菜单下。
+func checkMenuParent(ctx context.Context, tx gdb.TX, id, parentID int) error {
+	cols := dao.SysMenu.Columns()
+	seen := map[int]bool{id: true}
+	for parentID != 0 {
+		if seen[parentID] {
+			return exception.Error("父菜单存在循环引用")
+		}
+		seen[parentID] = true
+		parent, err := dao.SysMenu.Ctx(ctx).TX(tx).Fields(cols.ParentId).
+			Where(cols.Id, parentID).LockUpdate().One()
+		if err != nil {
+			return err
+		}
+		if len(parent) == 0 {
+			return exception.Error("父菜单不存在")
+		}
+		parentID = parent[cols.ParentId].Int()
+	}
+	return nil
 }
 
 // Delete 删除菜单及其全部子菜单。
@@ -132,6 +170,7 @@ func collectMenuSubtree(ctx context.Context, root *entity.SysMenu) ([]*entity.Sy
 	cols := dao.SysMenu.Columns()
 	menus := []*entity.SysMenu{root}
 	frontier := []int{root.Id}
+	seen := map[int]bool{root.Id: true}
 	for len(frontier) > 0 {
 		var children []*entity.SysMenu
 		if err := dao.SysMenu.Ctx(ctx).
@@ -144,6 +183,10 @@ func collectMenuSubtree(ctx context.Context, root *entity.SysMenu) ([]*entity.Sy
 
 		frontier = frontier[:0]
 		for _, child := range children {
+			if seen[child.Id] {
+				return nil, exception.Error("菜单存在循环引用，请先修正父菜单")
+			}
+			seen[child.Id] = true
 			menus = append(menus, child)
 			frontier = append(frontier, child.Id)
 		}

@@ -170,10 +170,7 @@ func compareTable(ctx context.Context, conn *sql.Conn, table, reference string) 
 				return fmt.Errorf("baseline %s: missing %s %s", table, check.clause, key(want))
 			}
 			for _, field := range check.fields {
-				// MySQL 8.0 的临时表 Extra 可能返回 NULL，普通表返回空字符串。
-				// 两者都表示无额外属性；非空属性及 Default/Collation 仍严格校验。
-				if field == "Extra" && ((want[field] == "<NULL>" && got[field] == "") ||
-					(want[field] == "" && got[field] == "<NULL>")) {
+				if field == "Extra" && comparableColumnExtra(want) == comparableColumnExtra(got) {
 					continue
 				}
 				if want[field] != got[field] {
@@ -190,4 +187,19 @@ func compareTable(ctx context.Context, conn *sql.Conn, table, reference string) 
 		}
 	}
 	return nil
+}
+
+func comparableColumnExtra(column map[string]string) string {
+	extra := column["Extra"]
+	// MySQL 8.4 的临时表省略时间默认值的 DEFAULT_GENERATED 标记，
+	// 但仍报告默认值与 ON UPDATE。只忽略该标记，不忽略其他属性。
+	typ := column["Type"]
+	if (strings.HasPrefix(typ, "datetime") || strings.HasPrefix(typ, "timestamp")) &&
+		strings.HasPrefix(column["Default"], "CURRENT_TIMESTAMP") {
+		extra = strings.TrimSpace(strings.TrimPrefix(extra, "DEFAULT_GENERATED"))
+	}
+	if extra == "<NULL>" || extra == "NULL" {
+		return ""
+	}
+	return extra
 }

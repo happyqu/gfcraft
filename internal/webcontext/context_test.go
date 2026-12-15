@@ -70,12 +70,12 @@ func TestSnapshot(t *testing.T) {
 	r.Header.Set("User-Agent", "client\nsecond")
 	cache := &requestFields{request: r, limit: 16384}
 	ctx := context.WithValue(r.Context(), LogKey{}, cache)
-	cache.String()
+	before := cache.String()
 	cache.release()
 	r.Request = nil
 	for _, async := range []bool{false, true} {
 		got := Fields(ctx, async, false)
-		if !strings.Contains(got, `route="/orders/:id"`) ||
+		if got != before || !strings.Contains(got, `route="/orders/:id"`) ||
 			!strings.Contains(got, "token=secret") || strings.Contains(got, "\n") {
 			t.Fatal(got)
 		}

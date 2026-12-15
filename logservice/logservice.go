@@ -29,6 +29,7 @@ func newLogger(base *glog.Logger, name, level string) *glog.Logger {
 	if !validName.MatchString(name) {
 		name = "app"
 	}
+	globalLevel := base.GetLevel()
 	// Clone 共享滚动初始化状态。按业务名使用独立实例，避免仅首个文件模板触发清理。
 	if cfg := base.GetConfig(); cfg.Path != "" && (cfg.RotateExpire > 0 || cfg.RotateSize > 0) {
 		base = g.Log("business-" + name)
@@ -40,7 +41,7 @@ func newLogger(base *glog.Logger, name, level string) *glog.Logger {
 	if err := logger.SetLevelStr(strings.TrimSpace(level)); err != nil {
 		_ = logger.SetLevelStr("info")
 	}
-	logger.SetLevel(logger.GetLevel() & base.GetLevel())
+	logger.SetLevel(logger.GetLevel() & base.GetLevel() & globalLevel)
 
 	handlers := base.GetConfig().Handlers
 	if len(handlers) == 0 && glog.GetDefaultHandler() != nil {

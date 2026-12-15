@@ -178,3 +178,14 @@ func TestWithLockErrorPrecedence(t *testing.T) {
 		})
 	}
 }
+
+func TestWithLockNilContextReleaseError(t *testing.T) {
+	client, key := testRedis(t)
+	err := WithLock(nil, key, time.Second, func(ctx context.Context) error {
+		_, err := client.Do(ctx, "DEL", key)
+		return err
+	}, WithRedis(client))
+	if err != nil {
+		t.Fatalf("successful callback should not return a release error: %v", err)
+	}
+}

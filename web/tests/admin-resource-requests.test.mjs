@@ -174,7 +174,7 @@ async function loadComposable(filename, api, globals = {}, overrides = {}) {
   })
   const cache = new Map()
   const mocks = {
-    '@/platform/adminx/api/adminx': api,
+    '@/platform/adminx/api/adminx': { batchDeleteAdminxRecords: assert.fail, deleteAdminxRecord: assert.fail, ...api },
     '@/common/http/request': { isAuthExpiredError: () => false, default() {} },
     'element-plus': { ElMessage: { success() {}, error() {} }, ElMessageBox: {} },
     'vue': { ref, computed: getter => ({ get value() { return getter() } }) },
@@ -302,6 +302,40 @@ test('resource invalidation stops pending row, header and batch confirmations', 
     assert.equal(calls.length, 0)
   }
 })
+
+for (const batch of [false, true]) {
+  test(`${batch ? 'batch' : 'row'} delete binds its original target and ignores stale confirmations and responses`, async () => {
+    for (const stage of ['confirm', 'response', 'success']) {
+      const confirmation = deferred(), response = deferred(), calls = []
+      let loads = 0
+      const module = await loadComposable('useAdminResourceActions.js', {
+        runAdminxAction() {},
+        [batch ? 'batchDeleteAdminxRecords' : 'deleteAdminxRecord']: (...args) => { calls.push(args); return response.promise }
+      }, {}, { 'element-plus': { ElMessage: { success() {} }, ElMessageBox: { confirm: () => confirmation.promise } } })
+      const fixture = actionFixture()
+      fixture.loadList = () => { loads++ }
+      const actions = module.useAdminResourceActions(fixture)
+      const row = { id: 7 }
+      fixture.selectedRows.value = [row]
+      const pending = batch ? actions.handleBatchDelete() : actions.handleDelete(row)
+      row.id = 8
+      fixture.selectedRows.value = [{ id: 9 }]
+      if (stage === 'confirm') actions.invalidateActions()
+      confirmation.resolve()
+      await new Promise(resolve => setImmediate(resolve))
+      assert.equal(calls.length, stage === 'confirm' ? 0 : 1)
+      if (calls.length) {
+        assert.equal(calls[0][0], '/resource')
+        assert.deepEqual(batch ? Array.from(calls[0][1]) : calls[0][1], batch ? [7] : 7)
+      }
+      if (stage === 'response') actions.invalidateActions()
+      response.resolve()
+      await pending
+      assert.equal(loads, stage === 'success' ? 1 : 0)
+      if (stage !== 'success') assert.equal(fixture.selectedRows.value[0].id, 9)
+    }
+  })
+}
 
 test('batch confirmation retains the original selection and ignores stale responses', async () => {
   const confirmation = deferred(), response = deferred(), calls = []

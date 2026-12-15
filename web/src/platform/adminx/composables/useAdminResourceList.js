@@ -1,5 +1,5 @@
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { batchDeleteAdminxRecords, getAdminxList } from '@/platform/adminx/api/adminx'
+import { ElMessage } from 'element-plus'
+import { getAdminxList } from '@/platform/adminx/api/adminx'
 import { isAuthExpiredError } from '@/common/http/request'
 import { createRequestState } from '../utils/request-state'
 import { serializeFilters } from '../utils/filter-utils'
@@ -7,7 +7,6 @@ import { serializeFilters } from '../utils/filter-utils'
 let latestRefreshMessage
 
 export function useAdminResourceList({
-  baseUrl,
   filterFields,
   gridFooter,
   gridHeader,
@@ -138,32 +137,9 @@ export function useAdminResourceList({
     selectedRows.value = rows || []
   }
 
-  const handleBatchDelete = async () => {
-    if (!selectedRows.value.length) {
-      ElMessage.warning('请选择要删除的记录')
-      return
-    }
-    try {
-      await ElMessageBox.confirm(`确认删除选中的 ${selectedRows.value.length} 条记录？`, '提示', {
-        type: 'warning',
-        confirmButtonText: '确认',
-        cancelButtonText: '取消'
-      })
-      await batchDeleteAdminxRecords(baseUrl.value, selectedRows.value.map(row => row.id))
-      ElMessage.success('删除成功')
-      selectedRows.value = []
-      loadList()
-    } catch (error) {
-      if (error !== 'cancel') {
-        console.error('批量删除失败:', error)
-      }
-    }
-  }
-
   return {
     buildQueryParams,
     buildQueryParamsWithoutPage,
-    handleBatchDelete,
     handleCurrentChange,
     handleReset,
     handleSearch,

@@ -85,7 +85,7 @@
 
 <script setup>
 import { computed, onDeactivated, onMounted, onUnmounted, ref, shallowRef } from 'vue'
-import { completeEntry, pageEntries, prettyMessage } from './logEntries.js'
+import { assertSameLog, completeEntry, pageEntries, prettyMessage } from './logEntries.js'
 import { ArrowLeft, ArrowRight, Delete, Document, Refresh, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import { getAdminConfig } from '@/platform/config/api/config'
 import { hasPerm } from '@/platform/auth/permission'
@@ -318,6 +318,7 @@ async function readPage(offset, nextHistory, silent = false) {
       params: { name: selected.value, before: offset },
       signal: controller.signal
     })
+    if (offset != null) assertSameLog(page.value, result)
     page.value = result
     history.value = nextHistory
     if (!silent && viewport.value) viewport.value.scrollTop = 0

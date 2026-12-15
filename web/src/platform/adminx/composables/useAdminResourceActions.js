@@ -1,5 +1,5 @@
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { runAdminxAction } from '@/platform/adminx/api/adminx'
+import { batchDeleteAdminxRecords, deleteAdminxRecord, runAdminxAction } from '@/platform/adminx/api/adminx'
 
 export function useAdminResourceActions({
   actionContext,
@@ -107,6 +107,35 @@ export function useAdminResourceActions({
         console.error('操作失败:', error)
       }
     }
+  }
+
+  const confirmDelete = async (target) => {
+    const context = beginAction()
+    const batch = Array.isArray(target)
+    try {
+      await confirmAction(batch ? `确认删除选中的 ${target.length} 条记录？` : '确认删除该记录？')
+      if (!context.isCurrent()) return
+      if (batch) await batchDeleteAdminxRecords(context.url, target)
+      else await deleteAdminxRecord(context.url, target)
+      if (!context.isCurrent()) return
+      ElMessage.success('删除成功')
+      if (batch) selectedRows.value = []
+      loadList()
+    } catch (error) {
+      if (error !== 'cancel') {
+        console.error('删除失败:', error)
+      }
+    }
+  }
+
+  const handleDelete = row => confirmDelete(row.id)
+
+  const handleBatchDelete = () => {
+    if (!selectedRows.value.length) {
+      ElMessage.warning('请选择要删除的记录')
+      return
+    }
+    return confirmDelete(selectedRows.value.map(row => row.id))
   }
 
   const handleBatchAction = async (action) => {
@@ -231,6 +260,8 @@ export function useAdminResourceActions({
     buildExternalLinkUrl,
     clearExternalFrame,
     handleBatchAction,
+    handleBatchDelete,
+    handleDelete,
     handleExternalFrameMessage,
     handleHeaderAction,
     handleRowAction,

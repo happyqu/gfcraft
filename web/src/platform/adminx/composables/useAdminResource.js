@@ -234,7 +234,6 @@ export function useAdminResource(props) {
 
   const {
     buildQueryParamsWithoutPage,
-    handleBatchDelete,
     handleCurrentChange,
     handleReset,
     handleSearch,
@@ -244,7 +243,6 @@ export function useAdminResource(props) {
     invalidateList,
     loadList
   } = useAdminResourceList({
-    baseUrl,
     filterFields,
     gridFooter,
     gridHeader,
@@ -288,7 +286,6 @@ export function useAdminResource(props) {
     handleActionDialogClosed,
     handleActionSubmit,
     handleCreate,
-    handleDelete,
     handleDetail,
     handleDialogClose,
     handleEdit,
@@ -333,6 +330,8 @@ export function useAdminResource(props) {
     buildExternalLinkUrl,
     clearExternalFrame,
     handleBatchAction,
+    handleBatchDelete,
+    handleDelete,
     handleExternalFrameMessage,
     handleHeaderAction,
     handleRowAction,

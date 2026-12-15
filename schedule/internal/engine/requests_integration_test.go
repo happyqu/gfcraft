@@ -108,6 +108,11 @@ func TestRequestLifecycleMySQL(t *testing.T) {
 		if err := s.SyncKnownTasks(ctx); err == nil || !strings.Contains(err.Error(), task.Code) {
 			t.Fatalf("sync should report the archived task, got %v", err)
 		}
+		for _, code := range []string{task.Code, "review.missing"} {
+			if err := s.ResetLimitedRun(ctx, code); err == nil || !strings.Contains(err.Error(), code) {
+				t.Fatalf("reset should report unavailable task %s, got %v", code, err)
+			}
+		}
 		row, err := table.Unscoped().One()
 		if err != nil || len(row) == 0 || row["deleted_at"].IsNil() || row["remark"].String() != "updated before archiving" {
 			t.Fatalf("archived row does not have the last active metadata: %v, err=%v", row, err)

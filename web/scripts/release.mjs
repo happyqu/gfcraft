@@ -51,7 +51,7 @@ function ensureNpmLogin(pkg) {
     windowsHide: true,
   })
   if (result.error) throw result.error
-  if (result.status === 0) return
+  if (result.status === 0) return registry
   if (!/"code"\s*:\s*"(?:ENEEDAUTH|E401)"/.test(result.stdout)) {
     throw new Error(`检查 npm 登录状态失败：${result.stderr.trim() || result.stdout.trim() || result.signal}`)
   }
@@ -59,6 +59,7 @@ function ensureNpmLogin(pkg) {
   console.log('npm 尚未登录或凭证已失效，请按提示完成登录。')
   runNpm(['login', '--registry', registry])
   runNpm(whoami, { capture: true })
+  return registry
 }
 
 /** 按行拆分命令输出，去掉空行。 */
@@ -111,6 +112,9 @@ function assertTagConsistent(version) {
   // 拉取远端 tag，避免本地缺失导致后续误判；失败不阻断（可能是离线校验场景）。
   spawnSync('git', ['fetch', '--tags', '--quiet', 'origin'], { cwd: root, encoding: 'utf8', windowsHide: true })
   const local = new Set(lines(run('git', ['tag', '--list', 'v*'], { capture: true })))
+  if (local.has(tagName)) {
+    throw new Error(`本地已存在 tag ${tagName}，请先核对上次发布状态。`)
+  }
   const missing = [...remotes.keys()].filter((name) => !local.has(name))
   if (missing.length) {
     throw new Error(`本地缺少 GitHub 上已有的 tag：${missing.join(', ')}，请先 git pull --tags 对齐后再发布。`)
@@ -118,16 +122,20 @@ function assertTagConsistent(version) {
 }
 
 /** 已发布到 npm 的版本不能再发，提前挡掉，避免白升一次版本号。 */
-function assertNotPublished(pkg) {
-  // 版本不存在时 npm view 会非 0 退出，这里只看输出，不当作错误。
-  const result = spawnSync(process.execPath, [npmCli, 'view', `${pkg.name}@${pkg.version}`, 'version'], {
+function assertNotPublished(name, version, registry) {
+  const spec = `${name}@${version}`
+  const result = spawnSync(process.execPath, [npmCli, 'view', spec, 'version', '--registry', registry, '--json'], {
     cwd: webDir,
     encoding: 'utf8',
     windowsHide: true,
   })
   if (result.error) throw result.error
-  if (result.status === 0 && result.stdout.trim() === pkg.version) {
-    throw new Error(`${pkg.name}@${pkg.version} 已存在于 npm；确认是否需要手工补发本次版本，或撤销本次版本提交与 tag 后重新发布。`)
+  if (result.status === 0) {
+    throw new Error(`${spec} 已存在于 npm，请先核对上次发布状态。`)
+  }
+  // 只有明确的版本不存在才允许继续，网络或权限异常不能当作未发布。
+  if (!/"code"\s*:\s*"E404"/.test(result.stdout)) {
+    throw new Error(`检查 npm 版本失败：${result.stderr.trim() || result.stdout.trim() || result.signal}`)
   }
 }
 
@@ -141,7 +149,7 @@ try {
   if (!npmCli) throw new Error('请通过 npm run release 执行。')
 
   assertCleanWorktree()
-  ensureNpmLogin(readPackage())
+  const registry = ensureNpmLogin(readPackage())
   // 登录可能需要等待浏览器确认，继续发布前重新检查工作区。
   assertCleanWorktree()
   const branch = run('git', ['symbolic-ref', '--quiet', '--short', 'HEAD'], { capture: true })
@@ -154,6 +162,7 @@ try {
   // 先算出目标版本并在动工作区之前完成所有校验，检查不通过时仓库保持原样。
   const target = nextVersion(pkg.version, bump)
   assertTagConsistent(target)
+  assertNotPublished(pkg.name, target, registry)
 
   // 版本提交的说明里带上上次 tag 之后的改动，方便对照 npm 上的版本。
   const previous = spawnSync('git', ['describe', '--tags', '--match', 'v[0-9]*', '--abbrev=0', 'HEAD'], {
@@ -176,15 +185,13 @@ try {
   if (next.version !== target) {
     throw new Error(`升版本结果 ${next.version} 与预期的 ${target} 不一致，请人工核对。`)
   }
-  releaseTag = `v${next.version}`
-  // 升完版本才可能出现重复（例如上次发布失败后重跑），此时给出准确指引。
-  assertNotPublished(next)
 
   // 提交信息沿用 npm 的 %s 约定，替换成新版本号。
   const commitMessage = message.replace('%s', next.version)
   run('git', ['add', 'web/package.json', 'web/package-lock.json'])
   run('git', ['commit', '-m', commitMessage, '--only', 'web/package.json', 'web/package-lock.json'])
-  run('git', ['tag', '-a', releaseTag, '-m', commitMessage])
+  run('git', ['tag', '-a', `v${next.version}`, '-m', commitMessage])
+  releaseTag = `v${next.version}`
 
   // prepack 会构建 dist，npm 发出去的就是这份构建产物。
   runNpm(['publish', '--access', 'public'])

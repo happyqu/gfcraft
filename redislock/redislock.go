@@ -171,7 +171,7 @@ func WithLock(ctx context.Context, key string, ttl time.Duration, fn func(contex
 		}
 		if releaseErr != nil {
 			// 回调已经成功，单纯解锁异常不能被当成业务回滚。
-			g.Log().Warningf(context.WithoutCancel(ctx), "redis lock release after successful callback: %v", releaseErr)
+			g.Log().Warningf(context.WithoutCancel(lease.Context()), "redis lock release after successful callback: %v", releaseErr)
 		}
 	}()
 	return fn(lease.Context())

@@ -2,12 +2,15 @@ package menu
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 
+	_ "github.com/gogf/gf/contrib/nosql/redis/v2"
 	"github.com/gogf/gf/v2/database/gdb"
+	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/os/gcfg"
 
 	v1 "github.com/happyqu/gfcraft/api/admin/system/v1"
 	"github.com/happyqu/gfcraft/internal/dao"
@@ -17,12 +20,14 @@ import (
 )
 
 // setupMenuDeleteTest 初始化独立测试库，并把 DAO 默认连接指向该库。
-func setupMenuDeleteTest(t *testing.T) context.Context {
-	t.Helper()
+func TestMenuMySQL(t *testing.T) {
+	redisAddr := os.Getenv("CACHE_TEST_REDIS_ADDR")
+	if redisAddr == "" {
+		t.Skip("set CACHE_TEST_REDIS_ADDR to an isolated Redis instance")
+	}
 	db := mysqltest.New(t)
 	ctx := context.Background()
-	_, source, _, _ := runtime.Caller(0)
-	t.Chdir(filepath.Join(filepath.Dir(source), "../../../../.."))
+	t.Chdir(filepath.Join("..", "..", "..", "..", "..", ".."))
 	all, err := migration.LoadMigrations(migrations.Files)
 	if err != nil {
 		t.Fatal(err)
@@ -46,6 +51,16 @@ func setupMenuDeleteTest(t *testing.T) context.Context {
 	if err := db.QueryRow("SELECT DATABASE()").Scan(&name); err != nil {
 		t.Fatal(err)
 	}
+	adapter, err := gcfg.NewAdapterContent(fmt.Sprintf("app:\n  env: test\nredis:\n  prefix: %q\n  cache:\n    address: %q\n", name, redisAddr))
+	if err != nil {
+		t.Fatal(err)
+	}
+	previousAdapter := g.Cfg().GetAdapter()
+	g.Cfg().SetAdapter(adapter)
+	t.Cleanup(func() {
+		_, _ = g.Redis("cache").Do(ctx, "DEL", name+":test:casbin:policy:version")
+		g.Cfg().SetAdapter(previousAdapter)
+	})
 	config, err := mysqltest.ParseConfig(os.Getenv("GFCRAFT_BOOTSTRAP_TEST_DSN"))
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +71,27 @@ func setupMenuDeleteTest(t *testing.T) context.Context {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = gdb.SetConfig(previous) })
-	return ctx
+	// GoFrame 缓存默认 DAO 连接；这些用例共用本次创建的测试库，每个用例清空菜单数据。
+	for _, tc := range []struct {
+		name string
+		run  func(*testing.T, context.Context)
+	}{
+		{"delete subtree", testDeleteRemovesWholeSubtree},
+		{"delete role bindings and permissions", testDeleteCascadesRoleBindingsAndPermissions},
+		{"validate parent and load roles", testMenuParentAndRoleList},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, table := range []string{"sys_menu", "sys_menu_sync", "sys_role_menu", "sys_permission", "casbin_rule"} {
+				if _, err := db.Exec("TRUNCATE TABLE " + table); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := db.Exec("DELETE FROM sys_role WHERE code <> 'admin:administrator'"); err != nil {
+				t.Fatal(err)
+			}
+			tc.run(t, ctx)
+		})
+	}
 }
 
 func activeMenuCount(t *testing.T, ctx context.Context, ids ...int) int {
@@ -68,8 +103,7 @@ func activeMenuCount(t *testing.T, ctx context.Context, ids ...int) int {
 	return count
 }
 
-func TestDeleteRemovesWholeSubtree(t *testing.T) {
-	ctx := setupMenuDeleteTest(t)
+func testDeleteRemovesWholeSubtree(t *testing.T, ctx context.Context) {
 	cols := dao.SysMenu.Columns()
 	for _, item := range []struct {
 		id, parent int
@@ -102,8 +136,7 @@ func TestDeleteRemovesWholeSubtree(t *testing.T) {
 	}
 }
 
-func TestDeleteCascadesRoleBindingsAndPermissions(t *testing.T) {
-	ctx := setupMenuDeleteTest(t)
+func testDeleteCascadesRoleBindingsAndPermissions(t *testing.T, ctx context.Context) {
 	cols := dao.SysMenu.Columns()
 	for _, item := range []struct {
 		id, parent  int

@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/gogf/gf/v2/database/gdb"
@@ -58,12 +59,23 @@ func resetLimitedRunGeneration(ctx context.Context, code string) error {
 	if strings.TrimSpace(code) == "" {
 		return errors.New("task code is required")
 	}
-	_, err := dao.SysScheduleTask.Ctx(ctx).
+	result, err := dao.SysScheduleTask.Ctx(ctx).
 		Where("code", code).
 		Data(gdb.Map{
 			"limited_run_generation": gdb.Raw("limited_run_generation + 1"),
 			"limited_run_count":      0,
 		}).
 		Update()
-	return err
+	if err != nil {
+		return err
+	}
+	// 重置总会推进代次，即使原计数为零也会修改任务行。
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return fmt.Errorf("计划任务不存在: %s", code)
+	}
+	return nil
 }

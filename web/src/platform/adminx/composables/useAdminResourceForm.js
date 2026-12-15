@@ -2,7 +2,6 @@ import { computed, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   createAdminxRecord,
-  deleteAdminxRecord,
   getAdminxDetail,
   runAdminxAction,
   updateAdminxRecord
@@ -227,23 +226,6 @@ export function useAdminResourceForm({
     }
   }
 
-  const handleDelete = async (row) => {
-    try {
-      await ElMessageBox.confirm('确认删除该记录？', '提示', {
-        type: 'warning',
-        confirmButtonText: '确认',
-        cancelButtonText: '取消'
-      })
-      await deleteAdminxRecord(baseUrl.value, row.id)
-      ElMessage.success('删除成功')
-      loadList()
-    } catch (error) {
-      if (error !== 'cancel') {
-        console.error('删除失败:', error)
-      }
-    }
-  }
-
   const handleActionSubmit = async () => {
     const context = actionContext.value
     if (!currentAction.value || !context?.isCurrent() || actionSubmitting.value) {
@@ -386,7 +368,6 @@ export function useAdminResourceForm({
     handleActionDialogClosed,
     handleActionSubmit,
     handleCreate,
-    handleDelete,
     handleDetail,
     handleDialogClose,
     handleEdit,
