@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<div id="app"></div>
+<script type="module">
+import { createApp, h, ref } from 'vue'
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
+import { createPinia } from 'pinia'
+import ElementPlus, { ElTable, ElTableColumn } from 'element-plus'
+import 'element-plus/dist/index.css'
+import '/src/common/styles/main.css'
+import Layout from '/src/app/layout/Layout.vue'
+
+const columns = Array.from({ length: 12 }, (_, i) => `col${i}`)
+const rows = Array.from({ length: Number(new URLSearchParams(location.search).get('rows') || 200) }, (_, i) => Object.fromEntries([
+  ['id', i],
+  ...columns.map((key, j) => [key, i === 0 && j === 0 ? '这是一段用于检查表格换行时仍保持内容完整的长文本' : `测试 ${i + 1} / ${j + 1}`])
+]))
+const selection = ref(0)
+const List = {
+  render: () => h('div', [
+    h('output', { id: 'selected' }, selection.value),
+    h(ElTable, {
+      data: rows, rowKey: 'id', border: true,
+      onSelectionChange: selected => { selection.value = selected.length }
+    }, () => [
+      h(ElTableColumn, { type: 'selection', fixed: 'left', width: 48 }),
+      ...columns.map((key, i) => h(ElTableColumn, {
+        key, prop: key, label: `列 ${i + 1}`, minWidth: 72,
+        fixed: i === columns.length - 1 ? 'right' : false
+      }, i < 6 ? {
+        default: ({ row }) => h('span', { class: 'admin-resource-cell-text' }, row[key])
+      } : undefined))
+    ])
+  ])
+}
+const router = createRouter({
+  history: createMemoryHistory(),
+  routes: [{
+    path: '/', name: 'root', component: Layout,
+    children: [
+      { path: 'list', name: 'list', component: List }
+    ]
+  }]
+})
+await router.push('/list')
+createApp({ render: () => h(RouterView) }).use(createPinia()).use(router).use(ElementPlus).mount('#app')
+</script>
+</html>

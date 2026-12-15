@@ -130,6 +130,12 @@ a,
   line-height: 22px;
 }
 
+/* 隔离纯文本单元格的布局，侧栏伸缩时仍由表格正常分配列宽。
+   不限制行高，也不影响自适应列宽、控件或弹层。 */
+.el-table--layout-fixed .el-table__body td > .cell:is(:not(:has(> *)), :has(> .admin-resource-cell-text:only-child)) {
+  contain: layout style;
+}
+
 .el-table__row {
   transition: background-color 0.16s ease;
 }

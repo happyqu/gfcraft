@@ -369,7 +369,7 @@
               </div>
             </el-popover>
           </div>
-          <span v-else-if="plainTextFields.has(column.field)">{{ String(row[column.field] ?? '') }}</span>
+          <span v-else-if="plainTextFields.has(column.field)" class="admin-resource-cell-text">{{ String(row[column.field] ?? '') }}</span>
           <AdminFieldDisplay
             v-else
             :row="row"

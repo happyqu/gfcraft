@@ -44,6 +44,7 @@
         "build": "vite build --config vite.lib.config.js",
         "test": "node --experimental-vm-modules --test tests/*.test.mjs scripts/release.test.mjs",
         "test:form-browser": "node tests/admin-form-browser.mjs",
+        "test:sidebar-browser": "node tests/sidebar-table-browser.mjs",
         "prepack": "npm run build",
         "release": "npm test && node scripts/release.mjs",
         "release:minor": "npm test && node scripts/release.mjs minor",
