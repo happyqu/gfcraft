@@ -970,3 +970,66 @@ test('checkbox editors normalize stored values and CSV retains negative numbers'
   assert.equal(utils.formatCsvCell(-12.5), '-12.5')
   assert.equal(utils.formatCsvCell('@SUM(A1)'), "'@SUM(A1)")
 })
+
+test('standalone form cannot save defaults after a failed value load and submits only once after retry', async () => {
+  const writes = []
+  const validation = deferred()
+  const route = { path: '/adminx-form/settings', meta: {}, query: {} }
+  let fetchFails = true
+  let onMount
+  const module = await loadComposable('useAdminFormResource.js', {
+    getAdminxSchema: async () => ({ form: { fields: [{ field: 'quota', type: 'number', default: 0 }] } }),
+    getAdminxOptions: async () => ({ options: [] }),
+    getAdminxFormValue: async () => {
+      if (fetchFails) throw new Error('fixture load failed')
+      return { value: { quota: 42 } }
+    },
+    submitAdminxForm: async (url, model) => { writes.push([url, model]); return {} }
+  }, {}, {
+    vue: {
+      computed: getter => ({ get value() { return getter() } }), ref, reactive: value => value,
+      onMounted: fn => { onMount = fn }, onBeforeUnmount() {}, watch() {}
+    },
+    'vue-router': { useRoute: () => route },
+    '@/platform/auth/permission': { hasPerm: () => true },
+    '@/common/composables/useResponsive': { useResponsive: () => ({}) }
+  })
+  const form = module.useAdminFormResource()
+  form.formRef.value = { validate: () => validation.promise, clearValidate() {} }
+  await onMount()
+  assert.equal(form.canSubmit.value, false)
+  await form.handleSubmit()
+  assert.equal(writes.length, 0)
+
+  fetchFails = false
+  await form.handleReset()
+  assert.equal(form.canSubmit.value, true)
+  const first = form.handleSubmit(), duplicate = form.handleSubmit()
+  validation.resolve()
+  await Promise.all([first, duplicate])
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0][1].quota, 42)
+})
+
+test('AdminX iframe actions require the currently displayed frame and matching origin', async () => {
+  const trustedFrame = { postMessage() {} }
+  let refreshes = 0
+  const module = await loadComposable('useAdminResourceActions.js', { runAdminxAction() {} }, {
+    URL, window: { location: { origin: 'https://admin.example.test' } }
+  })
+  const fixture = actionFixture()
+  Object.assign(fixture, {
+    externalFrame: ref({ url: 'https://frame.example.test/task' }), externalFrameVisible: ref(true),
+    externalFrameElement: ref({ contentWindow: trustedFrame }), loadList: () => { refreshes++ }
+  })
+  const actions = module.useAdminResourceActions(fixture)
+  const base = { origin: 'https://frame.example.test', source: trustedFrame, data: { type: 'adminx:refreshList' } }
+  actions.handleExternalFrameMessage({ ...base, source: {} })
+  actions.handleExternalFrameMessage({ ...base, origin: 'https://elsewhere.example.test' })
+  assert.equal(refreshes, 0)
+  actions.handleExternalFrameMessage(base)
+  assert.equal(refreshes, 1)
+  fixture.externalFrameVisible.value = false
+  actions.handleExternalFrameMessage(base)
+  assert.equal(refreshes, 1)
+})

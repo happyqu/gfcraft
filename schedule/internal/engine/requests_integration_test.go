@@ -219,6 +219,9 @@ func TestRequestLifecycleMySQL(t *testing.T) {
 	if err != nil || running.Status != StatusRunning || running.StartedAt == nil || running.HeartbeatAt == nil {
 		t.Fatalf("running=%+v err=%v", running, err)
 	}
+	if !running.StartedAt.Equal(running.HeartbeatAt) {
+		t.Fatalf("request start and initial heartbeat must use the same database clock: %v != %v", running.StartedAt, running.HeartbeatAt)
+	}
 	if sameID, err := s.requestRun(ctx, task.Code); err != nil || sameID != firstID {
 		t.Fatalf("running task submission did not reuse request: %d %v", sameID, err)
 	}
@@ -250,6 +253,10 @@ func TestRequestLifecycleMySQL(t *testing.T) {
 	stale, err = GetRequest(ctx, staleID)
 	if err != nil || stale.Status != StatusSuccess {
 		t.Fatalf("recovered request=%+v err=%v", stale, err)
+	}
+	var age int
+	if err := db.QueryRowContext(ctx, "SELECT ABS(TIMESTAMPDIFF(SECOND, finished_at, CURRENT_TIMESTAMP)) FROM sys_schedule_request WHERE id=?", staleID).Scan(&age); err != nil || age > 15 {
+		t.Fatalf("request completion must use the database clock: age=%d, err=%v", age, err)
 	}
 	if _, err := g.DB().Model(requestTable).Ctx(ctx).Where("id", staleID).Delete(); err != nil {
 		t.Fatal(err)

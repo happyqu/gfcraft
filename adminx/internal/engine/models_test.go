@@ -217,33 +217,32 @@ func (p *nonSortablePage) Grid() *pageconfig.Grid {
 
 // TestStreamCursorFollowsEffectiveSortWhenDefaultIsNotAllowed 页面声明的排序字段不可排序时，
 // 模型上可能残留 DAO 默认排序与页面追加排序（同一列出现多个排序项）。
-// SQL 中最后一项生效，游标方向必须与之一致，否则导出会漏行或重复。
+// SQL 中第一项优先，游标方向必须与之一致，否则导出会漏行或重复。
 func TestStreamCursorFollowsEffectiveSortWhenDefaultIsNotAllowed(t *testing.T) {
 	model := runtimeTestModel(t, func(ctx context.Context, in *gdb.HookSelectInput) (gdb.Result, error) {
-		start := 1
+		start := 5
 		if len(in.Args) > 0 {
-			// 最终生效的是 id ASC，游标必须向上翻页。
-			if !strings.Contains(in.Sql, " > ") {
-				t.Fatalf("cursor direction disagrees with effective ascending sort: %s", in.Sql)
+			// 第一项 id DESC 决定顺序，游标必须向下翻页。
+			if !strings.Contains(in.Sql, " < ") {
+				t.Fatalf("cursor direction disagrees with effective descending sort: %s", in.Sql)
 			}
-			start = in.Args[0].(int) + 1
+			start = in.Args[0].(int) - 1
 		}
 		var records gdb.Result
-		for id := start; id <= 5 && len(records) < 2; id++ {
+		for id := start; id >= 1 && len(records) < 2; id-- {
 			records = append(records, gdb.Record{"id": gvar.New(id)})
 		}
 		return records, nil
 	})
 	p := &nonSortablePage{testPage{BasePage: pageconfig.NewBasePage("test").WithDao(runtimeTestDAO{model})}}
-	// 先 desc 再 asc：最后一项决定实际排序方向。
-	model = applySort(model, p, &ListInput{}).OrderDesc("id").OrderAsc("id")
+	model = applySort(model, p, &ListInput{}).OrderAsc("id").OrderDesc("id")
 	var output bytes.Buffer
 	if err := writeStreamCSV(context.Background(), &output, p, &ListInput{}, []*pageconfig.ExportColumn{{Field: pageconfig.NewField("id", "ID")}}, model, 2, 5); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := csv.NewReader(&output).ReadAll()
-	if err != nil || len(rows) != 6 || rows[1][0] != "1" || rows[5][0] != "5" {
-		t.Fatalf("ascending export = %#v, %v", rows, err)
+	if err != nil || len(rows) != 6 || rows[1][0] != "5" || rows[5][0] != "1" {
+		t.Fatalf("descending export = %#v, %v", rows, err)
 	}
 }
 
@@ -304,10 +303,8 @@ func TestStreamCursorUsesActualModelShapeAndDirection(t *testing.T) {
 		idColumn  string
 		direction string
 	}{
-		// 同一列出现多个排序项时 SQL 以最后一项为准：
-		// `ORDER BY id ASC, id DESC` 实际按 DESC 排序，游标方向必须为 desc。
-		{"ascending", func(m *gdb.Model) *gdb.Model { return m.OrderAsc("id").OrderDesc("id") }, "id", "desc"},
-		{"descending", func(m *gdb.Model) *gdb.Model { return m.OrderDesc("id").OrderAsc("id") }, "id", "asc"},
+		{"ascending", func(m *gdb.Model) *gdb.Model { return m.OrderAsc("id").OrderDesc("id") }, "id", "asc"},
+		{"descending", func(m *gdb.Model) *gdb.Model { return m.OrderDesc("id").OrderAsc("id") }, "id", "desc"},
 		{"alias", func(m *gdb.Model) *gdb.Model { return m.As("f").OrderDesc("f.id") }, "f.id", "desc"},
 		{"mapped sort", func(m *gdb.Model) *gdb.Model { return m.OrderAsc("name").OrderAsc("id") }, "id", ""},
 		{"projection", func(m *gdb.Model) *gdb.Model { return m.Fields("id").OrderAsc("id") }, "id", ""},

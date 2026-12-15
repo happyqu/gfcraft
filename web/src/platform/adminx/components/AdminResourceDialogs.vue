@@ -140,6 +140,7 @@
   >
     <iframe
       v-if="externalFrame?.url"
+      :ref="setExternalFrameElement"
       class="admin-resource-external-frame"
       :src="externalFrame.url"
       :style="{ height: externalFrame.height || '72vh' }"
@@ -205,6 +206,7 @@ const props = defineProps({
   },
   linkedResource: Object,
   externalFrame: Object,
+  setExternalFrameElement: Function,
   externalFrameWidth: String,
   handleDialogClose: Function,
   handleSubmit: Function,

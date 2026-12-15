@@ -133,7 +133,7 @@ func claimRequestOn(model *gdb.Model, id uint64, timeout int) (bool, error) {
 	result, err := model.
 		Where("id", id).Where("status", "pending").
 		Where(pendingAgePredicate(">=", timeout)).
-		Data(g.Map{"status": "running", "started_at": gtime.Now(), "heartbeat_at": gdb.Raw("CURRENT_TIMESTAMP")}).Update()
+		Data(g.Map{"status": "running", "started_at": gdb.Raw("CURRENT_TIMESTAMP"), "heartbeat_at": gdb.Raw("CURRENT_TIMESTAMP")}).Update()
 	if err != nil {
 		return false, err
 	}
@@ -145,7 +145,7 @@ func finishRequest(ctx context.Context, id uint64, result runResult) {
 	_, err := backgroundModel(ctx, dao.SysScheduleRequest.DB(), requestTable).Where("id", id).
 		WhereIn("status", []string{StatusRunning, requestStatusInterrupted}).Data(g.Map{
 		"status": result.status, "message": trimMessage(firstNonEmpty(result.errText, result.message), 500),
-		"finished_at": gtime.Now(),
+		"finished_at": gdb.Raw("CURRENT_TIMESTAMP"),
 	}).Update()
 	if err != nil {
 		g.Log().Errorf(ctx, "finish schedule request %d: %v", id, err)

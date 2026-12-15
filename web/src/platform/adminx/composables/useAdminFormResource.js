@@ -23,7 +23,7 @@ export function useAdminFormResource() {
   const submitting = ref(false)
   const loadError = ref('')
   const schema = ref(null)
-  const canSubmit = computed(() => Boolean(schema.value && hasPerm(schema.value.permission ? `${schema.value.permission}:update` : 'update')))
+  const canSubmit = computed(() => Boolean(!loading.value && !loadError.value && schema.value && hasPerm(schema.value.permission ? `${schema.value.permission}:update` : 'update')))
   const formRef = ref(null)
   const formModel = reactive({})
   const selectOptions = reactive({})
@@ -79,9 +79,9 @@ export function useAdminFormResource() {
         isCurrent: () => isCurrentSchema(generation, url)
       })
     } catch (error) {
-      if (!isCurrentSchema(generation, url) || isAuthExpiredError(error)) {
-        return
-      }
+      if (!isCurrentSchema(generation, url)) return
+      schema.value = null
+      if (isAuthExpiredError(error)) return
       console.error('加载配置表单失败:', error)
       loadError.value = '加载表单配置失败'
     } finally {
@@ -141,14 +141,14 @@ export function useAdminFormResource() {
     if (!formRef.value) {
       return
     }
+    submitting.value = true
     try {
-      await formRef.value.validate()
-    } catch {
-      return
-    }
-    if (generation !== schemaGeneration || url !== baseUrl.value) return
-
-    try {
+      try {
+        await formRef.value.validate()
+      } catch {
+        return
+      }
+      if (generation !== schemaGeneration || url !== baseUrl.value) return
       if (schema.value?.form?.confirm) {
         await ElMessageBox.confirm(schema.value.form.confirm, '提示', {
           type: 'warning',
@@ -157,7 +157,6 @@ export function useAdminFormResource() {
         })
       }
       if (generation !== schemaGeneration || url !== baseUrl.value) return
-      submitting.value = true
       const resolvedModel = await resolveBase64Images(formModel, `${url}/upload`)
       if (generation !== schemaGeneration || url !== baseUrl.value) return
       const response = await submitAdminxForm(url, buildSubmitPayload(formFields.value, resolvedModel))
@@ -179,14 +178,8 @@ export function useAdminFormResource() {
   }
 
   const handleReset = async () => {
-    const generation = schemaGeneration
-    resetFormModel()
-    await loadFormValue(generation)
-    if (generation !== schemaGeneration) return
-    await loadSelectOptionFields(formFields.value, formModel, 'form', {
-      preserveValue: true,
-      isCurrent: () => generation === schemaGeneration
-    })
+    if (loading.value || submitting.value) return
+    await loadSchema()
     formRef.value?.clearValidate()
   }
 

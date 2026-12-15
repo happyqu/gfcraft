@@ -4,6 +4,7 @@ package install
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -12,6 +13,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/happyqu/gfcraft/manifest"
 )
@@ -172,9 +175,12 @@ func Run(options Options) (Result, error) {
 	// 覆盖已有配置时必须保留原密码密钥：密钥变化会让库中所有已存的
 	// 密码哈希失去校验能力，等同于全员无法登录。
 	configPath := filepath.Join(absoluteRoot, configRel)
-	preservedKey, err := existingPasswordKey(configPath)
-	if err != nil {
-		return Result{}, err
+	var preservedKey string
+	if options.Force {
+		preservedKey, err = existingPasswordKey(configPath)
+		if err != nil {
+			return Result{}, err
+		}
 	}
 	if preservedKey != "" {
 		configBody = replacePasswordKey(configBody, preservedKey)
@@ -324,25 +330,26 @@ func existingPasswordKey(path string) (string, error) {
 		return "", fmt.Errorf("read existing config: %w", err)
 	}
 
-	for _, line := range strings.Split(string(content), "\n") {
-		trimmed := strings.TrimSpace(line)
-		if !strings.HasPrefix(trimmed, "key:") {
-			continue
-		}
-		value := strings.TrimSpace(strings.TrimPrefix(trimmed, "key:"))
-		value = strings.Trim(value, `"'`)
-		// 占位符不是真实密钥，按缺失处理。
-		if value == "" || strings.Contains(value, "${") {
-			return "", nil
-		}
-		return value, nil
+	var existing struct {
+		App struct {
+			Password struct {
+				Key string `yaml:"key"`
+			} `yaml:"password"`
+		} `yaml:"app"`
 	}
-	return "", nil
+	if err := yaml.Unmarshal(content, &existing); err != nil {
+		// 解析错误可能包含明文密钥，不回显 YAML 内容。
+		return "", fmt.Errorf("读取 %q 的 app.password.key 失败，请检查 YAML 后再覆盖配置", path)
+	}
+	// 保留占位符，不在安装时解析环境变量，避免将部署密钥写入文件。
+	return existing.App.Password.Key, nil
 }
 
 // replacePasswordKey 把模板里的密钥占位符换成既有密钥。
 func replacePasswordKey(content []byte, key string) []byte {
-	return []byte(strings.Replace(string(content), `key: "${APP_PASSWORD_KEY}"`, "key: \""+key+"\"", 1))
+	// JSON 的双引号字符串同样是合法的 YAML 字符串，能安全保留引号、反斜杠和换行。
+	quoted, _ := json.Marshal(key)
+	return []byte(strings.Replace(string(content), `key: "${APP_PASSWORD_KEY}"`, "key: "+string(quoted), 1))
 }
 
 // injectPasswordKey 用随机密钥替换密码预哈希密钥占位符。

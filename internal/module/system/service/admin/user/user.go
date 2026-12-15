@@ -37,42 +37,57 @@ func List(ctx context.Context, req *v1.UserListReq) (res *v1.UserListRes, err er
 	}
 
 	var users []*entity.SysUser
-	err = model.Page(req.Page, req.PageSize).
+	err = model.FieldsEx(dao.SysUser.Columns().Password).Page(req.Page, req.PageSize).
 		Order(dao.SysUser.Columns().Id + " DESC").
 		Scan(&users)
 	if err != nil {
 		return nil, err
 	}
 
+	userIDs := make([]int, 0, len(users))
+	for _, user := range users {
+		userIDs = append(userIDs, user.Id)
+	}
+	roleIDsByUser, err := listRoleIDs(ctx, userIDs)
+	if err != nil {
+		return nil, err
+	}
+
 	var userList []g.Map
 	for _, user := range users {
-		user.Password = ""
-
 		roleCodes, err := coreCasbin.Roles(ctx, admin.Subject(user.Id))
 		if err != nil {
 			return nil, err
 		}
 
-		var roleIds []int
-		roleArray, err := dao.SysUserRole.Ctx(ctx).
-			Where(dao.SysUserRole.Columns().UserId, user.Id).
-			Array(dao.SysUserRole.Columns().RoleId)
-		if err != nil {
-			return nil, err
-		}
-		for _, v := range roleArray {
-			roleIds = append(roleIds, v.Int())
-		}
-
 		userList = append(userList, g.Map{
 			"user":      user,
 			"roleCodes": roleCodes,
-			"roleIds":   roleIds,
+			"roleIds":   roleIDsByUser[user.Id],
 		})
 	}
 
 	res.List = userList
 	return res, nil
+}
+
+// listRoleIDs 批量读取当前页的角色关联，保留未绑定用户的空值。
+func listRoleIDs(ctx context.Context, userIDs []int) (map[int][]int, error) {
+	if len(userIDs) == 0 {
+		return nil, nil
+	}
+	cols := dao.SysUserRole.Columns()
+	records, err := dao.SysUserRole.Ctx(ctx).Fields(cols.UserId, cols.RoleId).
+		WhereIn(cols.UserId, userIDs).OrderAsc(cols.Id).All()
+	if err != nil {
+		return nil, err
+	}
+	roles := make(map[int][]int, len(userIDs))
+	for _, record := range records {
+		userID := record[cols.UserId].Int()
+		roles[userID] = append(roles[userID], record[cols.RoleId].Int())
+	}
+	return roles, nil
 }
 
 // Create 创建用户。
@@ -309,7 +324,7 @@ func Detail(ctx context.Context, req *v1.UserDetailReq) (res *v1.UserDetailRes, 
 	admin := coreCasbin.AdminScope()
 
 	var user *entity.SysUser
-	err = dao.SysUser.Ctx(ctx).
+	err = dao.SysUser.Ctx(ctx).FieldsEx(dao.SysUser.Columns().Password).
 		Where(dao.SysUser.Columns().Id, req.Id).
 		Scan(&user)
 	if err != nil {
@@ -319,8 +334,6 @@ func Detail(ctx context.Context, req *v1.UserDetailReq) (res *v1.UserDetailRes, 
 	if user == nil {
 		return nil, exception.Error("用户不存在")
 	}
-
-	user.Password = ""
 
 	roleCodes, err := coreCasbin.Roles(ctx, admin.Subject(req.Id))
 	if err != nil {

@@ -78,9 +78,11 @@ func streamCursorDirection(ctx context.Context, model *gdb.Model, idColumn strin
 				return "", nil
 			}
 		}
-		// 同一列出现多个排序项时，以 SQL 中最后一项为准（与数据库语义一致）；
-		// 若沿用第一项会把 WHERE 条件的方向弄反，导致导出漏行或重复。
-		direction = dir
+		// ORDER BY 的第一项优先；同一唯一主键的后续排序项无效。
+		// 继续检查其余排序项，复杂排序仍使用普通分页。
+		if direction == "" {
+			direction = dir
+		}
 	}
 	return direction, nil
 }

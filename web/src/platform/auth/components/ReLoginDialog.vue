@@ -39,7 +39,7 @@
     </el-form>
 
     <template #footer>
-      <el-button @click="goLoginPage">返回登录页</el-button>
+      <el-button :disabled="loading" @click="goLoginPage">返回登录页</el-button>
       <el-button type="primary" :loading="loading" @click="handleLogin">
         重新登录
       </el-button>
@@ -87,7 +87,7 @@ function readStoredUsername() {
 }
 
 function openDialog(event) {
-  if (route.path === '/login') return
+  if (route.path === '/login' || visible.value) return
   tip.value = event?.detail?.message || '当前登录状态已失效，请重新登录后继续操作。'
   form.username = form.username || readStoredUsername()
   form.password = ''
@@ -95,13 +95,11 @@ function openDialog(event) {
 }
 
 async function handleLogin() {
-  if (!formRef.value || loading.value) return
-
-  const valid = await formRef.value.validate().catch(() => false)
-  if (!valid) return
-
+  if (!visible.value || !formRef.value || loading.value) return
   loading.value = true
   try {
+    const valid = await formRef.value.validate().catch(() => false)
+    if (!valid) return
     const response = await login({
       username: form.username,
       password: form.password
@@ -127,6 +125,7 @@ async function handleLogin() {
 }
 
 function goLoginPage() {
+  if (loading.value) return
   visible.value = false
   form.password = ''
   localStorage.removeItem('token')

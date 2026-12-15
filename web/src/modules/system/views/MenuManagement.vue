@@ -265,6 +265,7 @@
       :before-close="handleRoleDialogClose"
     >
       <div v-loading="roleLoading" class="menu-role-content">
+        <el-alert v-if="roleLoadFailed" title="获取菜单角色失败，请关闭后重试" type="error" :closable="false" />
         <div class="role-menu-summary">
           <div>
             <span class="summary-label">当前菜单</span>
@@ -337,7 +338,7 @@
       <template #footer>
         <span class="dialog-footer">
           <el-button :disabled="roleSaving" @click="handleRoleDialogClose">取消</el-button>
-          <el-button type="primary" :loading="roleSaving" :disabled="roleLoading" @click="handleRoleSubmit">保存角色</el-button>
+          <el-button type="primary" :loading="roleSaving" :disabled="roleLoading || roleLoadFailed" @click="handleRoleSubmit">保存角色</el-button>
         </span>
       </template>
     </el-dialog>
@@ -376,7 +377,7 @@
 </template>
 
 <script setup>
-import { ref, shallowRef, reactive, computed, watch, onMounted } from 'vue'
+import { ref, shallowRef, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Monitor, User, Setting, Document, Avatar,
@@ -458,6 +459,8 @@ const importContent = ref('')
 const importLoading = ref(false)
 const roleDialogVisible = ref(false)
 const roleLoading = ref(false)
+const roleLoadFailed = ref(false)
+let roleRequestId = 0
 const roleSaving = ref(false)
 const roleList = ref([])
 const pendingRoleId = ref()
@@ -1150,27 +1153,34 @@ const handleEdit = async (row) => {
 }
 
 const handleRoleEdit = async (row) => {
+  if (roleSaving.value) return
+  const requestId = ++roleRequestId
   currentRoleMenu.value = row
   roleDialogVisible.value = true
   roleLoading.value = true
-  roleSaving.value = false
+  roleLoadFailed.value = false
   roleList.value = []
   pendingRoleId.value = undefined
 
   try {
     const res = await getMenuRoles(row.id)
+    if (requestId !== roleRequestId) return
     roleList.value = (res.list || []).map(role => ({
       ...role,
       selected: Boolean(role.selected),
       permissionState: initRolePermissionState(role.permissions || [])
     }))
   } catch (error) {
+    if (requestId !== roleRequestId) return
+    roleLoadFailed.value = true
     console.error('获取菜单角色失败:', error)
     ElMessage.error('获取菜单角色失败')
   } finally {
-    roleLoading.value = false
+    if (requestId === roleRequestId) roleLoading.value = false
   }
 }
+
+onBeforeUnmount(() => { roleRequestId++ })
 
 const initRolePermissionState = (permissions = []) => {
   const permissionSet = new Set(permissions)
@@ -1217,12 +1227,13 @@ const handleRemoveRolePermission = (row) => {
 
 const handleRoleDialogClose = (done) => {
   if (roleSaving.value) return
+  roleRequestId++
   roleDialogVisible.value = false
   if (typeof done === 'function') done()
 }
 
 const handleRoleSubmit = async () => {
-  if (roleSaving.value || !currentRoleMenu.value?.id) return
+  if (!roleDialogVisible.value || roleLoading.value || roleLoadFailed.value || roleSaving.value || !currentRoleMenu.value?.id) return
 
   try {
     roleSaving.value = true

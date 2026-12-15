@@ -380,6 +380,7 @@ const total = ref(0)
 // 权限相关
 const permissionDialogVisible = ref(false)
 const permissionLoading = ref(permissionOnly.value)
+let permissionRequestId = 0
 const permissionLoadFailed = ref(false)
 const permissionSaving = ref(false)
 const permissionTreeViewportRef = ref()
@@ -423,6 +424,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  permissionRequestId++
   if (permissionKeywordTimer) {
     clearTimeout(permissionKeywordTimer)
   }
@@ -497,30 +499,24 @@ const handleSelectionChange = (selection) => {
 }
 
 const handleBatchDelete = async () => {
-  if (selectedRows.value.length === 0) return
-  
-  ElMessageBox.confirm(
-    `确定要删除选中${selectedRows.value.length} 个角色吗？`,
-    '批量删除',
-    {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
-      type: 'warning'
-    }
-  ).then(async () => {
-    try {
-      const deletePromises = selectedRows.value.map(role => deleteRole(role.id))
-      await Promise.all(deletePromises)
-      ElMessage.success(`成功删除 ${selectedRows.value.length} 个角色`)
-      selectedRows.value = []
-      loadData()
-    } catch (error) {
-      console.error('批量删除角色失败:', error)
-      ElMessage.error('批量删除角色失败')
-    }
-  }).catch(() => {
-    // 用户取消
-  })
+  const ids = selectedRows.value.map(row => row.id)
+  if (!ids.length) return
+  try {
+    await ElMessageBox.confirm(`确定要删除选中的 ${ids.length} 个角色吗？`, '批量删除', { type: 'warning' })
+  } catch {
+    return
+  }
+  const results = await Promise.allSettled(ids.map(deleteRole))
+  const succeeded = results.filter(result => result.status === 'fulfilled').length
+  if (succeeded === ids.length) {
+    ElMessage.success(`成功删除 ${succeeded} 个角色`)
+  } else {
+    ElMessage.warning(`已删除 ${succeeded} 个角色，${ids.length - succeeded} 个失败`)
+  }
+  if (succeeded) {
+    selectedRows.value = []
+    await loadData()
+  }
 }
 
 const handleBatchExport = () => {
@@ -575,6 +571,8 @@ const handleEdit = async (row) => {
 }
 
 const handlePermission = async (row) => {
+  if (permissionSaving.value) return
+  const requestId = ++permissionRequestId
   resetPermissionState()
   currentRoleId.value = row.id
   currentPermissionRole.value = row
@@ -588,6 +586,7 @@ const handlePermission = async (row) => {
       getRolePermissions(row.id),
       getRoleCustomPermissionOptions()
     ])
+    if (requestId !== permissionRequestId) return
 
     const permissions = permRes.permissions || []
     superPermission.value = permissions.includes('admin:*')
@@ -598,17 +597,21 @@ const handlePermission = async (row) => {
     refreshAllMenuStatus(menuList.value)
     resetPermissionTreeScroll()
   } catch (error) {
+    if (requestId !== permissionRequestId) return
     permissionLoadFailed.value = true
     console.error('获取权限数据失败:', error)
     ElMessage.error('获取权限数据失败')
   } finally {
-    permissionLoading.value = false
-    customPermissionOptionsLoading.value = false
+    if (requestId === permissionRequestId) {
+      permissionLoading.value = false
+      customPermissionOptionsLoading.value = false
+    }
   }
 }
 
 const handlePermissionDialogClose = (done) => {
   if (permissionSaving.value) return
+  permissionRequestId++
   if (permissionOnly.value) {
     window.parent.postMessage({ type: 'adminx:closeIframe' }, window.location.origin)
     return
@@ -618,7 +621,7 @@ const handlePermissionDialogClose = (done) => {
 }
 
 const handlePermissionSubmit = async () => {
-  if (permissionLoading.value || permissionLoadFailed.value || permissionSaving.value) return
+  if (!permissionDialogVisible.value || !currentRoleId.value || permissionLoading.value || permissionLoadFailed.value || permissionSaving.value) return
 
   try {
     permissionSaving.value = true

@@ -105,6 +105,7 @@
       :visible-action-form-fields="visibleActionFormFields"
       :linked-resource="linkedResource"
       :external-frame="externalFrame"
+      :set-external-frame-element="setExternalFrameElement"
       :external-frame-width="externalFrameWidth"
       :handle-dialog-close="handleDialogClose"
       :handle-submit="handleSubmit"
@@ -192,6 +193,7 @@ const {
   linkedDialogVisible,
   externalFrame,
   externalFrameVisible,
+  setExternalFrameElement,
   visibleColumnFields,
   searchForm,
   formModel,

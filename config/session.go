@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -131,6 +132,9 @@ func configSeconds(ctx context.Context, key string, defaultValue string) (time.D
 	seconds, err := strconv.ParseInt(value, 10, 64)
 	if err != nil {
 		return 0, fmt.Errorf("invalid config %s=%q, expected seconds: %w", key, value, err)
+	}
+	if seconds <= 0 || seconds > math.MaxInt64/int64(time.Second) {
+		return 0, fmt.Errorf("invalid config %s=%q, expected positive seconds within time.Duration range", key, value)
 	}
 	return time.Duration(seconds) * time.Second, nil
 }

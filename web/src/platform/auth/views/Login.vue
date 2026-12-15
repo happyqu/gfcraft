@@ -60,32 +60,25 @@ const rules = {
 }
 
 const handleLogin = async () => {
-  if (!loginFormRef.value) return
-  
-  await loginFormRef.value.validate(async (valid) => {
-    if (valid) {
-      loading.value = true
-      
-      try {
-        const response = await login({
-          username: loginForm.username,
-          password: loginForm.password
-        })
-        
-        // 存储token和用户信息
-        localStorage.setItem('token', response.token)
-        localStorage.setItem('userInfo', JSON.stringify(response.userInfo))
-        
-        ElMessage.success('登录成功')
-        router.push('/dashboard')
-      } catch (error) {
-        console.error('登录失败:', error)
-        ElMessage.error(error.message || '登录失败')
-      } finally {
-        loading.value = false
-      }
-    }
-  })
+  if (!loginFormRef.value || loading.value) return
+  loading.value = true
+  try {
+    const valid = await loginFormRef.value.validate().catch(() => false)
+    if (!valid) return
+    const response = await login({
+      username: loginForm.username,
+      password: loginForm.password
+    })
+    localStorage.setItem('token', response.token)
+    localStorage.setItem('userInfo', JSON.stringify(response.userInfo))
+    ElMessage.success('登录成功')
+    router.push('/dashboard')
+  } catch (error) {
+    console.error('登录失败:', error)
+    ElMessage.error(error.message || '登录失败')
+  } finally {
+    loading.value = false
+  }
 }
 </script>
 

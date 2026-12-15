@@ -5,11 +5,14 @@ import (
 	"errors"
 	"maps"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/gogf/gf/v2/container/gmap"
+	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
+	"github.com/gogf/gf/v2/os/gcfg"
 	"github.com/gogf/gf/v2/os/gsession"
 )
 
@@ -59,5 +62,38 @@ func TestPersistSessionCommitsBeforeReturning(t *testing.T) {
 	}
 	if store.writes != 2 {
 		t.Fatalf("writes = %d, want one attempt per persist", store.writes)
+	}
+}
+
+func TestSessionLifetime(t *testing.T) {
+	cfg := g.Cfg()
+	previous := cfg.GetAdapter()
+	t.Cleanup(func() { cfg.SetAdapter(previous) })
+	for _, tc := range []struct {
+		name, value string
+		want        time.Duration
+	}{
+		{"default", "{}", 24 * time.Hour},
+		{"positive", `{"session":{"lifetime":1}}`, time.Second},
+		{"max whole seconds", `{"session":{"lifetime":9223372036}}`, 9223372036 * time.Second},
+		{"overflow", `{"session":{"lifetime":9223372037}}`, 0},
+		{"zero", `{"session":{"lifetime":0}}`, 0},
+		{"negative", `{"session":{"lifetime":-1}}`, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			adapter, err := gcfg.NewAdapterContent(tc.value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg.SetAdapter(adapter)
+			got, err := configSeconds(t.Context(), "session.lifetime", "86400")
+			if tc.want == 0 {
+				if err == nil || !strings.Contains(err.Error(), "session.lifetime") {
+					t.Fatalf("invalid lifetime accepted: %v, %v", got, err)
+				}
+			} else if err != nil || got != tc.want {
+				t.Fatalf("lifetime = %v, %v; want %v", got, err, tc.want)
+			}
+		})
 	}
 }

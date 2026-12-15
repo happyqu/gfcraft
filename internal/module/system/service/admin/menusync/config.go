@@ -8,8 +8,8 @@ import (
 
 	"github.com/gogf/gf/v2/encoding/gyaml"
 
-	"github.com/happyqu/gfcraft/utils/exception"
 	builtinmenu "github.com/happyqu/gfcraft/manifest/menu"
+	"github.com/happyqu/gfcraft/utils/exception"
 )
 
 const defaultIndexPath = "manifest/menu/menu.yaml"
@@ -107,10 +107,13 @@ func LoadWithOptions(ctx context.Context, options Options) (*Config, error) {
 				if err != nil {
 					return nil, err
 				}
-				if ref.Key != "" && module.Key == "" {
-					module.Key = ref.Key
+				module.Key = strings.TrimSpace(module.Key)
+				if module.Key == "" {
+					module.Key = key
+				} else if key != "" && module.Key != key {
+					return nil, exception.Errorf("菜单模块索引 key %s 与文件 key %s 不一致", key, module.Key)
 				}
-				if strings.TrimSpace(module.Key) == "system" {
+				if module.Key == "system" {
 					return nil, exception.Error("system 菜单由 GFCraft 内置，业务菜单不能重复注册")
 				}
 				if ref.Order > 0 {

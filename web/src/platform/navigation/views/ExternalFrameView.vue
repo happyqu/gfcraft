@@ -2,6 +2,7 @@
   <div class="external-frame-page">
     <iframe
       v-if="frameUrl"
+      ref="iframe"
       :key="frameKey"
       class="external-frame"
       :src="frameUrl"
@@ -18,7 +19,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useTabsStore } from '@/platform/navigation/stores/tabs'
 
@@ -30,6 +31,7 @@ const route = useRoute()
 const router = useRouter()
 const tabsStore = useTabsStore()
 const frameKey = ref(Date.now())
+const iframe = ref(null)
 
 const frameUrl = computed(() => route.meta?.externalUrl || route.query.url || '')
 
@@ -74,7 +76,8 @@ const handleFrameMessage = async (event) => {
 }
 
 const isTrustedFrameMessage = (event) => {
-  if (!frameUrl.value) {
+  const frameWindow = iframe.value?.contentWindow
+  if (!frameUrl.value || !frameWindow || event.source !== frameWindow) {
     return false
   }
   return event.origin === getUrlOrigin(frameUrl.value)
@@ -133,13 +136,12 @@ const sendFrameAck = (event, action) => {
   }
 }
 
-onMounted(() => {
-  window.addEventListener('message', handleFrameMessage)
-})
-
-onBeforeUnmount(() => {
-  window.removeEventListener('message', handleFrameMessage)
-})
+const listen = () => window.addEventListener('message', handleFrameMessage)
+const unlisten = () => window.removeEventListener('message', handleFrameMessage)
+onMounted(listen)
+onActivated(listen)
+onDeactivated(unlisten)
+onBeforeUnmount(unlisten)
 </script>
 
 <style scoped lang="less">

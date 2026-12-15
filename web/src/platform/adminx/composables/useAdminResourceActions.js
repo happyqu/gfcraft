@@ -10,6 +10,7 @@ export function useAdminResourceActions({
   currentAction,
   currentActionRow,
   externalFrame,
+  externalFrameElement,
   externalFrameVisible,
   linkedDialogVisible,
   linkedResource,
@@ -351,11 +352,12 @@ export function useAdminResourceActions({
   }
 
   function isTrustedExternalFrameMessage(event) {
-    if (!externalFrameVisible.value || !externalFrame.value?.url) {
+    const frameWindow = externalFrameElement?.value?.contentWindow
+    if (!externalFrameVisible.value || !externalFrame.value?.url || !frameWindow || event.source !== frameWindow) {
       return false
     }
     const frameOrigin = getUrlOrigin(externalFrame.value.url)
-    return frameOrigin === '*' || event.origin === frameOrigin
+    return Boolean(frameOrigin) && event.origin === frameOrigin
   }
 
   function normalizeExternalFrameMessage(data) {
@@ -396,7 +398,7 @@ export function useAdminResourceActions({
     try {
       return new URL(url, window.location.origin).origin
     } catch {
-      return '*'
+      return ''
     }
   }
 

@@ -34,7 +34,7 @@ func main() {
 | `module.Disable()` | 停用模块路由和任务 |
 
 - 未使用的能力无需注册；API、Admin 各允许一个非空路由注册函数，内部仍使用 GoFrame 原生路由。
-- 模块 key 只允许 `[A-Za-z0-9_-]`，1–80 字符，不能重复，不能使用保留 key：`system`、`user`、`role`、`menu`、`adminx`、`global-action`。
+- 模块 key 只允许 `[A-Za-z0-9_-]`，1–80 字符，不能重复，不能使用保留 key：`system`、`user`、`role`、`menu`、`runtime-log`、`adminx`、`global-action`。
 - 在 `Run` 前串行注册，启动时统一校验并生成运行期定义，不支持热注册。
 - 注册时不读取运行配置、不连接数据库；路由注册函数延迟到 HTTP 初始化执行，任务和 Action Handler 延迟到实际触发时执行。
 - Global Action 属于应用级注册，不属于 Module。
@@ -260,7 +260,7 @@ app menu:sync --dry-run     # 预览差异
 app menu:sync               # 写入
 ```
 
-- 同步只新增缺失菜单、更新配置管理的展示字段（名称、路径、组件、权限、图标、类型、排序、状态）；
+- 同步新增缺失菜单，不覆盖已绑定菜单的名称、路径、权限等后台维护的字段；
 - 数据库中的菜单 ID、父级关系、角色授权保持不变；
 - 内置系统菜单由框架提供，业务配置不能覆盖；业务想隐藏系统页面请在后台菜单管理中停用或调整授权。
 

@@ -443,16 +443,11 @@ func padString(value string, target int, pad string, left bool) string {
 
 // repeatToRuneLength 重复字符串并截取到指定统一码字符长度。
 func repeatToRuneLength(value string, length int) string {
-	if length <= 0 {
+	if length <= 0 || value == "" {
 		return ""
 	}
 
-	var builder strings.Builder
-	for RuneLength(builder.String()) < length {
-		builder.WriteString(value)
-	}
-
-	return Left(builder.String(), length)
+	return Left(strings.Repeat(value, (length-1)/RuneLength(value)+1), length)
 }
 
 // splitWords 将混合命名字符串拆分后按指定分隔符重新拼接。

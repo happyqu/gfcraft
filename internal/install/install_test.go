@@ -300,6 +300,55 @@ func TestForcePreservesPasswordKey(t *testing.T) {
 	}
 }
 
+func TestForcePreservesConfiguredPasswordKey(t *testing.T) {
+	for _, check := range []struct {
+		source, expected string
+	}{
+		{`"${APP_PASSWORD_KEY}"`, "${APP_PASSWORD_KEY}"},
+		{`'ab"c\d'`, `ab"c\d`},
+	} {
+		root := t.TempDir()
+		if _, err := Run(Options{Root: root}); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(root, ConfigDir, "config.local.yaml")
+		original := "unrelated:\n  key: not-the-password-key\napp:\n  password: {key: " + check.source + "} # comment\n"
+		if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		result, err := Run(Options{Root: root, Force: true})
+		if err != nil || !result.PreservedPasswordKey {
+			t.Fatalf("force install must preserve configured key: %v", err)
+		}
+		key, err := existingPasswordKey(path)
+		if err != nil || key != check.expected {
+			t.Fatalf("read preserved key: got %q, expected %q, error %v", key, check.expected, err)
+		}
+	}
+}
+
+func TestForceDoesNotOverwriteUnreadablePasswordKey(t *testing.T) {
+	root := t.TempDir()
+	if _, err := Run(Options{Root: root}); err != nil {
+		t.Fatal(err)
+	}
+	relative := filepath.Join(ConfigDir, "config.local.yaml")
+	path := filepath.Join(root, relative)
+	invalid := "app: {password: {key: [do-not-echo]}}\n"
+	if err := os.WriteFile(path, []byte(invalid), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Run(Options{Root: root, Force: true}); err == nil || strings.Contains(err.Error(), "do-not-echo") {
+		t.Fatalf("expected a safe error for malformed key: %v", err)
+	}
+	if _, err := Run(Options{Root: root}); err != nil {
+		t.Fatalf("non-forced install must skip existing file: %v", err)
+	}
+	if got := readProject(t, root, relative); got != invalid {
+		t.Fatal("existing config was changed")
+	}
+}
+
 // TestForceStillResetsOtherValues 保留密钥不代表保留全部内容；其余项按模板重置。
 func TestForceStillResetsOtherValues(t *testing.T) {
 	root := t.TempDir()
@@ -389,7 +438,7 @@ func TestPlanInstallDetectsOverwrite(t *testing.T) {
 	}
 }
 
-func TestExistingPasswordKeyIgnoresPlaceholder(t *testing.T) {
+func TestExistingPasswordKeyPreservesPlaceholder(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.yaml")
 	if err := os.WriteFile(path, []byte(`app:
@@ -402,8 +451,8 @@ func TestExistingPasswordKeyIgnoresPlaceholder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if key != "" {
-		t.Fatalf("placeholder must not be treated as a real key, got %q", key)
+	if key != "${APP_PASSWORD_KEY}" {
+		t.Fatalf("placeholder was changed to %q", key)
 	}
 }
 

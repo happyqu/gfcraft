@@ -465,6 +465,27 @@ func TestMySQLLargeExportMemoryAndCompleteness(t *testing.T) {
 	t.Logf("100000 rows, batch=1000, generation=%s, sampled incremental peak heap=%.2f MiB", elapsed, float64(delta)/1024/1024)
 }
 
+func TestMySQLStreamExportDuplicateSort(t *testing.T) {
+	db, _ := integrationDatabases(t)
+	ctx := t.Context()
+	mustExec(t, db, "INSERT INTO parents(id,name) VALUES(1,'a'),(2,'b'),(3,'c'),(4,'d'),(5,'e')")
+	model := db.Model("parents").Safe().Ctx(ctx).OrderDesc("id").OrderAsc("id")
+	var output bytes.Buffer
+	columns := []*pageconfig.ExportColumn{{Field: pageconfig.NewField("id", "ID")}}
+	if err := writeStreamCSV(ctx, &output, fixturePage(db), &ListInput{}, columns, model, 2, 5); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := csv.NewReader(&output).ReadAll()
+	if err != nil || len(rows) != 6 {
+		t.Fatalf("export rows=%v, err=%v", rows, err)
+	}
+	for i := 1; i < len(rows); i++ {
+		if rows[i][0] != strconv.Itoa(6-i) {
+			t.Fatalf("export ordering incorrect: %v", rows)
+		}
+	}
+}
+
 func TestMySQLDeferredPagination(t *testing.T) {
 	db, _ := integrationDatabases(t)
 	ctx := context.Background()

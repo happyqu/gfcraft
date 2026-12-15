@@ -63,13 +63,14 @@ func TestModuleRegistration(t *testing.T) {
 func TestRegistryRejectsInvalidDefinitions(t *testing.T) {
 	handler := func(context.Context) error { return nil }
 	for _, tc := range []struct {
-		name string
-		want string
+		name     string
+		want     string
 		register func(*registry)
 	}{
 		{"empty module", "invalid module key", func(r *registry) { r.registerModule("") }},
 		{"invalid module", "invalid module key", func(r *registry) { r.registerModule("a/b") }},
 		{"reserved module", "reserved", func(r *registry) { r.registerModule("system") }},
+		{"reserved runtime log module", "reserved", func(r *registry) { r.registerModule("runtime-log") }},
 		{"duplicate module", "duplicate module", func(r *registry) {
 			r.registerModule("shop")
 			r.registerModule("shop")

@@ -35,6 +35,9 @@ var (
 
 // Run dispatches the remaining CLI arguments with the selected environment.
 func Run(ctx context.Context, args []string, env string) error {
+	if len(args) > 1 && args[1] == "install" {
+		args = installArgs(args)
+	}
 	ctx = context.WithValue(ctx, installEnvironmentKey{}, env)
 	_, err := Main.RunWithSpecificArgs(ctx, args)
 	return err

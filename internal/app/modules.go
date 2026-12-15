@@ -81,7 +81,7 @@ func validateModules(modules []*Module) error {
 			return fmt.Errorf("invalid module key %q", module.key)
 		}
 		switch module.key {
-		case "system", "user", "role", "menu", "adminx", "global-action":
+		case "system", "user", "role", "menu", "runtime-log", "adminx", "global-action":
 			return fmt.Errorf("module key %q is reserved by GFCraft", module.key)
 		}
 		if _, ok := seen[module.key]; ok {

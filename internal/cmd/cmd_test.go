@@ -34,6 +34,38 @@ func TestInstallUsesSelectedEnvironment(t *testing.T) {
 	}
 }
 
+func TestInstallUsesDispatchedFlags(t *testing.T) {
+	t.Chdir(t.TempDir())
+	run := func(args ...string) {
+		t.Helper()
+		if err := Run(t.Context(), append([]string{"gfcraft", "install"}, args...), "local"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run()
+	path := filepath.Join("manifest", "config", "config.local.yaml")
+	original := []byte("app: {password: {key: 'fixture'}} # custom config\n")
+	if err := os.WriteFile(path, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"--force=false", "--yes"},
+		{"--", "--force", "--yes"},
+		{"--app-name", "--force", "--yes"},
+	} {
+		run(args...)
+		got, err := os.ReadFile(path)
+		if err != nil || string(got) != string(original) {
+			t.Fatalf("install %v unexpectedly overwrote config: %v", args, err)
+		}
+	}
+	run("--force", "--yes")
+	got, err := os.ReadFile(path)
+	if err != nil || strings.Contains(string(got), "# custom config") || !strings.Contains(string(got), `key: "fixture"`) {
+		t.Fatalf("explicit --force --yes must replace config and preserve password key: %v", err)
+	}
+}
+
 func TestMenuDryRunFlag(t *testing.T) {
 	parser, err := gcmd.ParseArgs([]string{"menu:sync", "--dry-run", "--module=system"}, map[string]bool{"dry-run": false, "module": true})
 	if err != nil {

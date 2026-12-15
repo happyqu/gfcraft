@@ -469,30 +469,24 @@ const handleSelectionChange = (selection) => {
 }
 
 const handleBatchDelete = async () => {
-  if (selectedRows.value.length === 0) return
-  
-  ElMessageBox.confirm(
-    `确定要删除选中的 ${selectedRows.value.length} 个用户吗？`,
-    '批量删除',
-    {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
-      type: 'warning'
-    }
-  ).then(async () => {
-    try {
-      const deletePromises = selectedRows.value.map(user => deleteUser(user.id))
-      await Promise.all(deletePromises)
-      ElMessage.success(`成功删除 ${selectedRows.value.length} 个用户`)
-      selectedRows.value = []
-      loadData()
-    } catch (error) {
-      console.error('批量删除用户失败:', error)
-      ElMessage.error('批量删除用户失败')
-    }
-  }).catch(() => {
-    // 用户取消
-  })
+  const ids = selectedRows.value.map(row => row.id)
+  if (!ids.length) return
+  try {
+    await ElMessageBox.confirm(`确定要删除选中的 ${ids.length} 个用户吗？`, '批量删除', { type: 'warning' })
+  } catch {
+    return
+  }
+  const results = await Promise.allSettled(ids.map(deleteUser))
+  const succeeded = results.filter(result => result.status === 'fulfilled').length
+  if (succeeded === ids.length) {
+    ElMessage.success(`成功删除 ${succeeded} 个用户`)
+  } else {
+    ElMessage.warning(`已删除 ${succeeded} 个用户，${ids.length - succeeded} 个失败`)
+  }
+  if (succeeded) {
+    selectedRows.value = []
+    await loadData()
+  }
 }
 
 const handleBatchExport = () => {

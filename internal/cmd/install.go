@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/gogf/gf/v2/os/gcmd"
@@ -22,7 +23,7 @@ func RunProjectInstaller(ctx context.Context, args []string, env string) error {
 		return err
 	}
 	ctx = context.WithValue(ctx, installEnvironmentKey{}, env)
-	_, err := root.RunWithSpecificArgs(ctx, args)
+	_, err := root.RunWithSpecificArgs(ctx, installArgs(args))
 	return err
 }
 
@@ -38,9 +39,9 @@ func newInstallCommand(bootstrap bool) *gcmd.Command {
 		Arguments: []gcmd.Argument{
 			{Name: "env", Brief: "生成哪个环境的配置，默认 local"},
 			{Name: "app-name", Brief: "应用标识，默认取当前目录名"},
-			{Name: "force", Brief: "覆盖当前环境的应用配置和权限模型"},
-			{Name: "reset-hack", Brief: "覆盖已有的 GoFrame CLI 配置和 Makefile 片段"},
-			{Name: "yes", Brief: "跳过覆盖确认（用于自动化脚本）"},
+			{Name: "force", Orphan: true, Brief: "覆盖当前环境的应用配置和权限模型"},
+			{Name: "reset-hack", Orphan: true, Brief: "覆盖已有的 GoFrame CLI 配置和 Makefile 片段"},
+			{Name: "yes", Orphan: true, Brief: "跳过覆盖确认（用于自动化脚本）"},
 		},
 		Func: func(ctx context.Context, parser *gcmd.Parser) error {
 			root, err := os.Getwd()
@@ -48,12 +49,9 @@ func newInstallCommand(bootstrap bool) *gcmd.Command {
 				return fmt.Errorf("resolve working dir: %w", err)
 			}
 
-			// gcmd 对裸开关 --force 返回空串，无法区分"未出现"与"出现但无值"，
-			// 因此直接扫描原始参数判断该开关是否被显式给出。
-			args := os.Args[1:]
-			force := forceFlagPresent(args)
-			resetHack := switchFlagPresent(args, "reset-hack")
-			assumeYes := switchFlagPresent(args, "yes")
+			force := installFlag(parser, "force")
+			resetHack := installFlag(parser, "reset-hack")
+			assumeYes := installFlag(parser, "yes")
 			env, _ := ctx.Value(installEnvironmentKey{}).(string)
 
 			options := install.Options{
@@ -140,27 +138,20 @@ func confirmOverwrite(paths []string) bool {
 	}
 }
 
-// forceFlagPresent 判断原始参数中是否出现 --force。
-// 支持 --force、--force=true、-force 三种写法；--force=false 视为关闭。
-func forceFlagPresent(args []string) bool {
-	return switchFlagPresent(args, "force")
+// installArgs 防止 GoFrame 把 -- 后的参数继续解析为安装开关。
+func installArgs(args []string) []string {
+	if end := slices.Index(args, "--"); end >= 0 {
+		return args[:end]
+	}
+	return args
 }
 
-// switchFlagPresent 判断某个布尔开关是否被显式打开。
-func switchFlagPresent(args []string, name string) bool {
-	for _, arg := range args {
-		trimmed := arg
-		if !strings.HasPrefix(trimmed, "-") {
-			continue
-		}
-		key, value, hasValue := strings.Cut(trimmed, "=")
-		if strings.TrimLeft(key, "-") != name {
-			continue
-		}
-		if hasValue && (strings.EqualFold(value, "false") || value == "0") {
-			return false
-		}
-		return true
+// installFlag 区分未指定开关与未赋值的开关，后者表示开启。
+func installFlag(parser *gcmd.Parser, name string) bool {
+	option := parser.GetOpt(name)
+	if option == nil {
+		return false
 	}
-	return false
+	value := option.String()
+	return value != "0" && !strings.EqualFold(value, "false")
 }

@@ -60,6 +60,8 @@ export function useAdminResource(props) {
   const linkedResource = ref(null)
   const linkedDialogVisible = ref(false)
   const externalFrame = ref(null)
+  const externalFrameElement = ref(null)
+  const setExternalFrameElement = element => { externalFrameElement.value = element }
   const externalFrameVisible = ref(false)
   const visibleColumnFields = ref([])
   const searchForm = reactive({})
@@ -347,6 +349,7 @@ export function useAdminResource(props) {
     currentAction,
     currentActionRow,
     externalFrame,
+    externalFrameElement,
     externalFrameVisible,
     linkedDialogVisible,
     linkedResource,
@@ -525,6 +528,7 @@ export function useAdminResource(props) {
     linkedDialogVisible,
     externalFrame,
     externalFrameVisible,
+    setExternalFrameElement,
     visibleColumnFields,
     searchForm,
     selectOptions,
