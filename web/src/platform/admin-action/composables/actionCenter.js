@@ -13,11 +13,11 @@ export function groupActions(actions, search) {
   return result
 }
 
-export function favoriteActions(actions, saved, limit) {
+export function favoriteActions(actions, saved, limit, defaultFilter = () => true) {
   const available = actions.filter(action => !action.pinned)
   if (saved === null) {
     const defaults = available.filter(action => action.favorite)
-    return (defaults.length ? defaults : available).slice(0, limit)
+    return (defaults.length ? defaults : available.filter(defaultFilter)).slice(0, limit)
   }
   const byName = new Map(available.map(action => [action.name, action]))
   return [...new Set(saved)].map(name => byName.get(name)).filter(Boolean).slice(0, limit)

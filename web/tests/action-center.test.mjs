@@ -16,6 +16,8 @@ test('groups preserve registration order, search by group or label', () => {
 })
 
 test('empty preferences override defaults, hidden and pinned actions consume no slots', () => {
+  const danger = [{ name: 'delete', type: 'danger' }]
+  assert.deepEqual(favoriteActions(danger, null, 2, item => item.type !== 'danger'), [])
   assert.deepEqual(favoriteActions(actions, null, 2), [actions[1]])
   assert.deepEqual(favoriteActions(actions, [], 2), [])
   assert.deepEqual(favoriteActions(actions, ['missing','c','d','d','a','b'], 2), [actions[3], actions[0]])

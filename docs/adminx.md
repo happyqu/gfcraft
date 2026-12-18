@@ -335,6 +335,21 @@ tools.Action("refreshIndex", "刷新索引").Icon("Refresh").Favorite().Handle(r
 - `Pinned()` 固定展示，不占收藏名额。`Favorite()` 提供可取消的默认收藏。没有默认收藏时按注册顺序选取。用户取消所有星标后保留空列表。
 - 收藏按用户、页面 Key 或全局作用域保存在当前浏览器的 localStorage 中，仅展示当前可见的操作。修改分组或标题不影响收藏，修改操作唯一名称会使原收藏失效。
 
+### 行操作分组
+
+```go
+stock := actions.RowGroup("库存管理")
+stock.Action("adjustStock", "调整库存").Favorite().Handle(adjustStock)
+stock.Action("stockLog", "库存流水").Favorite().Handle(stockLog)
+actions.Row("updatePrice", "更新价格").Group("商品管理").Handle(updatePrice)
+```
+
+使用 Grid 注册行操作时，也可以调用 `grid.RowGroup("库存管理")`。分组不改变操作名称或执行时的行 ID。
+
+- 桌面端按当前行可见的操作数决定布局。最多 3 项时全部展示，超过时显示最多 2 个常用操作和「更多」。手机端超过 1 项时仅显示「更多」。
+- 「更多」打开当前行的操作弹窗，内置编辑、详情、删除也可以搜索和收藏。未指定默认收藏时优先展示编辑和详情。行操作使用 `Favorite()` 设置默认常用项，`Pinned()` 只用于页面和全局工具栏。
+- 同一用户在同一资源的所有行共用 2 个收藏名额，与页面工具栏的收藏互相独立。`VisibleWhen` 隐藏的操作不会出现在当前行，仍保留其收藏名额。
+
 ### 全局操作
 
 框架默认不提供任何业务全局操作。业务通过应用级 `gfcraft.GlobalActions()` 取得统一的 Action 注册器，使用与 Page Action 相同的 Builder。

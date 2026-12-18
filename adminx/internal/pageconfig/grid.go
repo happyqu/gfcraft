@@ -48,6 +48,10 @@ func (g *Grid) Column(name string, label ...string) *GridColumn {
 	return column
 }
 
+func (g *Grid) RowGroup(label string) *ActionGroup {
+	return &ActionGroup{label, g.RowAction}
+}
+
 func (g *Grid) RowAction(name, label string) *Action {
 	action := NewAction(name, label).Scope(ActionScopeRow)
 	g.RowActions = append(g.RowActions, action)

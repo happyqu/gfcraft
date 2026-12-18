@@ -115,6 +115,10 @@ func (a *Action) Pinned(enabled ...bool) *Action {
 	return a
 }
 
+func (a *Actions) RowGroup(label string) *ActionGroup {
+	return &ActionGroup{label, a.Row}
+}
+
 func (a *Actions) Row(name, label string) *Action {
 	action := NewAction(name, label).Scope(ActionScopeRow)
 	a.RowActions = append(a.RowActions, action)

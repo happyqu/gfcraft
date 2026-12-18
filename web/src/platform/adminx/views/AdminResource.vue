@@ -59,8 +59,8 @@
       :handle-detail="row => runListAction('detail', () => handleDetail(row), null, row)"
       :handle-edit="row => runListAction('edit', () => handleEdit(row), null, row)"
       :handle-delete="handleDelete"
-      :get-internal-row-actions="getInternalRowActions"
-      :get-external-row-actions="getExternalRowActions"
+      :get-visible-row-actions="getVisibleRowActions"
+      :is-blank-link-action="isBlankLinkAction"
       :handle-row-action="(action, row) => runListAction('row', handleRowAction, action, row)"
       :build-external-link-url="buildExternalLinkUrl"
       :handle-size-change="handleSizeChange"
@@ -250,8 +250,8 @@ const {
   handleSubmit,
   handleDialogClose,
   toggleSearchForm,
-  getInternalRowActions,
-  getExternalRowActions,
+  getVisibleRowActions,
+  isBlankLinkAction,
   buildExternalLinkUrl,
   headerActions,
   batchActions,

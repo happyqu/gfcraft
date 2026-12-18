@@ -1,0 +1,25 @@
+<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><div id="app"></div><script type="module">
+import { createApp, h, ref, reactive } from 'vue'
+import ElementPlus from 'element-plus'
+import 'element-plus/dist/index.css'
+import Panel from '/src/platform/adminx/components/AdminResourceListPanel.vue'
+
+const rows = reactive([{id: 1, name: '商品A'}, {id: 2, name: '商品B'}, {id: 3, name: '商品C'}])
+const rowActions = [
+  {name:'price', label:'调整价格', group:'商品'},
+  {name:'stock', label:'查看库存', group:'库存'},
+  {name:'sync', label:'同步数据', group:'库存'}
+]
+const result = ref('')
+const props = {
+  schema: {key:'products', actions:{edit:true, detail:true, delete:true}, grid:{rowActions}},
+  tableData: rows, operationVisible:true, operationColumnWidth:252,
+  isMobile: matchMedia('(max-width: 600px)').matches,
+  pagination:{page:1, pageSize:10, total:3}, inlineEdit:{},
+  getVisibleRowActions: row => row.id === 3 ? [] : rowActions.filter(a => row.id === 1 || a.name !== 'price'),
+  isBlankLinkAction: () => false,
+  handleEdit: row => result.value = 'edit-' + row.id,
+  handleRowAction: (action,row) => result.value = action.name + '-' + row.id
+}
+createApp(() => [h(Panel, props), h('output', result.value)]).use(ElementPlus).mount('#app')
+</script></html>

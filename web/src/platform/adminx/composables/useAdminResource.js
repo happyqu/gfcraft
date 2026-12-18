@@ -159,8 +159,9 @@ export function useAdminResource(props) {
     ].filter(Boolean).length
     const rowActionCount = rowActions.value.length
     const visibleActionCount = builtinActionCount + rowActionCount
+    if (isMobile.value && visibleActionCount > 1) return 100
     const inlineActionCount = Math.max(1, Math.min(visibleActionCount, 3))
-    const buttonWidth = 58
+    const buttonWidth = 72
     const buttonGap = 6
     const cellPadding = 24
 
@@ -416,10 +417,6 @@ export function useAdminResource(props) {
     })
   }
 
-  const getInternalRowActions = (row) => getVisibleRowActions(row).filter(action => !isBlankLinkAction(action))
-
-  const getExternalRowActions = (row) => getVisibleRowActions(row).filter(isBlankLinkAction)
-
   watch([() => route.value.fullPath, () => props.embeddedPath, () => JSON.stringify(props.embeddedQuery)], async () => {
     invalidateActions()
     invalidateFormRequests()
@@ -589,8 +586,8 @@ export function useAdminResource(props) {
     handleSubmit,
     handleDialogClose,
     toggleSearchForm,
-    getInternalRowActions,
-    getExternalRowActions,
+    getVisibleRowActions,
+    isBlankLinkAction,
     isExternalLinkAction,
     buildExternalLinkUrl,
     headerActions,

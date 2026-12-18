@@ -388,64 +388,42 @@
       >
         <template #default="{ row }">
           <div class="operation-actions">
-            <button
-              v-if="schema?.actions?.edit"
-              type="button"
-              class="el-button el-button--small el-button--primary is-plain"
-              :disabled="isActionLoading('edit', null, row)"
-              :aria-busy="isActionLoading('edit', null, row)"
-              @click="handleEdit(row)"
-            >
-              <span>编辑</span>
-              <el-icon v-if="isActionLoading('edit', null, row)" class="list-loading-icon operation-spinner" aria-hidden="true"><Loading /></el-icon>
-            </button>
-            <button
-              v-if="schema?.actions?.detail"
-              type="button"
-              class="el-button el-button--small el-button--info is-plain"
-              :disabled="isActionLoading('detail', null, row)"
-              :aria-busy="isActionLoading('detail', null, row)"
-              @click="handleDetail(row)"
-            >
-              <span>详情</span>
-              <el-icon v-if="isActionLoading('detail', null, row)" class="list-loading-icon operation-spinner" aria-hidden="true"><Loading /></el-icon>
-            </button>
-            <button
-              v-if="schema?.actions?.delete"
-              type="button"
-              class="el-button el-button--small el-button--danger is-plain"
-              @click="handleDelete(row)"
-            >
-              删除
-            </button>
-            <button
-              v-for="action in getInternalRowActions(row)"
-              :key="action.name"
-              type="button"
-              class="el-button el-button--small is-plain"
-              :class="`el-button--${action.type || 'primary'}`"
-              :disabled="isActionLoading('row', action, row)"
-              :aria-busy="isActionLoading('row', action, row)"
-              @click="handleRowAction(action, row)"
-            >
-              <span>{{ action.label }}</span>
-              <el-icon v-if="isActionLoading('row', action, row)" class="list-loading-icon operation-spinner" aria-hidden="true"><Loading /></el-icon>
-            </button>
-            <a
-              v-for="action in getExternalRowActions(row)"
-              :key="action.name"
-              class="el-button el-button--small is-plain"
-              :class="`el-button--${action.type || 'primary'}`"
-              :href="buildExternalLinkUrl(action, row)"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {{ action.label }}
-            </a>
+            <template v-for="item in rowLayouts.get(row).inline" :key="item.name">
+              <a
+                v-if="item.action && !item.action.confirm && isBlankLinkAction(item.action)"
+                class="el-button el-button--small is-plain"
+                :class="`el-button--${item.type}`"
+                :title="item.label"
+                :href="buildExternalLinkUrl(item.action, row)"
+                target="_blank"
+                rel="noopener noreferrer"
+              ><span>{{ item.label }}</span></a>
+              <button
+                v-else
+                type="button"
+                class="el-button el-button--small is-plain"
+                :class="`el-button--${item.type}`"
+                :title="item.label"
+                :disabled="rowBusy(item, row)"
+                :aria-busy="rowBusy(item, row)"
+                @click="executeRow(item, row)"
+              >
+                <span>{{ item.label }}</span>
+                <el-icon v-if="rowBusy(item, row)" class="list-loading-icon operation-spinner" aria-hidden="true"><Loading /></el-icon>
+              </button>
+            </template>
+            <button v-if="rowLayouts.get(row).more" type="button"
+              class="el-button el-button--small is-plain" @click="showRow(row)">更多 ⋯</button>
           </div>
         </template>
       </el-table-column>
     </el-table>
+
+    <ActionCenterDialog
+      v-model="rowOpen" title="全部操作" :context="rowContext" :actions="dialogActions"
+      :favorites="rowFavorites" :limit="rowLimit" :mobile="isMobile" :loading="rowBusy"
+      @toggle="toggleRow" @execute="executeRow"
+    />
 
     <div v-if="gridFooter?.content && !loadError" class="grid-section grid-section--footer">
       <div v-if="gridFooter.html" class="grid-section-content" v-html="gridFooter.content" />
@@ -467,6 +445,8 @@
 </template>
 
 <script setup>
+import ActionCenterDialog from '@/platform/admin-action/components/ActionCenterDialog.vue'
+import { useRowActionCenter } from '../composables/useRowActionCenter'
 import ActionToolbar from '@/platform/admin-action/components/ActionToolbar.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import { ArrowDown, Calendar, Clock, Delete, Download, Edit, Filter, Grid, List, Loading, Plus } from '@element-plus/icons-vue'
@@ -589,8 +569,8 @@ const props = defineProps({
   handleDetail: Function,
   handleEdit: Function,
   handleDelete: Function,
-  getInternalRowActions: Function,
-  getExternalRowActions: Function,
+  getVisibleRowActions: Function,
+  isBlankLinkAction: Function,
   handleRowAction: Function,
   buildExternalLinkUrl: Function,
   handleSizeChange: Function,
@@ -598,6 +578,12 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:visibleColumnFields'])
+
+const {
+  open: rowOpen, actions: dialogActions, context: rowContext, favorites: rowFavorites,
+  limit: rowLimit, toggle: toggleRow, show: showRow, busy: rowBusy, execute: executeRow, layout
+} = useRowActionCenter(props)
+const rowLayouts = computed(() => new Map(props.tableData.map(row => [row, layout(row)])))
 
 let inlineCell
 const blurSave = shallowRef(null)
@@ -1330,14 +1316,19 @@ const tableRef = ref(null)
 
 .operation-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
   width: 100%;
 
   :deep(.el-button) {
     margin-left: 0;
+    max-width: 72px;
+    min-width: 0;
+    padding-inline: 7px;
     white-space: nowrap;
+
+    > span { display: block; overflow: hidden; text-overflow: ellipsis; }
   }
 }
 
