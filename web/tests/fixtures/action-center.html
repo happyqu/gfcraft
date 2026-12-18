@@ -1,0 +1,17 @@
+<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><div id="app"></div><script type="module">
+import { createApp, h, ref } from 'vue'
+import ElementPlus from 'element-plus'
+import 'element-plus/dist/index.css'
+import Toolbar from '/src/platform/admin-action/components/ActionToolbar.vue'
+
+const actions = Array.from({length: 60}, (_, i) => ({
+  name: String(i), label: '操作' + i, group: i < 6 ? '商品' : '库存', favorite: i === 0
+}))
+const result = ref('')
+const mobile = matchMedia('(max-width: 600px)').matches
+const toolbar = global => h(Toolbar, {
+  actions, mobile, global, pageKey: 'products', loading: () => false,
+  onExecute: item => result.value = item.name
+}, {default: ({action}) => h('button', action.label)})
+createApp(() => [toolbar(false), toolbar(true), h('output', result.value)]).use(ElementPlus).mount('#app')
+</script></html>

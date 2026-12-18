@@ -100,6 +100,7 @@ func (p *UserPage) Actions() *adminx.Actions {
 	passwordPolicy, _ := password.CurrentPolicy(context.Background())
 
 	actions.Page("create", "添加用户").
+		Pinned().
 		Type(adminx.ActionType.Primary).
 		Access(adminx.Permission("sys:user:create")).
 		Form(userCreateForm(passwordPolicy)).

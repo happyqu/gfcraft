@@ -314,6 +314,27 @@ func auditAction(ctx context.Context, req *adminx.ActionRequest) (*adminx.Action
 
 `ActionResult` 字段：`Message`、`RefreshGrid`、`RefreshRow`、`CloseModal`、`Redirect`、`Dialog`（`Title`、`Type`、`Summary []ActionDialogItem`、`Table *ActionDialogTable`、`RefreshOnClose`），可在操作后弹出结果摘要或明细表。
 
+### 操作分组与常用工具栏
+
+页面和全局操作共用搜索、分组和收藏弹窗。下面的示例分别在页面配置和应用启动时注册。
+
+```go
+stock := actions.PageGroup("库存管理")
+stock.Action("uploadStock", "上传库存").Favorite().Handle(uploadStock)
+stock.Action("syncStock", "同步库存").Handle(syncStock)
+actions.Page("updatePrice", "更新价格").Group("商品管理").Handle(updatePrice)
+actions.Page("create", "添加商品").Pinned().Handle(createProduct)
+
+// 在应用启动时注册
+tools := gfcraft.GlobalActions().Group("系统工具")
+tools.Action("refreshIndex", "刷新索引").Icon("Refresh").Favorite().Handle(refreshIndex)
+```
+
+- 分组不改变路由、权限和操作名。同名组合并，按首次出现的顺序展示，未分组的操作排在末尾的「其他操作」。搜索支持操作名和组名。
+- 页面最多收藏 5 项，全局最多 3 项。桌面端操作较少时直接展示。配置分组、有个人收藏设置或超出展示容量时出现弹窗入口。窄屏会减少直接展示的常用项，手机端通过弹窗访问常用项。
+- `Pinned()` 固定展示，不占收藏名额。`Favorite()` 提供可取消的默认收藏。没有默认收藏时按注册顺序选取。用户取消所有星标后保留空列表。
+- 收藏按用户、页面 Key 或全局作用域保存在当前浏览器的 localStorage 中，仅展示当前可见的操作。修改分组或标题不影响收藏，修改操作唯一名称会使原收藏失效。
+
 ### 全局操作
 
 框架默认不提供任何业务全局操作。业务通过应用级 `gfcraft.GlobalActions()` 取得统一的 Action 注册器，使用与 Page Action 相同的 Builder。

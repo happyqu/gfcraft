@@ -4,7 +4,7 @@
     <span>正在加载…</span>
   </div>
   <el-card v-else class="admin-resource-list-card">
-    <div class="page-header">
+    <div ref="pageHeader" class="page-header">
       <div class="page-header-left">
         <el-button
           v-if="searchVisible"
@@ -30,15 +30,16 @@
         <el-button v-if="schema?.actions?.create" type="primary" :icon="Plus" :loading="isActionLoading('create')" aria-label="新增" @click="handleCreate">
           <span v-if="!isMobile">新增</span>
         </el-button>
-        <el-button
-          v-for="action in headerActions"
-          :key="action.name"
-          :type="action.type || 'primary'"
-          :loading="isActionLoading('header', action)"
-          @click="handleHeaderAction(action)"
-        >
-          {{ action.label }}
-        </el-button>
+        <ActionToolbar :actions="headerActions" :page-key="schema?.key" :toolbar-width="toolbarWidth" :mobile="isMobile"
+          :loading="action => isActionLoading('header', action)" @execute="handleHeaderAction" v-slot="{ action }">
+          <el-button
+            :type="action.type || 'primary'"
+            :loading="isActionLoading('header', action)"
+            @click="handleHeaderAction(action)"
+          >
+            {{ action.label }}
+          </el-button>
+        </ActionToolbar>
         <el-button v-if="schema?.export?.enabled" type="success" @click="handleExport">
           <el-icon><Download /></el-icon>
           <span v-if="!isMobile">导出</span>
@@ -466,6 +467,7 @@
 </template>
 
 <script setup>
+import ActionToolbar from '@/platform/admin-action/components/ActionToolbar.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import { ArrowDown, Calendar, Clock, Delete, Download, Edit, Filter, Grid, List, Loading, Plus } from '@element-plus/icons-vue'
 import AdminFieldDisplay from './AdminFieldDisplay.vue'
@@ -477,6 +479,15 @@ import {
   normalizeFormFieldValue,
   normalizeSubmitValue
 } from '../utils/admin-resource-utils'
+
+const pageHeader = ref(null)
+const toolbarWidth = ref(0)
+watch(pageHeader, (element, _, onCleanup) => {
+  if (!element || typeof ResizeObserver === 'undefined') return
+  const observer = new ResizeObserver(([entry]) => { toolbarWidth.value = entry.contentRect.width })
+  observer.observe(element)
+  onCleanup(() => observer.disconnect())
+})
 
 const props = defineProps({
   isMobile: Boolean,
@@ -896,7 +907,8 @@ const tableRef = ref(null)
   gap: 12px;
 }
 
-.page-header-left { flex: 1; min-width: 0; }
+.page-header-right { flex-wrap: wrap; max-width: 100%; }
+.page-header-left { flex: 1 1 200px; min-width: 0; }
 .quick-search { max-width: 280px; min-width: 140px; }
 .filter-scopes { margin-bottom: 16px; display: flex; flex-wrap: wrap; gap: 6px; }
 .filter-help { width: 100%; color: @text-label; font-size: 12px; line-height: 1.5; }

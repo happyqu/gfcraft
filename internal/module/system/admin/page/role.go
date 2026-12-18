@@ -65,6 +65,7 @@ func (p *RolePage) Actions() *adminx.Actions {
 	actions := adminx.NewActions().Create(false).Edit(false).Delete(false).BatchDelete(false)
 
 	actions.Page("create", "添加角色").
+		Pinned().
 		Type(adminx.ActionType.Primary).
 		Access(adminx.Permission("sys:role:create")).
 		Form(roleCreateForm(false)).

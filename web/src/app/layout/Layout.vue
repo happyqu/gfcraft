@@ -96,23 +96,15 @@
                 <Expand v-else />
               </el-icon>
             </button>
-            <!-- Tab 标签区域 -->
-            <TabsView :refreshing-tabs="refreshingTabs" @refresh="refreshTab" />
-          </div>
-          <div class="header-right">
-            <el-tag v-if="environmentLabel" size="small" effect="plain" class="environment-tag">
-              {{ environmentLabel }}
-            </el-tag>
-            <!-- Tab操作栏：仅桌面端显示 -->
-            <div v-if="!isMobile" class="tabs-actions">
+            <ActionToolbar global :actions="visibleGlobalActions" :mobile="isMobile"
+              :loading="isGlobalActionLoading" @execute="handleGlobalAction" v-slot="{ action }">
               <el-tooltip
-                v-for="action in visibleGlobalActions"
-                :key="action.name"
                 :content="action.tooltip || action.label"
                 placement="bottom"
               >
                 <el-button
                   class="action-btn"
+                  :aria-label="action.label"
                   size="small"
                   text
                   :loading="isGlobalActionLoading(action)"
@@ -123,6 +115,8 @@
                   </el-icon>
                 </el-button>
               </el-tooltip>
+            </ActionToolbar>
+            <div v-if="!isMobile" class="tabs-actions">
               <el-tooltip content="刷新当前页" placement="bottom">
                 <el-button class="action-btn" size="small" text aria-label="刷新当前页" @click="refreshCurrentTab">
                   <el-icon><Refresh /></el-icon>
@@ -272,6 +266,7 @@
 </template>
 
 <script setup>
+import ActionToolbar from '@/platform/admin-action/components/ActionToolbar.vue'
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick, defineAsyncComponent } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'

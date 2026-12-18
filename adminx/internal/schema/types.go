@@ -153,6 +153,9 @@ type FieldSchema struct {
 }
 
 type ActionSchema struct {
+	Group       string                 `json:"group,omitempty"`
+	Favorite    bool                   `json:"favorite,omitempty"`
+	Pinned      bool                   `json:"pinned,omitempty"`
 	Name        string                 `json:"name"`
 	Label       string                 `json:"label"`
 	Scope       string                 `json:"scope"`

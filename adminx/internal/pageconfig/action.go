@@ -82,6 +82,39 @@ func (a *Actions) Page(name, label string) *Action {
 	return action
 }
 
+// ActionGroup registers actions in their original scope and order.
+type ActionGroup struct {
+	label    string
+	register func(string, string) *Action
+}
+
+func (a *Actions) PageGroup(label string) *ActionGroup {
+	return &ActionGroup{label, a.Page}
+}
+
+func (g *GlobalActions) Group(label string) *ActionGroup {
+	return &ActionGroup{label, g.Action}
+}
+
+func (g *ActionGroup) Action(name, label string) *Action {
+	return g.register(name, label).Group(g.label)
+}
+
+func (a *Action) Group(label string) *Action {
+	a.GroupValue = label
+	return a
+}
+
+func (a *Action) Favorite(enabled ...bool) *Action {
+	a.FavoriteValue = actionEnabled(enabled)
+	return a
+}
+
+func (a *Action) Pinned(enabled ...bool) *Action {
+	a.PinnedValue = actionEnabled(enabled)
+	return a
+}
+
 func (a *Actions) Row(name, label string) *Action {
 	action := NewAction(name, label).Scope(ActionScopeRow)
 	a.RowActions = append(a.RowActions, action)
@@ -95,6 +128,9 @@ func (a *Actions) Batch(name, label string) *Action {
 }
 
 type Action struct {
+	GroupValue       string
+	FavoriteValue    bool
+	PinnedValue      bool
 	Name             string
 	Label            string
 	ScopeValue       string

@@ -23,6 +23,7 @@ type (
 	Detail        = pageconfig.Detail
 	Actions       = pageconfig.Actions
 	Action        = pageconfig.Action
+	ActionGroup   = pageconfig.ActionGroup
 	GlobalActions = pageconfig.GlobalActions
 	Export        = pageconfig.Export
 	Query         = pageconfig.Query
