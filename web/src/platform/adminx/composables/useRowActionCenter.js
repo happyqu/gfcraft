@@ -33,7 +33,8 @@ export function useRowActionCenter(props) {
 
   function layout(row) {
     const items = visible(row)
-    if (items.length <= (props.isMobile ? 1 : 3)) return { inline: items, more: false }
+    if (items.length <= (props.isMobile ? 1 : 3) &&
+      !favorites.value.some(item => !items.includes(item))) return { inline: items, more: false }
     const inline = props.isMobile ? [] : favorites.value.filter(item => items.includes(item))
     return { inline, more: true }
   }
