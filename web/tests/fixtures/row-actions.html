@@ -16,7 +16,7 @@ const props = {
   tableData: rows, operationVisible:true, operationColumnWidth:252,
   isMobile: matchMedia('(max-width: 600px)').matches,
   pagination:{page:1, pageSize:10, total:3}, inlineEdit:{},
-  getVisibleRowActions: row => row.id === 3 ? [] : rowActions.filter(a => row.id === 1 || a.name !== 'price'),
+  getVisibleRowActions: row => row.id === 3 ? [] : rowActions.filter(a => row.id === 1 || a.name === 'sync'),
   isBlankLinkAction: () => false,
   handleEdit: row => result.value = 'edit-' + row.id,
   handleRowAction: (action,row) => result.value = action.name + '-' + row.id

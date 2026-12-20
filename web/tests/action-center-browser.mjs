@@ -50,6 +50,48 @@ try {
   assert.equal(await page.locator('.run').filter({hasText:'调整价格'}).count(), 0)
   await page.locator('.run').filter({hasText:'编辑'}).click()
   assert.equal(await page.locator('output').textContent(), 'edit-2')
+
+  // Both saved favorites can be hidden by this record's VisibleWhen conditions.
+  const favoriteKey = 'gfcraft:action-favorites:7:row:products'
+  await page.evaluate(key => localStorage.setItem(key, JSON.stringify(['row:price', 'row:stock'])), favoriteKey)
+  await page.reload()
+  await rows.nth(1).getByText('更多 ⋯').click()
+  const hidden = page.locator('.hidden-favorites')
+  await hidden.waitFor()
+  assert.equal(await hidden.locator('.action-card').count(), 2)
+  assert.equal(await hidden.locator('.run').count(), 0)
+  assert.equal(await page.locator('.run').filter({hasText: /调整价格|查看库存/}).count(), 0)
+  await page.getByText('常用 2/2').waitFor()
+
+  // Searching executable actions must not hide the only way to release a slot.
+  await page.getByPlaceholder('搜索操作或分组').fill('同步')
+  await hidden.getByRole('button', {name:'取消收藏调整价格', exact:true}).click()
+  await page.getByText('常用 1/2').waitFor()
+  assert.equal(await hidden.locator('.action-card').count(), 1)
+  assert.equal(await page.locator('output').textContent(), '')
+  await page.getByRole('button', {name:'收藏同步数据', exact:true}).click()
+  await page.getByText('常用 2/2').waitFor()
+  assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), favoriteKey), ['row:stock', 'row:sync'])
+  await page.keyboard.press('Escape')
+  await hidden.waitFor({state:'hidden'})
+  await rows.nth(1).getByText('同步数据', {exact:true}).waitFor()
+  assert.equal(await rows.nth(1).getByText('查看库存', {exact:true}).count(), 0)
+  await rows.first().getByText('查看库存', {exact:true}).waitFor()
+
+  // Preferences survive reload; no special section when all favorites are visible.
+  await page.reload()
+  await rows.nth(1).getByText('同步数据', {exact:true}).waitFor()
+  await rows.first().getByText('更多 ⋯').click()
+  await page.getByText('商品A · ID 1').waitFor()
+  assert.equal(await hidden.count(), 0)
+  await page.keyboard.press('Escape')
+
+  // The same management entry is available on mobile, where rows show only "more".
+  await page.setViewportSize({width:390,height:800})
+  await page.reload()
+  await rows.nth(1).getByText('更多 ⋯').click()
+  await hidden.getByRole('button', {name:'取消收藏查看库存', exact:true}).waitFor()
+  assert.equal(await rows.nth(1).locator('button').count(), 1)
 } finally {
   await browser?.close()
   await server.close()

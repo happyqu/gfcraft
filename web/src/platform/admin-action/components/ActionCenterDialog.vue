@@ -6,6 +6,19 @@
     <el-input ref="input" v-model="search" clearable :prefix-icon="Search"
       placeholder="搜索操作或分组" aria-label="搜索操作或分组" size="large" />
     <div class="action-groups">
+      <section v-if="hiddenFavorites.length" class="hidden-favorites">
+        <h3>当前行不可用的收藏</h3>
+        <div class="action-grid">
+          <div v-for="item in hiddenFavorites" :key="item.name" class="action-card">
+            <div class="hidden-favorite-label">
+              <span>{{ item.label }}</span>
+              <span class="fixed">当前行不可用</span>
+            </div>
+            <button type="button" class="star" :aria-pressed="true"
+              :aria-label="'取消收藏' + item.label" @click="$emit('toggle', item)">★</button>
+          </div>
+        </div>
+      </section>
       <section v-for="[label, items] in groups" :key="label">
         <h3>{{ label }}</h3>
         <div class="action-grid">
@@ -50,6 +63,10 @@ const emit = defineEmits(['execute', 'toggle'])
 const input = ref()
 const search = ref('')
 const groups = computed(() => groupActions(props.actions, search.value))
+// Only row dialogs can have favorites outside the current visible action list.
+const hiddenFavorites = computed(() => props.context
+  ? props.favorites.filter(item => !props.actions.some(action => action.name === item.name))
+  : [])
 
 function run(item) {
   open.value = false
@@ -110,6 +127,17 @@ button { border: 0; cursor: pointer; background: transparent; font: inherit; }
 }
 .run:hover { color: var(--el-color-primary); }
 .run:disabled { cursor: wait; opacity: .6; }
+.hidden-favorite-label {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--el-text-color-secondary);
+  overflow-wrap: anywhere;
+}
+.hidden-favorites .star { flex-shrink: 0; }
 .fixed { font-size: 12px; color: var(--el-text-color-secondary); }
 .star { width: 32px; height: 32px; font-size: 21px; border-radius: 7px; color: #a6b1c4; }
 .star:hover, .star[aria-pressed=true] { background: #fff3d9; color: #a66700; }
