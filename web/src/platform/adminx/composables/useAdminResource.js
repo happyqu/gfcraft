@@ -160,7 +160,7 @@ export function useAdminResource(props) {
     const rowActionCount = rowActions.value.length
     const visibleActionCount = builtinActionCount + rowActionCount
     if (isMobile.value && visibleActionCount > 1) return 100
-    const maxColumnWidth = 300
+    const maxColumnWidth = 240
     const inlineActionCount = visibleActionCount > 6 ? 3 : Math.max(1, visibleActionCount)
     const buttonWidth = 72
     const buttonGap = 6

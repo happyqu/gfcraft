@@ -96,6 +96,12 @@
                 <Expand v-else />
               </el-icon>
             </button>
+            <TabsView :refreshing-tabs="refreshingTabs" @refresh="refreshTab" />
+          </div>
+          <div class="header-right">
+            <el-tag v-if="environmentLabel" size="small" effect="plain" class="environment-tag">
+              {{ environmentLabel }}
+            </el-tag>
             <ActionToolbar global :actions="visibleGlobalActions" :mobile="isMobile"
               :loading="isGlobalActionLoading" @execute="handleGlobalAction" v-slot="{ action }">
               <el-tooltip

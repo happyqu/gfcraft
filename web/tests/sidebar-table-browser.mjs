@@ -40,6 +40,9 @@ try {
   await page.goto(`${baseUrl}/tests/fixtures/sidebar-table.html?rows=${rowCount}`)
   const rows = page.locator('.main-content .el-table__body tr')
   await rows.first().waitFor()
+  assert.ok(await page.locator('.header-left .tab-item.is-active').isVisible())
+  const right = await page.locator('.header-right').boundingBox()
+  assert.ok(right && right.x + right.width >= page.viewportSize().width - 16)
   assert.equal(await rows.count(), rowCount)
 
   const first = rows.first()
