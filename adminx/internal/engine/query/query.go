@@ -11,6 +11,7 @@ import (
 	"github.com/happyqu/gfcraft/adminx/internal/engine/source"
 	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
 	"github.com/happyqu/gfcraft/adminx/internal/schema"
+	"github.com/happyqu/gfcraft/utils/exception"
 
 	"github.com/gogf/gf/v2/database/gdb"
 )
@@ -24,6 +25,16 @@ func NewModel(ctx context.Context, page pageconfig.Page) (*gdb.Model, error) {
 		return nil, err
 	}
 	model = applySource(model, configured)
+	if configured != nil && configured.UsingValue != nil {
+		model, err = configured.UsingValue(ctx, model)
+		if err != nil {
+			return nil, err
+		}
+		if model == nil {
+			return nil, exception.Error("自定义查询回调未返回查询模型")
+		}
+		model = model.Ctx(ctx)
+	}
 	scope := pageconfig.ModelScope{Table: resolved.TableName(page), Operation: pageconfig.ModelRead}
 	if configured != nil {
 		scope.Alias = configured.AliasValue

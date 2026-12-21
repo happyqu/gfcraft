@@ -562,3 +562,31 @@ func TestMySQLScopedRowAndBatchActions(t *testing.T) {
 		t.Fatalf("handler calls = %d, want 2", calls)
 	}
 }
+
+// Custom query conditions, scope, count, paging, details and default export agree.
+func TestMySQLQueryUsingReadPaths(t *testing.T) {
+	db, _ := integrationDatabases(t)
+	p := fixturePage(db)
+	mustExec(t, db, "INSERT INTO parents(id,name,tenant_id) VALUES(1,'include',1),(2,'exclude',1),(3,'include',2),(4,'include',1)")
+	p.query = pageconfig.NewQuery(integrationDAO{db, "parents"}).DefaultSort("id", "asc").
+		Using(func(_ context.Context, m *gdb.Model) (*gdb.Model, error) {
+			return m.Where("name", "include"), nil
+		})
+	ctx := context.Background()
+	list, err := GetList(ctx, p, &ListInput{PageSize: 1, Page: 2})
+	if err != nil || list.Total != 2 || len(list.List) != 1 || list.List[0]["name"] != "include" {
+		t.Fatalf("filtered list = %#v, %v", list, err)
+	}
+	if _, err := GetDetail(ctx, p, &DetailInput{ID: 1}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int{2, 3} {
+		if _, err := GetDetail(ctx, p, &DetailInput{ID: id}); err == nil {
+			t.Fatalf("excluded record %d returned", id)
+		}
+	}
+	exported, err := ExportData(ctx, p, &ListInput{})
+	if err != nil || len(exported.List) != 2 {
+		t.Fatalf("filtered export = %#v, %v", exported, err)
+	}
+}

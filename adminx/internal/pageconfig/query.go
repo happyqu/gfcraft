@@ -1,5 +1,11 @@
 package pageconfig
 
+import (
+	"context"
+
+	"github.com/gogf/gf/v2/database/gdb"
+)
+
 type Query struct {
 	DaoValue       any
 	TableValue     string
@@ -7,6 +13,7 @@ type Query struct {
 	AliasValue     string
 	SelectValues   []string
 	JoinValues     []Join
+	UsingValue     func(context.Context, *gdb.Model) (*gdb.Model, error)
 	DefaultSortBy  string
 	DefaultSortDir string
 }
@@ -38,6 +45,13 @@ func (q *Query) Select(fields ...string) *Query {
 
 func (q *Query) LeftJoin(table, on string) *Query {
 	q.JoinValues = append(q.JoinValues, Join{Type: "left", Table: table, On: on})
+	return q
+}
+
+// Using customizes the read model after declarative joins and before Scope.
+// Return the model without executing it; framework filters, sorting and paging follow.
+func (q *Query) Using(handler func(context.Context, *gdb.Model) (*gdb.Model, error)) *Query {
+	q.UsingValue = handler
 	return q
 }
 
