@@ -26,5 +26,5 @@ func MountGlobalActions(root *ghttp.RouterGroup, actions ...*pageconfig.Action) 
 		}))
 	})
 
-	mountActions(root, pageconfig.GlobalActionPermissionPrefix, pageconfig.GlobalActionPermissionPrefix, actions)
+	mountActions(root, pageconfig.GlobalActionPermissionPrefix, pageconfig.GlobalActionPermissionPrefix, actions, nil)
 }

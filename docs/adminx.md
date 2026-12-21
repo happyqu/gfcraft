@@ -437,8 +437,8 @@ func (p *ExamplePage) Hooks() *adminx.Hooks {
 
 - **默认 CRUD**：使用页面的 DAO/表；写入字段来自 `Form()`，忽略字段见 `Ignore`。
 - **自定义查询**：实现 `Query()` 返回 `adminx.NewQuery(dao).Alias("t").Select(...).LeftJoin(...).Group(...)`；写入仍走页面 DAO。
-- **数据范围**：实现 `Scope(ctx, modelScope, model)`，`modelScope.Operation` 为 `adminx.ModelRead`/`adminx.ModelWrite`。
-- **字段权限**：`ViewAccess(rule)` 隐藏无权字段，`EditAccess`/`SetWriteAccess(rule)` 限制写入；规则用 `adminx.Permission("code")` 或 `adminx.Roles("admin:administrator")`。
+- **数据范围**：实现 `Scope(ctx, modelScope, model)`，`modelScope.Operation` 为 `adminx.ModelRead`/`adminx.ModelWrite`。实现 `Scope` 的页面，自定义行操作及批量操作执行前按写 DAO 的 `ModelWrite` 范围一次性检查目标主键；没有 `Scope` 的页面不额外查询。自定义 Handler 仍须在实际写入时保证数据权限与业务状态，预检查不替代事务内校验。页面操作、全局操作不受此预检查影响。
+- **字段权限**：`ViewAccess(rule)` 隐藏无权字段，`EditAccess`/`SetWriteAccess(rule)` 限制写入；同一 Grid 中通过 `From` 指向同一来源字段的列须满足该来源的查看及行内编辑权限；自动生成的详情继承同源 Grid 查看规则。规则用 `adminx.Permission("code")` 或 `adminx.Roles("admin:administrator")`。
 - **页面路由权限**：由 `Page.Permission()`（默认 `Key()`）决定，路由注册即带 RBAC；操作按钮还需各自的 `Access` 规则，未显式设置时默认 `权限前缀:按钮名`。
 
 安全提醒：路由层与字段层权限必须服务端生效；前端 `hasPerm` 仅用于显示控制。

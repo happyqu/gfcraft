@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/happyqu/gfcraft/adminx/internal/access"
 	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
 
 	"github.com/gogf/gf/v2/container/gvar"
@@ -169,5 +170,44 @@ func TestExportOnlyFieldsDoNotAppearInList(t *testing.T) {
 	exported, err := NormalizeBatch(context.Background(), page, gdb.Result{row}, ExportFields(page))
 	if err != nil || exported[0]["exportOnly"] != "private export column" {
 		t.Fatalf("export fields = %#v, %v", exported, err)
+	}
+}
+
+// A second grid name for a restricted source must not expose or edit that source.
+func TestGridSourceAliasesRespectViewAndEditAccess(t *testing.T) {
+	grid := pageconfig.NewGrid()
+	grid.Column("cost_price").ViewAccess(pageconfig.Permission("cost:view"))
+	alias := grid.Column("purchase_price").From("cost_price").EditableMoney()
+	grid.Column("name")
+	form := pageconfig.NewForm()
+	form.Number("cost_price")
+	page := &displayTestPage{BasePage: pageconfig.NewBasePage("test"), grid: grid, form: form}
+	ctx := context.Background()
+	rows, err := NormalizeRecords(ctx, page, []gdb.Record{{
+		"id": gvar.New(7), "cost_price": gvar.New(99), "name": gvar.New("visible"),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"id": 7, "name": "visible"}
+	if !reflect.DeepEqual(rows[0], want) {
+		t.Fatalf("list response = %#v, want %#v", rows[0], want)
+	}
+	if access.GridColumnAllowed(ctx, access.GridPermissionFields(grid), alias, true) {
+		t.Fatal("alias bypassed grid edit permission")
+	}
+	detail := pageconfig.NewDetailFromGridAndForm(grid, form)
+	for _, field := range detail.Fields {
+		if field.Name == "purchase_price" && access.CanView(ctx, field.Field) {
+			t.Fatal("generated detail exposed restricted alias")
+		}
+	}
+
+	grid = pageconfig.NewGrid()
+	grid.Column("cost_price").EditAccess(pageconfig.Permission("cost:edit"))
+	alias = grid.Column("purchase_price").From("cost_price").EditableMoney()
+	restricted := access.GridPermissionFields(grid)
+	if !access.GridColumnAllowed(ctx, restricted, alias, false) || access.GridColumnAllowed(ctx, restricted, alias, true) {
+		t.Fatal("edit restriction must not hide the alias but must deny writes")
 	}
 }

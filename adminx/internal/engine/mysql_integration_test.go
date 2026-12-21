@@ -517,3 +517,48 @@ func TestMySQLDeferredPagination(t *testing.T) {
 		}
 	}
 }
+
+// A scoped action must reject every invalid target before calling its handler.
+func TestMySQLScopedRowAndBatchActions(t *testing.T) {
+	db, _ := integrationDatabases(t)
+	p := fixturePage(db)
+	mustExec(t, db, "INSERT INTO parents(id,name,tenant_id) VALUES(1,'visible',1),(2,'hidden',2),(3,'visible',1)")
+	calls := 0
+	handler := func(context.Context, *pageconfig.ActionRequest) (*pageconfig.ActionResult, error) {
+		calls++
+		return &pageconfig.ActionResult{}, nil
+	}
+	row := pageconfig.NewGrid().RowAction("approve", "审核").Handle(handler)
+	batch := pageconfig.NewGrid().BatchAction("approve", "审核").Handle(handler)
+	ctx := context.Background()
+	for _, tc := range []struct {
+		action *pageconfig.Action
+		req    pageconfig.ActionRequest
+	}{
+		{row, pageconfig.ActionRequest{ID: 2}},
+		{row, pageconfig.ActionRequest{ID: 999}},
+		{row, pageconfig.ActionRequest{}},
+		{row, pageconfig.ActionRequest{ID: 1, IDs: []int{2}}},
+		{batch, pageconfig.ActionRequest{IDs: []int{1, 2}}},
+		{batch, pageconfig.ActionRequest{IDs: []int{1, 999}}},
+		{batch, pageconfig.ActionRequest{IDs: []int{1, -1}}},
+		{batch, pageconfig.ActionRequest{}},
+		{batch, pageconfig.ActionRequest{ID: 2, IDs: []int{1}}},
+	} {
+		if _, err := ExecutePageAction(ctx, p, tc.action, tc.req); err == nil {
+			t.Fatalf("invalid targets reached action: %+v", tc.req)
+		}
+	}
+	if calls != 0 {
+		t.Fatal("rejected targets reached handler")
+	}
+	if _, err := ExecutePageAction(ctx, p, row, pageconfig.ActionRequest{ID: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ExecutePageAction(ctx, p, batch, pageconfig.ActionRequest{IDs: []int{1, 3, 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 2 {
+		t.Fatalf("handler calls = %d, want 2", calls)
+	}
+}

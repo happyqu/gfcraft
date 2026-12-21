@@ -1,5 +1,7 @@
 package pageconfig
 
+import "strings"
+
 type Detail struct {
 	Fields    []*DetailField
 	ViewValue *ExternalView
@@ -13,8 +15,24 @@ func NewDetailFromGridAndForm(grid *Grid, form *Form) *Detail {
 	detail := NewDetail()
 	seen := map[string]*DetailField{}
 	if grid != nil {
+		restricted := map[string][]Field{}
 		for _, column := range grid.Columns {
-			detail.addField(GridColumnField(column), seen)
+			field := GridColumnField(column)
+			detail.addField(field, seen)
+			if field.ViewAccessRule != nil {
+				key := strings.ToLower(FieldColumn(field))
+				restricted[key] = append(restricted[key], field)
+			}
+		}
+		// Generated detail inherits view rules from other grid aliases of the same source.
+		for _, column := range grid.Columns {
+			field := GridColumnField(column)
+			for _, other := range restricted[strings.ToLower(FieldColumn(field))] {
+				if field.Name != other.Name {
+					other.Name = field.Name
+					detail.addField(other, seen)
+				}
+			}
 		}
 	}
 	if form != nil {

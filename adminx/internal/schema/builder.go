@@ -466,10 +466,11 @@ func buildRequestSchema(ctx context.Context, page pageconfig.Page) Schema {
 	grid, form := page.Grid(), page.Form()
 	if grid != nil {
 		columns := schema.Grid.Columns[:0]
+		restricted := access.GridPermissionFields(grid)
 		for i, column := range grid.Columns {
-			if access.CanView(ctx, column.Field) {
+			if access.GridColumnAllowed(ctx, restricted, column, false) {
 				item := schema.Grid.Columns[i]
-				item.Editable = access.CanEditGridField(ctx, form, column)
+				item.Editable = access.CanEditGridField(ctx, form, column) && access.GridColumnAllowed(ctx, restricted, column, true)
 				item.Exportable = item.Exportable && access.QueryFieldVisible(ctx, permissions, column.Name)
 				item.Sortable = item.Sortable && access.QueryFieldVisible(ctx, permissions, column.Name)
 				columns = append(columns, item)

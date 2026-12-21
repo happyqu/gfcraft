@@ -45,7 +45,8 @@ type ModelScope struct {
 }
 
 // ScopePage applies table-specific data access rules to default CRUD, queries,
-// relation models and options. Hooks/custom actions own their access checks.
+// relation models and options. Row/batch actions preflight the write scope;
+// hooks and custom handlers still own authorization of their actual queries and writes.
 type ScopePage interface {
 	Scope(context.Context, ModelScope, *gdb.Model) (*gdb.Model, error)
 }
