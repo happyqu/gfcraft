@@ -2,9 +2,10 @@
 import { createApp, h, ref } from 'vue'
 import ElementPlus from 'element-plus'
 import 'element-plus/dist/index.css'
+import '/src/common/styles/main.css'
 import Toolbar from '/src/platform/admin-action/components/ActionToolbar.vue'
 
-const actions = Array.from({length: 60}, (_, i) => ({
+const actions = Array.from({length: location.search === '?small' ? 4 : 60}, (_, i) => ({
   name: String(i), label: '操作' + i, group: i < 6 ? '商品' : '库存', favorite: i === 0
 }))
 const result = ref('')

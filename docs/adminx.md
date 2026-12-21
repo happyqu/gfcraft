@@ -335,20 +335,16 @@ tools.Action("refreshIndex", "刷新索引").Icon("Refresh").Favorite().Handle(r
 - `Pinned()` 固定展示，不占收藏名额。`Favorite()` 提供可取消的默认收藏。没有默认收藏时按注册顺序选取。用户取消所有星标后保留空列表。
 - 收藏按用户、页面 Key 或全局作用域保存在当前浏览器的 localStorage 中，仅展示当前可见的操作。修改分组或标题不影响收藏，修改操作唯一名称会使原收藏失效。
 
-### 行操作分组
+### 行操作
 
 ```go
-stock := actions.RowGroup("库存管理")
-stock.Action("adjustStock", "调整库存").Favorite().Handle(adjustStock)
-stock.Action("stockLog", "库存流水").Favorite().Handle(stockLog)
-actions.Row("updatePrice", "更新价格").Group("商品管理").Handle(updatePrice)
+actions.Row("adjustStock", "调整库存").Handle(adjustStock)
+actions.Row("stockLog", "库存流水").Handle(stockLog)
 ```
 
-使用 Grid 注册行操作时，也可以调用 `grid.RowGroup("库存管理")`。分组不改变操作名称或执行时的行 ID。
-
-- 桌面端按当前行可见的操作数决定布局。最多 3 项时全部展示，超过时显示最多 2 个常用操作和「更多」。手机端超过 1 项时仅显示「更多」。
-- 「更多」打开当前行的操作弹窗，内置编辑、详情、删除也可以搜索和收藏。未指定默认收藏时优先展示编辑和详情。行操作使用 `Favorite()` 设置默认常用项，`Pinned()` 只用于页面和全局工具栏。
-- 同一用户在同一资源的所有行共用 2 个收藏名额，与页面工具栏的收藏互相独立。`VisibleWhen` 隐藏的操作不会出现在当前行的可执行操作中，仍保留其收藏名额；「更多」弹窗单独列出当前行不可用的收藏，仅允许取消收藏，不允许执行。
+- 先按当前行的 `VisibleWhen` 条件过滤，再按编辑、详情、自定义操作的顺序展示。危险操作统一排在末尾，普通操作和危险操作各自保留添加顺序。
+- 桌面端最多 6 项时全部展示，操作列最大宽度为 300px，按钮按文字宽度排列，空间不足时自动换行。超过 6 项时保留前 2 个非危险操作，其余放入「更多」下拉菜单。手机端超过 1 项时仅显示「更多」。
+- 菜单仅列出当前行未展示的操作，不分组、不提供搜索或收藏。行操作的 `Group()` 和 `Favorite()` 配置不影响布局。
 
 ### 全局操作
 

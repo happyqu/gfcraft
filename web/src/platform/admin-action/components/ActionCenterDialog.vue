@@ -1,58 +1,53 @@
 <template>
   <el-dialog v-model="open" append-to-body destroy-on-close class="gf-action-center"
-    :title="title" :fullscreen="mobile" width="min(960px, 94vw)" align-center
+    :title="title" :fullscreen="mobile" :width="compact ? 'min(440px, 94vw)' : 'min(680px, 94vw)'" align-center
     @open-auto-focus="input?.focus()" @closed="search = ''">
-    <div v-if="context" class="record-context">{{ context }}</div>
-    <el-input ref="input" v-model="search" clearable :prefix-icon="Search"
+    <template #header="{ titleId, titleClass }">
+      <div class="heading">
+        <el-icon aria-hidden="true"><Grid v-if="global" /><Operation v-else /></el-icon>
+        <h2 :id="titleId" :class="titleClass">{{ title }}</h2>
+      </div>
+    </template>
+    <el-input v-if="actions.length > 6" ref="input" v-model="search" clearable :prefix-icon="Search"
       placeholder="搜索操作或分组" aria-label="搜索操作或分组" size="large" />
-    <div class="action-groups">
-      <section v-if="hiddenFavorites.length" class="hidden-favorites">
-        <h3>当前行不可用的收藏</h3>
-        <div class="action-grid">
-          <div v-for="item in hiddenFavorites" :key="item.name" class="action-card">
-            <div class="hidden-favorite-label">
-              <span>{{ item.label }}</span>
-              <span class="fixed">当前行不可用</span>
-            </div>
-            <button type="button" class="star" :aria-pressed="true"
-              :aria-label="'取消收藏' + item.label" @click="$emit('toggle', item)">★</button>
-          </div>
-        </div>
-      </section>
+    <div class="action-groups" :class="{ compact }" :key="search">
       <section v-for="[label, items] in groups" :key="label">
-        <h3>{{ label }}</h3>
+        <h3 v-if="hasGroups">{{ label }}</h3>
         <div class="action-grid">
           <div v-for="item in items" :key="item.name" class="action-card">
             <button type="button" class="run" :class="{ danger: item.type === 'danger' }" :disabled="loading(item)" @click="run(item)">
               <el-icon v-if="loading(item)" class="is-loading"><Loading /></el-icon>
-              {{ item.label }}
+              <span>{{ item.label }}</span>
             </button>
             <span v-if="item.pinned" class="fixed">固定</span>
             <button v-else type="button" class="star" :aria-pressed="favorites.includes(item)"
               :aria-label="(favorites.includes(item) ? '取消收藏' : '收藏') + item.label"
               @click="$emit('toggle', item)">
-              {{ favorites.includes(item) ? '★' : '☆' }}
+              <el-icon aria-hidden="true"><StarFilled v-if="favorites.includes(item)" /><Star v-else /></el-icon>
             </button>
           </div>
         </div>
       </section>
-      <el-empty v-if="!groups.length" description="未找到相关操作" />
+      <el-empty v-if="!groups.length" :image-size="64" description="未找到相关操作" />
     </div>
     <template #footer>
-      <div class="hint">点击星标添加到{{ context ? '操作列' : '工具栏' }}<span>常用 {{ favorites.length }}/{{ limit }}</span></div>
+      <div class="hint">
+        <span>点击星标添加到工具栏</span>
+        <span class="count"><el-icon><StarFilled /></el-icon>常用 {{ favorites.length }}/{{ limit }}</span>
+      </div>
     </template>
   </el-dialog>
 </template>
 
 <script setup>
 import { computed, ref } from 'vue'
-import { Loading, Search } from '@element-plus/icons-vue'
+import { Grid, Loading, Operation, Search, Star, StarFilled } from '@element-plus/icons-vue'
 import { groupActions } from '../composables/actionCenter'
 
 const open = defineModel({ type: Boolean })
 const props = defineProps({
   title: String,
-  context: String,
+  global: Boolean,
   actions: Array,
   favorites: Array,
   limit: Number,
@@ -62,11 +57,9 @@ const props = defineProps({
 const emit = defineEmits(['execute', 'toggle'])
 const input = ref()
 const search = ref('')
+const compact = computed(() => props.mobile || props.actions.length <= 6)
+const hasGroups = computed(() => props.actions.some(item => item.group?.trim()))
 const groups = computed(() => groupActions(props.actions, search.value))
-// Only row dialogs can have favorites outside the current visible action list.
-const hiddenFavorites = computed(() => props.context
-  ? props.favorites.filter(item => !props.actions.some(action => action.name === item.name))
-  : [])
 
 function run(item) {
   open.value = false
@@ -75,74 +68,136 @@ function run(item) {
 </script>
 
 <style>
-.el-dialog.gf-action-center.is-align-center {
-  padding: 0;
-  border-radius: 14px;
-  overflow: hidden;
+.el-dialog.gf-action-center {
+  --gutter: 20px;
   display: flex;
   flex-direction: column;
-  max-height: 88vh;
-  max-height: 88dvh;
+  padding: 0;
+  max-height: min(720px, 84dvh);
+  overflow: hidden;
+  border-radius: 12px;
 }
-.el-dialog.gf-action-center.is-fullscreen { max-height: 100vh; max-height: 100dvh; border-radius: 0; }
-.gf-action-center .el-dialog__header { padding: 20px 24px 14px; }
-.gf-action-center .el-dialog__title { font-size: 21px; font-weight: 650; }
-.gf-action-center .el-dialog__body { display: flex; flex-direction: column; min-height: 0; }
-.gf-action-center .el-input { margin: 0 24px 16px; width: auto; flex: none; }
-.gf-action-center .el-dialog__footer { padding: 12px 24px; }
+.el-dialog.gf-action-center.is-fullscreen {
+  --gutter: 16px;
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  height: 100dvh;
+  max-height: 100dvh;
+}
+.gf-action-center .el-dialog__header { padding: 16px var(--gutter); }
+.gf-action-center .el-dialog__headerbtn { top: 7px; right: 6px; }
+.gf-action-center .el-dialog__body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 !important;
+  max-height: none !important;
+  overflow: hidden !important;
+}
+.gf-action-center .el-input {
+  margin: 0 var(--gutter) 8px;
+  width: auto;
+  flex: none;
+  --el-input-border-radius: 8px;
+  --el-input-bg-color: var(--el-fill-color-lighter);
+}
+.gf-action-center .el-dialog__footer {
+  padding: 12px var(--gutter);
+  border-top: 1px solid var(--el-border-color-lighter);
+  background: var(--el-fill-color-lighter);
+}
 </style>
 
 <style scoped>
-.record-context { margin: 0 24px 14px; color: var(--el-text-color-regular); overflow-wrap: anywhere; }
-.run.danger { color: var(--el-color-danger); }
-.action-groups {
-  background: var(--el-fill-color-lighter);
-  border-block: 1px solid var(--el-border-color-lighter);
-  padding: 20px 24px;
-  overflow: auto;
-  overscroll-behavior: contain;
-  flex: 1 1 auto;
-}
-section + section { margin-top: 24px; }
-h3 { margin: 0 0 12px; font-size: 17px; color: var(--el-text-color-primary); }
-.action-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
-.action-card {
+.heading, .hint, .count, .action-card, .run, .star {
   display: flex;
   align-items: center;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color);
-  border-radius: 9px;
-  padding-right: 8px;
 }
-.action-card:hover, .action-card:focus-within { border-color: var(--el-color-primary-light-3); }
-button { border: 0; cursor: pointer; background: transparent; font: inherit; }
+.heading { gap: 10px; }
+.heading .el-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  font-size: 17px;
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+}
+.heading h2 { margin: 0; font-size: 17px; font-weight: 600; }
+.action-groups {
+  padding: 0 var(--gutter) 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+section + section { margin-top: 10px; }
+h3 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 10px 0 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--el-text-color-secondary);
+  overflow-wrap: anywhere;
+}
+h3::after { content: ''; flex: 1; height: 1px; background: var(--el-border-color-lighter); }
+.action-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 20px;
+}
+.compact .action-grid { grid-template-columns: minmax(0, 1fr); }
+.action-card {
+  border-radius: 7px;
+  padding-right: 4px;
+  transition: background-color .15s;
+}
+.action-card:hover, .action-card:focus-within { background: var(--el-fill-color-light); }
+button {
+  font: inherit;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  background: transparent;
+}
+button:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: -2px; }
 .run {
   flex: 1;
+  gap: 6px;
   min-width: 0;
+  min-height: 44px;
   align-self: stretch;
-  padding: 14px 12px;
+  padding: 9px 10px;
+  font-size: 14px;
+  line-height: 1.5;
   text-align: left;
   overflow-wrap: anywhere;
   color: var(--el-text-color-primary);
 }
 .run:hover { color: var(--el-color-primary); }
+.run.danger { color: var(--el-color-danger); }
 .run:disabled { cursor: wait; opacity: .6; }
-.hidden-favorite-label {
-  flex: 1;
-  min-width: 0;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  color: var(--el-text-color-secondary);
-  overflow-wrap: anywhere;
+.fixed { padding-inline: 6px; font-size: 12px; color: var(--el-text-color-secondary); }
+.star {
+  flex: none;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  font-size: 18px;
+  color: var(--el-text-color-placeholder);
 }
-.hidden-favorites .star { flex-shrink: 0; }
-.fixed { font-size: 12px; color: var(--el-text-color-secondary); }
-.star { width: 32px; height: 32px; font-size: 21px; border-radius: 7px; color: #a6b1c4; }
-.star:hover, .star[aria-pressed=true] { background: #fff3d9; color: #a66700; }
-.hint { display: flex; justify-content: space-between; align-items: center; color: var(--el-text-color-regular); font-size: 14px; }
-.hint span { background: var(--el-fill-color-light); border-radius: 16px; padding: 5px 10px; }
-@media (max-width: 900px) { .action-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-@media (max-width: 600px) { .action-grid { grid-template-columns: 1fr; } }
+.star:hover { background: var(--el-color-warning-light-9); }
+.star:hover, .star[aria-pressed=true], .count .el-icon { color: var(--el-color-warning); }
+.star[aria-pressed=true] { font-size: 21px; }
+.hint { justify-content: space-between; gap: 8px; font-size: 13px; color: var(--el-text-color-secondary); }
+.count { gap: 4px; white-space: nowrap; color: var(--el-text-color-regular); }
+.count .el-icon { font-size: 16px; }
+@media (max-width: 768px) {
+  .action-grid { grid-template-columns: minmax(0, 1fr); }
+  .star { width: 44px; height: 44px; }
+  .run { min-height: 48px; font-size: 15px; }
+}
 </style>

@@ -392,7 +392,7 @@
               <a
                 v-if="item.action && !item.action.confirm && isBlankLinkAction(item.action)"
                 class="el-button el-button--small is-plain"
-                :class="`el-button--${item.type}`"
+                :class="item.kind === 'detail' ? undefined : `el-button--${item.type}`"
                 :title="item.label"
                 :href="buildExternalLinkUrl(item.action, row)"
                 target="_blank"
@@ -402,7 +402,7 @@
                 v-else
                 type="button"
                 class="el-button el-button--small is-plain"
-                :class="`el-button--${item.type}`"
+                :class="item.kind === 'detail' ? undefined : `el-button--${item.type}`"
                 :title="item.label"
                 :disabled="rowBusy(item, row)"
                 :aria-busy="rowBusy(item, row)"
@@ -412,18 +412,27 @@
                 <el-icon v-if="rowBusy(item, row)" class="list-loading-icon operation-spinner" aria-hidden="true"><Loading /></el-icon>
               </button>
             </template>
-            <button v-if="rowLayouts.get(row).more" type="button"
-              class="el-button el-button--small is-plain" @click="showRow(row)">更多 ⋯</button>
+            <el-dropdown v-if="rowLayouts.get(row).more.length" :key="row.id"
+              trigger="click" placement="bottom-end" :max-height="360">
+              <button type="button" class="el-button el-button--small row-more"
+                @keydown.esc="closeRowMenu">
+                更多<el-icon><ArrowDown /></el-icon>
+              </button>
+              <template #dropdown>
+                <el-dropdown-menu class="row-action-menu">
+                  <el-dropdown-item v-for="item in rowLayouts.get(row).more" :key="item.name"
+                    :disabled="rowBusy(item, row)" @click="executeRow(item, row)">
+                    <span :class="{ 'row-danger': item.type === 'danger' }">{{ item.label }}</span>
+                    <el-icon v-if="rowBusy(item, row)" class="list-loading-icon"><Loading /></el-icon>
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+            <span v-else-if="!rowLayouts.get(row).inline.length">—</span>
           </div>
         </template>
       </el-table-column>
     </el-table>
-
-    <ActionCenterDialog
-      v-model="rowOpen" title="全部操作" :context="rowContext" :actions="dialogActions"
-      :favorites="rowFavorites" :limit="rowLimit" :mobile="isMobile" :loading="rowBusy"
-      @toggle="toggleRow" @execute="executeRow"
-    />
 
     <div v-if="gridFooter?.content && !loadError" class="grid-section grid-section--footer">
       <div v-if="gridFooter.html" class="grid-section-content" v-html="gridFooter.content" />
@@ -445,7 +454,6 @@
 </template>
 
 <script setup>
-import ActionCenterDialog from '@/platform/admin-action/components/ActionCenterDialog.vue'
 import { useRowActionCenter } from '../composables/useRowActionCenter'
 import ActionToolbar from '@/platform/admin-action/components/ActionToolbar.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
@@ -579,10 +587,13 @@ const props = defineProps({
 
 const emit = defineEmits(['update:visibleColumnFields'])
 
-const {
-  open: rowOpen, actions: dialogActions, context: rowContext, favorites: rowFavorites,
-  limit: rowLimit, toggle: toggleRow, show: showRow, busy: rowBusy, execute: executeRow, layout
-} = useRowActionCenter(props)
+const { busy: rowBusy, execute: executeRow, layout } = useRowActionCenter(props)
+// Before focus moves into the dropdown, Escape still targets its trigger.
+function closeRowMenu(event) {
+  const trigger = event.currentTarget
+  if (trigger.getAttribute('aria-expanded') === 'true') trigger.click()
+}
+
 const rowLayouts = computed(() => new Map(props.tableData.map(row => [row, layout(row)])))
 
 let inlineCell
@@ -1316,19 +1327,36 @@ const tableRef = ref(null)
 
 .operation-actions {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   width: 100%;
 
   :deep(.el-button) {
+    flex: 0 0 auto;
     margin-left: 0;
-    max-width: 72px;
+    max-width: 100%;
     min-width: 0;
-    padding-inline: 7px;
-    white-space: nowrap;
+    height: auto;
+    min-height: 26px;
+    padding: 4px 7px;
+    line-height: 16px;
+    white-space: normal;
+    overflow-wrap: anywhere;
 
-    > span { display: block; overflow: hidden; text-overflow: ellipsis; }
+    @media (max-width: 768px) { min-height: 36px; }
+
+    &.row-more {
+      gap: 4px;
+
+      &[aria-expanded="true"] {
+        color: var(--el-color-primary);
+        background: var(--el-color-primary-light-9);
+        border-color: var(--el-color-primary-light-5);
+      }
+    }
+
+    > span { display: block; min-width: 0; }
   }
 }
 
@@ -1394,6 +1422,25 @@ const tableRef = ref(null)
 </style>
 
 <style lang="less">
+.row-action-menu {
+  min-width: 180px;
+  max-width: min(240px, 90vw);
+
+  .el-dropdown-menu__item {
+    min-height: 36px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .row-danger { color: var(--el-color-danger); }
+}
+
+.el-table__row:has(.row-more[aria-expanded="true"]) > td.el-table__cell {
+  background: var(--el-color-primary-light-9);
+}
+
+.row-more[aria-expanded="true"] .el-icon { transform: rotate(180deg); }
+
 .admin-resource-column-popover {
   border-radius: 8px;
 

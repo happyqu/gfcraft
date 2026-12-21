@@ -2,21 +2,23 @@
 import { createApp, h, ref, reactive } from 'vue'
 import ElementPlus from 'element-plus'
 import 'element-plus/dist/index.css'
+import '/src/common/styles/main.css'
 import Panel from '/src/platform/adminx/components/AdminResourceListPanel.vue'
 
 const rows = reactive([{id: 1, name: '商品A'}, {id: 2, name: '商品B'}, {id: 3, name: '商品C'}])
 const rowActions = [
   {name:'price', label:'调整价格', group:'商品'},
-  {name:'stock', label:'查看库存', group:'库存'},
+  {name:'reset', label:'清空库存', type:'danger'},
+  {name:'stock', label:'查看全部仓库库存明细', group:'库存'},
   {name:'sync', label:'同步数据', group:'库存'}
 ]
 const result = ref('')
 const props = {
   schema: {key:'products', actions:{edit:true, detail:true, delete:true}, grid:{rowActions}},
-  tableData: rows, operationVisible:true, operationColumnWidth:252,
+  tableData: rows, operationVisible:true, operationColumnWidth:300,
   isMobile: matchMedia('(max-width: 600px)').matches,
   pagination:{page:1, pageSize:10, total:3}, inlineEdit:{},
-  getVisibleRowActions: row => row.id === 3 ? [] : rowActions.filter(a => row.id === 1 || a.name === 'sync'),
+  getVisibleRowActions: row => row.id === 3 ? rowActions.filter(a => a.name !== 'stock') : rowActions.filter(a => row.id === 1 || a.name !== 'reset'),
   isBlankLinkAction: () => false,
   handleEdit: row => result.value = 'edit-' + row.id,
   handleRowAction: (action,row) => result.value = action.name + '-' + row.id

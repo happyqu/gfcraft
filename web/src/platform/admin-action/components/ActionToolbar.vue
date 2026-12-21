@@ -6,7 +6,7 @@
       <el-icon v-if="global"><Grid /></el-icon>
       <template v-else>全部操作 ···</template>
     </el-button>
-    <ActionCenterDialog v-model="open" :actions="actions" :title="title" :favorites="favorites"
+    <ActionCenterDialog v-model="open" :actions="actions" :title="title" :global="global" :favorites="favorites"
       :limit="limit" :mobile="mobile" :loading="loading" @toggle="toggle" @execute="$emit('execute', $event)" />
   </template>
 </template>
