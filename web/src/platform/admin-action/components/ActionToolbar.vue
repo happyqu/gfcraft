@@ -41,11 +41,13 @@ const capacity = computed(() => {
   const pinnedCount = props.actions.filter(a => a.pinned).length
   return Math.max(0, Math.min(limit.value, Math.floor((props.toolbarWidth - 540) / 120) - pinnedCount))
 })
-const collapsed = computed(() => props.actions.some(a => !a.pinned) && (
+const mobileGlobal = computed(() => props.global && props.mobile)
+const collapsed = computed(() => mobileGlobal.value || (props.actions.some(a => !a.pinned) && (
   props.mobile || saved.value !== null || props.actions.some(a => a.group?.trim()) ||
   props.actions.filter(a => !a.pinned).length > capacity.value
-))
+)))
 const shown = computed(() => {
+  if (mobileGlobal.value) return []
   if (!collapsed.value) return props.actions
   const pinned = props.actions.filter(a => a.pinned)
   return [...pinned, ...favorites.value.slice(0, capacity.value)]

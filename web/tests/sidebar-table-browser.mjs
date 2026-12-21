@@ -107,6 +107,23 @@ try {
   }
   assert.ok((await first.textContent()).includes('保持内容完整'))
   assert.equal(await page.locator('#selected').textContent(), '1')
+  const actions = Array.from({ length: 6 }, (_, i) => ({
+    name: 'pinned' + i, label: '固定操作' + i, pinned: true
+  }))
+  await page.route('**/admin/global-action/schema', route =>
+    route.fulfill({ json: { code: 0, data: { actions } } }))
+  await page.setViewportSize({ width: 375, height: 750 })
+  await page.reload()
+  const globalMenu = page.getByRole('button', { name: '全局操作', exact: true })
+  await globalMenu.waitFor({ timeout: 8000 })
+  assert.ok((await page.locator('.tabs-view').boundingBox()).width > 200)
+  await globalMenu.click()
+  await page.locator('.gf-action-center .run').first().waitFor()
+  assert.equal(await page.locator('.gf-action-center .fixed').count(), actions.length)
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 1360, height: 800 })
+  await page.locator('.header-right [aria-label="固定操作5"]').waitFor()
+  assert.equal(await globalMenu.count(), 0)
   assert.deepEqual(errors, [])
 } finally {
   await browser?.close()
