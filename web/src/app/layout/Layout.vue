@@ -102,7 +102,7 @@
             <el-tag v-if="environmentLabel" size="small" effect="plain" class="environment-tag">
               {{ environmentLabel }}
             </el-tag>
-            <ActionToolbar global :actions="visibleGlobalActions" :mobile="isMobile"
+            <ActionToolbar global :actions="visibleGlobalActions" :mobile="isMobile" :toolbar-width="globalToolbarWidth"
               :loading="isGlobalActionLoading" @execute="handleGlobalAction" v-slot="{ action }">
               <el-tooltip
                 :content="action.tooltip || action.label"
@@ -368,6 +368,7 @@ const getGlobalActionIcon = (icon) => globalActionIcons[icon] || Operation
 const MOBILE_BREAKPOINT = 767
 const SIDEBAR_ARROW_DELAY = 180
 const isMobile = ref(false)
+const viewportWidth = ref(window.innerWidth)
 let sidebarArrowTimer = null
 
 const clearSidebarArrowTimer = () => {
@@ -378,7 +379,8 @@ const clearSidebarArrowTimer = () => {
 }
 
 const checkMobile = () => {
-  isMobile.value = window.innerWidth <= MOBILE_BREAKPOINT
+  viewportWidth.value = window.innerWidth
+  isMobile.value = viewportWidth.value <= MOBILE_BREAKPOINT
   // 桌面端时关闭抽屉
   if (!isMobile.value) {
     drawerVisible.value = false
@@ -436,6 +438,8 @@ watch([() => route.fullPath, () => tabsStore.getRefreshKey(route.path)], () => {
 }, { immediate: true })
 const adminTitle = computed(() => adminConfig.value.title || '管理系统')
 const environmentLabel = computed(() => adminConfig.value.envName || adminConfig.value.env || '')
+// Reserve the expanded sidebar width throughout its animation, avoiding layout reads.
+const globalToolbarWidth = computed(() => Math.max(1, viewportWidth.value - 220))
 const adminLogo = computed(() => adminConfig.value.logo || '')
 const menuSearchInputRef = ref()
 const menuKeyword = ref('')
