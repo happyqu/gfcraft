@@ -590,3 +590,73 @@ func TestMySQLQueryUsingReadPaths(t *testing.T) {
 		t.Fatalf("filtered export = %#v, %v", exported, err)
 	}
 }
+
+func TestMySQLQueryUsingComplexReadPaths(t *testing.T) {
+	db, _ := integrationDatabases(t)
+	p := fixturePage(db)
+	ctx := context.Background()
+	mustExec(t, db, "INSERT INTO parents(id,name,tenant_id,category_id) VALUES (1,'other',1,1),(2,'other',2,2),(3,'keep',1,NULL),(4,'keep',2,NULL),(5,'excluded',1,NULL)")
+	mustExec(t, db, "INSERT INTO categories(id,name,tenant_id) VALUES (1,'target',1),(2,'target',2)")
+
+	// 每个 OR 分支都有跨租户匹配项，记录 5 只满足 Scope。
+	p.query = pageconfig.NewQuery(integrationDAO{db, "parents"}).Alias("p").
+		Select("p.id", "COALESCE(c.name, p.name) AS name").DefaultSort("id", "asc").
+		Using(func(_ context.Context, m *gdb.Model) (*gdb.Model, error) {
+			return m.LeftJoin("categories AS c", "c.id = p.category_id AND c.tenant_id = p.tenant_id").
+				Where(m.Builder().Where("p.name", "keep").WhereOr("c.name", "target")), nil
+		})
+
+	checkPage := func(t *testing.T, number int, id, name string) {
+		t.Helper()
+		got, err := GetList(ctx, p, &ListInput{Page: number, PageSize: 1})
+		if err != nil || got == nil || got.Total != 2 || len(got.List) != 1 ||
+			fmt.Sprint(got.List[0]["id"]) != id || fmt.Sprint(got.List[0]["name"]) != name {
+			t.Fatalf("page %d: want total=2 id=%s name=%s, got %#v, %v", number, id, name, got, err)
+		}
+	}
+	t.Run("join and grouped OR", func(t *testing.T) {
+		// 验证别名经过列表投影，且无关联的主表记录仍然保留。
+		checkPage(t, 1, "1", "target")
+		checkPage(t, 2, "3", "keep")
+	})
+
+	checkStream := func(t *testing.T, ids []int, want [][]string) {
+		t.Helper()
+		p.export = pageconfig.NewExport().Stream(1)
+		result, handled, err := ExportCustomData(ctx, p, &ListInput{IDs: ids, Columns: []string{"id", "name"}})
+		if err != nil || !handled || result == nil {
+			t.Fatalf("stream export = %#v, handled=%v, err=%v", result, handled, err)
+		}
+		defer result.Cleanup()
+		content, err := os.ReadFile(result.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows, err := csv.NewReader(bytes.NewReader(content)).ReadAll()
+		if err != nil || len(rows) != len(want)+1 || len(rows[0]) != 2 {
+			t.Fatalf("stream rows = %#v, %v", rows, err)
+		}
+		for i, expected := range want {
+			if rows[i+1][0] != expected[0] || rows[i+1][1] != expected[1] {
+				t.Fatalf("row %d = %v, want %v", i+1, rows[i+1], expected)
+			}
+		}
+	}
+	t.Run("stream", func(t *testing.T) {
+		checkStream(t, nil, [][]string{{"1", "target"}, {"3", "keep"}})
+		// 选中行同时受主键、租户和自定义条件限制。
+		checkStream(t, []int{2, 3, 4, 5}, [][]string{{"3", "keep"}})
+	})
+
+	t.Run("grouped pagination", func(t *testing.T) {
+		// 三条可见明细分为两组，跨租户明细不能计入聚合值。
+		mustExec(t, db, "INSERT INTO items(name,parent_id,tenant_id) VALUES ('a',1,1),('b',1,1),('c',3,1),('d',1,2),('e',2,2)")
+		p.query = pageconfig.NewQuery(integrationDAO{db, "parents"}).Alias("p").DefaultSort("id", "asc").
+			Using(func(_ context.Context, m *gdb.Model) (*gdb.Model, error) {
+				return m.InnerJoin("items AS i", "i.parent_id = p.id AND i.tenant_id = p.tenant_id").
+					Fields("p.id", "COUNT(i.id) AS name").Group("p.id"), nil
+			})
+		checkPage(t, 1, "1", "2")
+		checkPage(t, 2, "3", "1")
+	})
+}
