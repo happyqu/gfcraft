@@ -1,0 +1,10 @@
+key: article
+title: 内容管理
+icon: Document
+pages:
+  - key: posts
+    title: 文章
+    type: adminx
+    table: demo_article
+    path: /article/posts
+    perms: article:posts

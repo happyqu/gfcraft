@@ -42,6 +42,7 @@ hack/config.yaml                    GoFrame CLI 的 DAO 配置
 hack/hack-cli.mk                     GoFrame CLI 安装目标
 hack/hack.mk                         GoFrame 开发命令
 hack/.gitignore                    排除本地 DAO 数据库连接
+manifest/config/.gitignore          排除运行配置，保留示例模板
 manifest/config/config.local.yaml   本地配置（0600 权限，不入库）
 manifest/casbin/model.conf          权限模型（启动必需）
 ```
@@ -52,7 +53,8 @@ manifest/casbin/model.conf          权限模型（启动必需）
 生成的配置已完成本地化处理：
 
 - `app.app_name` 取当前目录名，`env` 取 `--env` 指定的环境；
-- `app.password.key` 写入**随机密钥**，无需再设置 `APP_PASSWORD_KEY`；
+- 新建 prod 配置保留 `${APP_PASSWORD_KEY}`，其他环境自动生成随机密钥。生产部署前生成一次高强度随机值，安全备份并长期注入所有共享同一数据库的实例。已有项目继续使用原值，更换会导致已有密码失效。
+- 安装生成 `manifest/config/.gitignore`，排除环境配置。已有忽略文件会保留，请检查其规则。已被 Git 跟踪的文件仍需另行处理。
 - 默认只生成本地磁盘配置，不需要任何云存储凭据；
 - 数据库连接保留 `${DB_DSN}`，因为只有使用者知道自己要连哪个库。
 
@@ -176,7 +178,7 @@ app                                  # 7. 启动
 
 | 命令 | 说明 |
 | --- | --- |
-| `version` | 打印版本：优先配置 `version` 键，其次构建注入，再次 `gbuild.Info()`，最后 `version=dev` |
+| `version` | 分别打印应用、GFCraft、GoFrame 和 Go 版本。应用版本优先使用配置，其次使用构建信息 |
 | `--help` / `-h` | 打印帮助；此时不加载配置 |
 
 ## 典型流水线

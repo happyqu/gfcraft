@@ -1,0 +1,4 @@
+modules:
+  - key: article
+    file: modules/article.yaml
+    order: 20

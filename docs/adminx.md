@@ -54,7 +54,7 @@ func (p *ExamplePage) Filter() *adminx.Filter {
 func (p *ExamplePage) Form() *adminx.Form {
 	cols := dao.Example.Columns()
 	form := adminx.NewForm()
-	form.Text(cols.Name, "名称").Required().MaxLength(50)
+	form.Text(cols.Name, "名称").Required().Regex("^.{1,50}$", "名称最多 50 个字符")
 	form.Switch(cols.Status, "状态").Default(1)
 	return form
 }
@@ -177,7 +177,7 @@ filter.Scope("mine", "只看我的", func(ctx context.Context, m *gdb.Model) (*g
 
 ```go
 form := adminx.NewForm()
-form.Text("name", "名称").Required().MinLength(2).MaxLength(50)
+form.Text("name", "名称").Required().Regex("^.{2,50}$", "名称限 2 到 50 个字符")
 form.Email("email", "邮箱").Required()
 form.Textarea("remark", "备注").Rows(3)
 form.Number("sort", "排序").Default(0)
@@ -195,7 +195,7 @@ form.Confirm("确认保存？")
 
 | 分类 | 方法 |
 | --- | --- |
-| 校验 | `Required()`、`Regex(pattern, msg)`、`AddRule(name, value, msg)`、`Min`/`Max`、`MinLength`/`MaxLength`、`UniqueName()`、`UniqueValue(msg?)`、`OptimisticLock(msg?)` |
+| 校验 | `Required()`、`Regex(pattern, msg)`、`AddRule(name, value, msg)`、`Min`/`Max`、`UniqueName()`、`UniqueValue(msg?)`、`OptimisticLock(msg?)` |
 | 展示 | `Default(v)`、`Placeholder(text)`、`Help(text)`、`With(fn)`（`Display` 字段） |
 | 状态 | `Readonly()`、`Disabled()`、`VisibleWhen(field, op, value)`、`DisabledWhen(...)` |
 | 选项 | `Options(...)`、`OptionItems(...)`、`DependsOptions`、`Source(table, k, v)`、`SetDependency(parent, fk?)`、`SetRemote()`、`SetSearchable()`、`SetLimit(n)` |

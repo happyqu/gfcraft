@@ -31,6 +31,7 @@ func TestRunCreatesRequiredFiles(t *testing.T) {
 
 	for _, relative := range []string{
 		filepath.Join(ConfigDir, "config.local.yaml"),
+		filepath.Join(ConfigDir, ".gitignore"),
 		filepath.Join(CasbinDir, "model.conf"),
 		filepath.FromSlash(HackConfigPath),
 		filepath.Join("hack", "hack-cli.mk"),
@@ -42,8 +43,8 @@ func TestRunCreatesRequiredFiles(t *testing.T) {
 			t.Fatalf("expected %s to exist: %v", relative, err)
 		}
 	}
-	if len(result.Created) != 7 {
-		t.Fatalf("created = %v, want 7 files", result.Created)
+	if len(result.Created) != 8 {
+		t.Fatalf("created = %v, want 8 files", result.Created)
 	}
 	if result.Env != "local" {
 		t.Fatalf("env = %q, want local", result.Env)
@@ -197,7 +198,7 @@ func TestRunSkipsExistingWithoutForce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if len(result.Skipped) != 7 || len(result.Created) != 0 {
+	if len(result.Skipped) != 8 || len(result.Created) != 0 {
 		t.Fatalf("skipped=%v created=%v", result.Skipped, result.Created)
 	}
 	if content := readProject(t, root, filepath.Join(ConfigDir, "config.local.yaml")); content != "custom: true\n" {
@@ -500,4 +501,35 @@ func containsPath(paths []string, want string) bool {
 		}
 	}
 	return false
+}
+
+func TestProductionInstall(t *testing.T) {
+	opts := Options{Root: t.TempDir(), Env: "prod"}
+	result, err := Run(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(opts.Root, result.ConfigPath)
+	key, err := existingPasswordKey(path)
+	if err != nil || key != "${APP_PASSWORD_KEY}" {
+		t.Fatalf("prod should use environment key: %v", err)
+	}
+	ignore := filepath.Join(ConfigDir, ".gitignore")
+	if strings.TrimSpace(strings.ReplaceAll(readProject(t, opts.Root, ignore), "\r", "")) != "config.*.yaml\n!config.*.yaml.example" {
+		t.Fatal("missing runtime config exclusions")
+	}
+	if err := os.WriteFile(filepath.Join(opts.Root, ignore), []byte("custom"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("app:\n  password:\n    key: existing-key\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	opts.Force = true
+	if _, err = Run(opts); err != nil {
+		t.Fatal(err)
+	}
+	key, err = existingPasswordKey(path)
+	if err != nil || key != "existing-key" || readProject(t, opts.Root, ignore) != "custom" {
+		t.Fatal("force changed existing credentials or ignore rules")
+	}
 }

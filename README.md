@@ -24,6 +24,8 @@
 
 ## 快速开始
 
+已有仓库源码时，可以直接运行[文章管理示例](example/README.md)，搭配 [Vue 启动模板](web-starter/README.md)。
+
 业务项目不需要克隆本仓库，直接引用 Go 模块即可。
 
 ### 1. 创建项目
@@ -47,6 +49,8 @@ go run github.com/happyqu/gfcraft/cmd/gfcraft install
 业务模块在 `main.go` 中调用 `gfcraft.Run()` 前注册，详见 [业务模块接入](docs/modules.md)。
 
 ### 3. 配置并建库
+
+新项目的 `manifest/config/.gitignore` 会排除运行配置。生产环境使用 `install --env=prod` 时，需设置 `APP_PASSWORD_KEY`，同一数据库的所有实例必须长期共用同一个值。已有配置覆盖时会保留原密钥，详见[安装命令](docs/commands.md)。
 
 只需提供数据库连接，其余已由 `install` 处理：
 

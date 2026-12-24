@@ -101,7 +101,10 @@ func newInstallCommand(bootstrap bool) *gcmd.Command {
 				command += " --env=" + result.Env
 			}
 			fmt.Println("\n下一步：")
-			fmt.Println("  1. 按需修改配置文件中的数据库连接：", filepath.ToSlash(result.ConfigPath))
+			fmt.Println("  1. 设置环境变量 DB_DSN")
+			if result.Env == "prod" {
+				fmt.Println("     使用 ${APP_PASSWORD_KEY} 时，所有实例须注入同一长期密钥。")
+			}
 			fmt.Println("  2. 创建数据库")
 			fmt.Println("  3. 执行迁移并初始化：")
 			fmt.Println("       " + command + " migrate:up")

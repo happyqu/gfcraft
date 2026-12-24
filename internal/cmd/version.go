@@ -3,6 +3,8 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"runtime"
+	"runtime/debug"
 	"strings"
 
 	"github.com/gogf/gf/v2/frame/g"
@@ -23,22 +25,29 @@ func newVersionCommand() *gcmd.Command {
 	}
 }
 
-// versionText 优先读取配置版本号，未配置时沿用构建信息回退逻辑。
 func versionText(ctx context.Context) string {
+	var app string
 	if value, err := g.Cfg().Get(ctx, "version"); err == nil {
-		if version := strings.TrimSpace(value.String()); version != "" {
-			return version
-		}
-	}
-	if buildVersion != "" {
-		return buildVersion
+		app = strings.TrimSpace(value.String())
 	}
 	info := gbuild.Info()
-	if info.Version != "" || info.Git != "" {
-		return fmt.Sprintf("version=%s commit=%s goframe=%s go=%s built=%s",
-			firstNonEmpty(info.Version, "dev"), info.Git, info.GoFrame, info.Golang, info.Time)
+	craft, frame := "dev", info.GoFrame
+	if build, ok := debug.ReadBuildInfo(); ok {
+		for _, dep := range build.Deps {
+			version := dep.Version
+			if dep.Replace != nil {
+				version = firstNonEmpty(dep.Replace.Version, "local")
+			}
+			switch dep.Path {
+			case "github.com/happyqu/gfcraft":
+				craft = version
+			case "github.com/gogf/gf/v2":
+				frame = version
+			}
+		}
 	}
-	return "version=dev"
+	return fmt.Sprintf("Application: %s\nGFCraft: %s\nGoFrame: %s\nGo: %s",
+		firstNonEmpty(app, buildVersion, info.Version, "dev"), craft, firstNonEmpty(frame, "dev"), runtime.Version())
 }
 
 func firstNonEmpty(values ...string) string {

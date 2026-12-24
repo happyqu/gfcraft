@@ -185,7 +185,7 @@ func Run(options Options) (Result, error) {
 	if preservedKey != "" {
 		configBody = replacePasswordKey(configBody, preservedKey)
 		result.PreservedPasswordKey = true
-	} else {
+	} else if env != "prod" {
 		configBody, err = injectPasswordKey(configBody)
 		if err != nil {
 			return Result{}, err
@@ -209,6 +209,7 @@ func Run(options Options) (Result, error) {
 		force  bool
 	}
 	templates := []templateFile{
+		{"config/.gitignore", filepath.Join(ConfigDir, ".gitignore"), false},
 		{"casbin/model.conf", filepath.Join(CasbinDir, "model.conf"), options.Force},
 	}
 	for _, template := range hackTemplates {
@@ -354,7 +355,7 @@ func replacePasswordKey(content []byte, key string) []byte {
 
 // injectPasswordKey 用随机密钥替换密码预哈希密钥占位符。
 //
-// 模板默认通过 ${APP_PASSWORD_KEY} 注入；install 生成真实配置时直接写入随机值，
+// 模板默认通过 ${APP_PASSWORD_KEY} 注入；非 prod 环境安装时直接写入随机值，
 // 使本地环境无需额外设置环境变量即可启动。密钥只存在于不入库的配置文件中。
 func injectPasswordKey(content []byte) ([]byte, error) {
 	const placeholder = `key: "${APP_PASSWORD_KEY}"`

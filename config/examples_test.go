@@ -69,3 +69,10 @@ func TestConfigExamplesLoadWithEnv(t *testing.T) {
 		})
 	}
 }
+
+func TestMissingPasswordKeyPlaceholder(t *testing.T) {
+	t.Setenv("APP_PASSWORD_KEY", "")
+	if _, err := expandConfigEnv([]byte("app:\n  password:\n    key: ${APP_PASSWORD_KEY}\n")); err == nil {
+		t.Fatal("expected an error for missing password key")
+	}
+}

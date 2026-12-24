@@ -163,6 +163,9 @@ func expandConfigNode(node *yaml.Node, path string) (bool, error) {
 		if !configEnvPattern.MatchString(node.Value) {
 			return false, nil
 		}
+		if path == "app.password.key" && node.Value == "${APP_PASSWORD_KEY}" && strings.TrimSpace(os.Getenv("APP_PASSWORD_KEY")) == "" {
+			return false, fmt.Errorf("app.password.key requires APP_PASSWORD_KEY")
+		}
 		node.Value = configEnvPattern.ReplaceAllStringFunc(node.Value, func(placeholder string) string {
 			return os.Getenv(placeholder[2 : len(placeholder)-1])
 		})
