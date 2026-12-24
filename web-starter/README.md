@@ -1,22 +1,24 @@
 # Vue 后台启动模板
 
-使用 Node.js 22.12+。复制整个目录到业务项目，保留隐藏文件。在模板目录执行：
-
-```bash
-npm install
-npm run dev
-```
-
-打开 Vite 输出的地址。`.env.development` 默认指向本机 8000 端口，可用 `.env.development.local` 覆盖 `DEV_API_TARGET`。
-
-要联调本仓库的前端源码，在仓库根目录执行：
+使用 Node.js 22.12+。模板默认安装相邻的 `../web`，在仓库根目录执行：
 
 ```bash
 cd web
 npm ci
 npm run build
 cd ../web-starter
-npm install ../web --install-links --no-save
+npm install
+npm run dev
+```
+
+打开 Vite 输出的地址。`.env.development` 默认指向本机 8000 端口，可用 `.env.development.local` 覆盖 `DEV_API_TARGET`。
+
+## 在独立项目中使用
+
+在仓库的 `web/` 目录运行 `npm pack`。将生成的 tgz 文件和模板的源码、配置复制到业务前端目录，跳过 `node_modules/`、`dist/` 和本地锁文件。在业务前端目录执行以下命令，将示例文件名换成实际包名。npm 会将依赖路径保存到 `package.json`，请一并保留 tgz 文件。
+
+```bash
+npm install ./happyqu-gfcraft-admin-0.1.16.tgz
 npm run dev
 ```
 

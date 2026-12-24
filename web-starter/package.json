@@ -7,7 +7,7 @@
     "build": "vite build"
   },
   "dependencies": {
-    "@happyqu/gfcraft-admin": "0.1.16",
+    "@happyqu/gfcraft-admin": "file:../web",
     "@element-plus/icons-vue": "^2.3.2",
     "axios": "^1.7.0",
     "element-plus": "^2.14.1",

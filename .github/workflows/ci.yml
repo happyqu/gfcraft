@@ -46,5 +46,5 @@ jobs:
       - run: npm ci --replace-registry-host=always
       - run: npm test
       - run: npm run build
-      - run: npm install ../web --install-links --no-save && npm run build
+      - run: npm install && npm run build
         working-directory: web-starter

@@ -65,8 +65,7 @@
         "dayjs": "^1.11.18",
         "lodash": "^4.17.21",
         "qrcode": "^1.5.4",
-        "vue-draggable-next": "^2.3.0",
-        "xlsx": "^0.18.5"
+        "vue-draggable-next": "^2.3.0"
     },
     "devDependencies": {
         "@element-plus/icons-vue": "^2.3.2",

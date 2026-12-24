@@ -19,9 +19,8 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         output: {
           manualChunks(id) {
-            // Keep optional Excel/area data out of the shared application entry.
+            // Keep optional area data out of the shared application entry.
             const moduleId = id.replace(/\\/g, '/')
-            if (moduleId.includes('/node_modules/xlsx/')) return 'vendor-excel'
             if (moduleId.includes('/node_modules/china-area-data/')) return 'vendor-area-data'
           }
         }
