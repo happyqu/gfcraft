@@ -41,8 +41,11 @@ const capacity = computed(() => {
   const pinnedCount = props.actions.filter(a => a.pinned).length
   return Math.max(0, Math.min(limit.value, Math.floor((props.toolbarWidth - 540) / 120) - pinnedCount))
 })
+// Global buttons are 32px icons; allow for gaps, built-in controls, tabs and menu.
+const globalCapacity = computed(() => props.toolbarWidth == null ? Infinity :
+  Math.max(0, Math.floor((props.toolbarWidth - 440) / 48)))
 const mobileGlobal = computed(() => props.global && props.mobile)
-const collapsed = computed(() => mobileGlobal.value || (props.actions.some(a => !a.pinned) && (
+const collapsed = computed(() => mobileGlobal.value || (props.global && props.actions.length > globalCapacity.value) || (props.actions.some(a => !a.pinned) && (
   props.mobile || saved.value !== null || props.actions.some(a => a.group?.trim()) ||
   props.actions.filter(a => !a.pinned).length > capacity.value
 )))
@@ -50,6 +53,11 @@ const shown = computed(() => {
   if (mobileGlobal.value) return []
   if (!collapsed.value) return props.actions
   const pinned = props.actions.filter(a => a.pinned)
+  if (props.global) {
+    const visiblePinned = pinned.slice(0, globalCapacity.value)
+    const remaining = Math.max(0, globalCapacity.value - visiblePinned.length)
+    return [...visiblePinned, ...favorites.value.slice(0, Math.min(capacity.value, remaining))]
+  }
   return [...pinned, ...favorites.value.slice(0, capacity.value)]
 })
 </script>

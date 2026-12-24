@@ -19,10 +19,11 @@ func NormalizeRecords(ctx context.Context, page pageconfig.Page, records []gdb.R
 	if err != nil {
 		return nil, err
 	}
-	allowed := map[string]bool{"id": true}
+	allowed := map[string]bool{}
 	if grid := page.Grid(); grid != nil {
+		restricted := access.GridPermissionFields(grid)
 		for _, column := range grid.Columns {
-			if access.CanView(ctx, column.Field) {
+			if access.GridColumnAllowed(ctx, restricted, column, false) {
 				allowed[pageconfig.ClientFieldName(column.Name)] = true
 			}
 		}
@@ -42,6 +43,7 @@ func NormalizeRecords(ctx context.Context, page pageconfig.Page, records []gdb.R
 				projected[key] = value
 			}
 		}
+		// Preserve the primary key required by row actions, not a restricted ID alias.
 		if _, exists := projected["id"]; !exists {
 			if value, ok := records[index]["id"]; ok {
 				projected["id"] = value.Val()

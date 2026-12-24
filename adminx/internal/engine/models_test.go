@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/csv"
+	"errors"
 	"github.com/happyqu/gfcraft/adminx/internal/engine/query"
 	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
 	"strings"
@@ -320,5 +321,57 @@ func TestStreamCursorUsesActualModelShapeAndDirection(t *testing.T) {
 				t.Fatalf("direction=%q, want=%q, err=%v", direction, test.direction, err)
 			}
 		})
+	}
+}
+
+// Using runs only on the read model, before the page's data scope.
+func TestQueryUsingPreservesReadScopeAndWriteModel(t *testing.T) {
+	db := modelTestDatabase(t)
+	dao := modelTestDAO{db: db, table: "fixture"}
+	type requestKey struct{}
+	ctx := context.WithValue(context.Background(), requestKey{}, "request")
+	calls := 0
+	p := &modelTestPage{testPage: testPage{BasePage: pageconfig.NewBasePage("test").WithDao(dao)}}
+	p.query = pageconfig.NewQuery(dao).Alias("t").Using(func(ctx context.Context, m *gdb.Model) (*gdb.Model, error) {
+		calls++
+		if ctx.Value(requestKey{}) != "request" || len(p.scopes) != 0 {
+			t.Fatal("Using must receive request context and run before Scope")
+		}
+		return m.Where("t.name", "custom"), nil
+	})
+	read, err := queryModel(ctx, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write, err := pageModel(ctx, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		model *gdb.Model
+		read  bool
+	}{{read, true}, {write, false}} {
+		_, err := tc.model.Hook(gdb.HookHandler{Select: func(_ context.Context, in *gdb.HookSelectInput) (gdb.Result, error) {
+			if !strings.Contains(in.Sql, "status") || strings.Contains(in.Sql, "name") != tc.read {
+				t.Fatalf("unexpected query: %s", in.Sql)
+			}
+			return nil, nil
+		}}).All()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if calls != 1 || len(p.scopes) != 2 || p.scopes[0].Operation != pageconfig.ModelRead || p.scopes[1].Operation != pageconfig.ModelWrite {
+		t.Fatalf("calls=%d scopes=%#v", calls, p.scopes)
+	}
+
+	failure := errors.New("custom query failed")
+	p.query.Using(func(context.Context, *gdb.Model) (*gdb.Model, error) { return nil, failure })
+	if _, err := queryModel(ctx, p); !errors.Is(err, failure) {
+		t.Fatalf("callback error = %v", err)
+	}
+	p.query.Using(func(context.Context, *gdb.Model) (*gdb.Model, error) { return nil, nil })
+	if _, err := queryModel(ctx, p); err == nil {
+		t.Fatal("nil query model accepted")
 	}
 }

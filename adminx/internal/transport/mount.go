@@ -242,7 +242,7 @@ func registerActionRoutes(group *ghttp.RouterGroup, page pageconfig.Page) {
 			registered = append(registered, actions.BatchActions...)
 		}
 	}
-	mountActions(group, page.Key(), page.Permission(), registered)
+	mountActions(group, page.Key(), page.Permission(), registered, page)
 }
 
 // Action routes are keyed by name, not scope. Reject ambiguous configuration
@@ -253,7 +253,7 @@ func validateActionRoutes(actions []*pageconfig.Action) {
 	}
 }
 
-func mountActions(root *ghttp.RouterGroup, resource, permissionPrefix string, actions []*pageconfig.Action) {
+func mountActions(root *ghttp.RouterGroup, resource, permissionPrefix string, actions []*pageconfig.Action, page pageconfig.Page) {
 	validateActionRoutes(actions)
 	for _, action := range actions {
 		rule := action.AccessFor(permissionPrefix)
@@ -273,7 +273,7 @@ func mountActions(root *ghttp.RouterGroup, resource, permissionPrefix string, ac
 				request.Middleware.Next()
 			})
 			group.Middleware(middleware.OperationLog(permissionPrefix, auditAction))
-			group.POST("/action/"+action.Name, actionHandler(resource, action))
+			group.POST("/action/"+action.Name, actionHandler(resource, action, page))
 			group.POST("/action/"+action.Name+"/upload", func(request *ghttp.Request) {
 				res, err := upload.UploadForResource(request, resource)
 				if err != nil {
@@ -286,14 +286,14 @@ func mountActions(root *ghttp.RouterGroup, resource, permissionPrefix string, ac
 	}
 }
 
-func actionHandler(resource string, action *pageconfig.Action) ghttp.HandlerFunc {
+func actionHandler(resource string, action *pageconfig.Action, page pageconfig.Page) ghttp.HandlerFunc {
 	return func(request *ghttp.Request) {
 		var req actionReq
 		if err := request.Parse(&req); err != nil {
 			handler.WriteError(request, err)
 			return
 		}
-		result, err := engine.ExecuteAction(request.Context(), action, pageconfig.ActionRequest{
+		result, err := engine.ExecutePageAction(request.Context(), page, action, pageconfig.ActionRequest{
 			Resource: resource,
 			Scope:    req.Scope,
 			ID:       req.ID,

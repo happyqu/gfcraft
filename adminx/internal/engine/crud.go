@@ -414,7 +414,8 @@ func InlineUpdate(ctx context.Context, page pageconfig.Page, req *InlineUpdateIn
 		return nil, exception.Error("行内编辑字段未在表单中声明或不允许编辑")
 	}
 	ctx = access.WithFieldAuthorization(ctx)
-	if !access.CanEditGridField(ctx, page.Form(), column) {
+	if !access.CanEditGridField(ctx, page.Form(), column) ||
+		!access.GridColumnAllowed(ctx, access.GridPermissionFields(page.Grid()), column, true) {
 		return nil, access.FieldForbidden()
 	}
 	input := UpdateInput{pageconfig.ClientFieldName(field.Name): req.Value}

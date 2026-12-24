@@ -66,16 +66,41 @@ func FormPermissionFields(form *pageconfig.Form) []pageconfig.Field {
 	return fields
 }
 
-// PagePermissionFields 返回页面所有声明了权限限制的字段。
-func PagePermissionFields(page pageconfig.Page) []pageconfig.Field {
+// GridPermissionFields returns restricted grid fields including their source columns.
+func GridPermissionFields(grid *pageconfig.Grid) []pageconfig.Field {
 	var fields []pageconfig.Field
-	if grid := page.Grid(); grid != nil {
+	if grid != nil {
 		for _, column := range grid.Columns {
 			if HasPermissions(column.Field) {
 				fields = append(fields, pageconfig.GridColumnField(column))
 			}
 		}
 	}
+	return fields
+}
+
+// GridColumnAllowed checks all grid rules for the same source or response field.
+// Form and explicitly configured detail policies remain independent.
+func GridColumnAllowed(ctx context.Context, restricted []pageconfig.Field, column *pageconfig.GridColumn, write bool) bool {
+	field := pageconfig.GridColumnField(column)
+	if !CanView(ctx, field) || (write && !CanWrite(ctx, field)) {
+		return false
+	}
+	for _, rule := range restricted {
+		if !strings.EqualFold(pageconfig.FieldColumn(rule), pageconfig.FieldColumn(field)) &&
+			pageconfig.ClientFieldName(rule.Name) != pageconfig.ClientFieldName(field.Name) {
+			continue
+		}
+		if !CanView(ctx, rule) || (write && !CanWrite(ctx, rule)) {
+			return false
+		}
+	}
+	return true
+}
+
+// PagePermissionFields 返回页面所有声明了权限限制的字段。
+func PagePermissionFields(page pageconfig.Page) []pageconfig.Field {
+	fields := GridPermissionFields(page.Grid())
 	if filter := page.Filter(); filter != nil {
 		for _, field := range filter.Fields {
 			if HasPermissions(field.Field) {
