@@ -22,7 +22,7 @@
           v-model="form.username"
           autocomplete="username"
           placeholder="请输入用户名"
-          prefix-icon="User"
+          :prefix-icon="User"
         />
       </el-form-item>
 
@@ -32,7 +32,7 @@
           type="password"
           autocomplete="current-password"
           placeholder="请输入密码"
-          prefix-icon="Lock"
+          :prefix-icon="Lock"
           show-password
         />
       </el-form-item>
@@ -50,7 +50,12 @@
 <script setup>
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElButton } from 'element-plus/es/components/button/index'
+import { ElDialog } from 'element-plus/es/components/dialog/index'
+import { ElForm, ElFormItem } from 'element-plus/es/components/form/index'
+import { ElInput } from 'element-plus/es/components/input/index'
+import { ElMessage } from 'element-plus/es/components/message/index'
+import { Lock, User } from '@element-plus/icons-vue'
 import { login } from '@/platform/auth/api/auth'
 import { useTabsStore } from '@/platform/navigation/stores/tabs'
 

@@ -3,8 +3,6 @@ import 'element-plus/dist/index.css'
 
 import { createApp, defineAsyncComponent } from 'vue'
 import { createPinia } from 'pinia'
-import ElementPlus from 'element-plus'
-import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 import App from './App.vue'
 import { createAdminRouter } from './app/router'
 
@@ -14,12 +12,15 @@ export function createAdminApp(options = {}) {
   const pinia = createPinia()
   const router = createAdminRouter(options)
 
-  for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
-    app.component(key, component)
-  }
+  // 内置登录页只用局部组件，业务登录页和后台仍可使用全局组件。
+  const removeGuard = router.beforeResolve(async to => {
+    if (to.name === 'login' && !options.loginComponent) return
+    const { installAdminUI } = await import('./app/admin-ui')
+    installAdminUI(app)
+    removeGuard()
+  })
   app.use(pinia)
   app.use(router)
-  app.use(ElementPlus)
   return { app, router, pinia }
 }
 

@@ -10,7 +10,7 @@
           <el-input 
             v-model="loginForm.username" 
             placeholder="请输入用户名"
-            prefix-icon="User"
+            :prefix-icon="User"
           />
         </el-form-item>
         
@@ -19,7 +19,7 @@
             v-model="loginForm.password" 
             type="password" 
             placeholder="请输入密码"
-            prefix-icon="Lock"
+            :prefix-icon="Lock"
             show-password
           />
         </el-form-item>
@@ -37,7 +37,12 @@
 <script setup>
 import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElButton } from 'element-plus/es/components/button/index'
+import { ElCard } from 'element-plus/es/components/card/index'
+import { ElForm, ElFormItem } from 'element-plus/es/components/form/index'
+import { ElInput } from 'element-plus/es/components/input/index'
+import { ElMessage } from 'element-plus/es/components/message/index'
+import { Lock, User } from '@element-plus/icons-vue'
 import { login } from '@/platform/auth/api/auth'
 
 const router = useRouter()
