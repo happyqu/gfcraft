@@ -13,7 +13,7 @@ npm run dev
 
 打开 Vite 输出的地址。`.env.development` 默认指向本机 8000 端口，可用 `.env.development.local` 覆盖 `DEV_API_TARGET`。
 
-内置登录页只加载登录需要的组件。自定义登录页和后台页面会在首次进入前加载完整的 Element Plus 和图标。若业务代码需要访问全局组件或 `$message`，请在对应页面中使用，避免在 `createAdminApp()` 返回后立即读取。
+内置登录页按需加载登录样式。自定义登录页和后台页面会在首次进入前加载完整的 Element Plus 样式，并注册全局组件和图标。业务代码可在页面内使用全局组件和 `$message`。
 
 ## 在独立项目中使用
 

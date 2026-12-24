@@ -5,16 +5,7 @@ export default defineConfig(({ mode }) => ({
   plugins: [vue()],
   build: {
     rollupOptions: {
-      output: {
-        manualChunks: {
-          'vue-runtime': ['vue', 'vue-router', 'pinia'],
-          'ui-icons': ['@element-plus/icons-vue'],
-          'ui-login': ['button', 'dialog', 'form', 'input', 'message', 'card']
-            .map(name => `element-plus/es/components/${name}/index`),
-          'ui-data': ['table', 'date-picker', 'tree-select', 'cascader']
-            .map(name => `element-plus/es/components/${name}/index`)
-        }
-      }
+      output: { experimentalMinChunkSize: 4000 }
     }
   },
   server: {

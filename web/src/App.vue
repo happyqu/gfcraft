@@ -1,11 +1,29 @@
 <script setup>
-import { RouterView } from 'vue-router'
-import ReLoginDialog from '@/platform/auth/components/ReLoginDialog.vue'
+import { defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { RouterView, useRoute } from 'vue-router'
+
+const ReLoginDialog = defineAsyncComponent(() => import('@/platform/auth/components/ReLoginDialog.vue'))
+const route = useRoute()
+const reloginVisible = ref(false)
+const reloginTip = ref()
+
+function onAuthExpired(event) {
+  if (route.path === '/login' || reloginVisible.value) return
+  reloginTip.value = event.detail?.message || '当前登录状态已失效，请重新登录后继续操作。'
+  reloginVisible.value = true
+}
+
+watch(() => route.path, path => {
+  if (path === '/login') reloginVisible.value = false
+})
+
+onMounted(() => window.addEventListener('auth:expired', onAuthExpired))
+onBeforeUnmount(() => window.removeEventListener('auth:expired', onAuthExpired))
 </script>
 
 <template>
   <RouterView />
-  <ReLoginDialog />
+  <ReLoginDialog v-if="reloginTip" v-model="reloginVisible" :tip="reloginTip" />
 </template>
 
 <style>

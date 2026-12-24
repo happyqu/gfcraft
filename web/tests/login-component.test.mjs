@@ -46,6 +46,7 @@ function createDeps(capture) {
       getAdminConfig: async () => ({}),
       getCachedAdminConfig: () => ({})
     },
+    '@/common/styles/theme': { loadLoginTheme: async () => {} },
     '../../modules/system/routes': { default: [] },
     '../../modules/user/routes': { default: [] }
   }

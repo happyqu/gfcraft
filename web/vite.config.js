@@ -18,6 +18,7 @@ export default defineConfig(({ mode }) => {
     build: {
       rollupOptions: {
         output: {
+          experimentalMinChunkSize: 4000,
           manualChunks(id) {
             // Keep optional area data out of the shared application entry.
             const moduleId = id.replace(/\\/g, '/')

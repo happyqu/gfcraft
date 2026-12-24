@@ -2,11 +2,19 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { refreshPermissions } from '@/platform/auth/permission'
 import { ensureDynamicRoutes, isModuleDisabled, configureDynamicViews } from './dynamic'
 import { getAdminConfig, getCachedAdminConfig } from '@/platform/config/api/config'
+import { loadLoginTheme } from '@/common/styles/theme'
 import systemRoutes from '../../modules/system/routes'
 import userRoutes from '../../modules/user/routes'
 
 // 登录及嵌入页面无需预加载后台布局和菜单图标。
 const Layout = () => import('@/app/layout/Layout.vue')
+const Login = async () => {
+  const [component] = await Promise.all([
+    import('@/platform/auth/views/Login.vue'),
+    loadLoginTheme()
+  ])
+  return component
+}
 
 // 每个后台应用在挂载前创建路由并注册自己的业务页面。
 // loginComponent 允许业务项目用自定义登录页替换内置登录页，
@@ -19,7 +27,7 @@ export function createAdminRouter({ routes = [], views = {}, dashboard, loginCom
       {
         path: '/login',
         name: 'login',
-        component: loginComponent || (() => import('@/platform/auth/views/Login.vue')),
+        component: loginComponent || Login,
         meta: { title: '登录' }
       },
       {

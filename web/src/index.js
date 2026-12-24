@@ -1,23 +1,31 @@
-import './common/styles/main.css'
-import 'element-plus/dist/index.css'
+import 'element-plus/es/components/message/style/css'
 
 import { createApp, defineAsyncComponent } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'
 import { createAdminRouter } from './app/router'
+import { loadAdminTheme } from './common/styles/theme'
 
 // 每个页面只挂载一个 GFCraft 管理后台。
 export function createAdminApp(options = {}) {
   const app = createApp(App)
   const pinia = createPinia()
   const router = createAdminRouter(options)
+  let adminUIReady
 
   // 内置登录页只用局部组件，业务登录页和后台仍可使用全局组件。
-  const removeGuard = router.beforeResolve(async to => {
+  const removeGuard = router.beforeEach(to => {
     if (to.name === 'login' && !options.loginComponent) return
-    const { installAdminUI } = await import('./app/admin-ui')
-    installAdminUI(app)
-    removeGuard()
+    return adminUIReady ||= Promise.all([
+      import('./app/admin-ui'),
+      loadAdminTheme()
+    ]).then(([{ installAdminUI }]) => {
+      installAdminUI(app)
+      removeGuard()
+    }).catch(error => {
+      adminUIReady = undefined
+      throw error
+    })
   })
   app.use(pinia)
   app.use(router)

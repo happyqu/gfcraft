@@ -26,6 +26,9 @@ function isBareImport(id) {
 }
 
 export default defineConfig({
+  // Theme assets must resolve relative to this package when a host bundles it.
+  base: './',
+  define: { 'import.meta.env.BASE_URL': JSON.stringify('/') },
   plugins: [
     vue(),
     {

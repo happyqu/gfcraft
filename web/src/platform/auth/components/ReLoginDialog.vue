@@ -48,7 +48,7 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElButton } from 'element-plus/es/components/button/index'
 import { ElDialog } from 'element-plus/es/components/dialog/index'
@@ -62,10 +62,10 @@ import { useTabsStore } from '@/platform/navigation/stores/tabs'
 const router = useRouter()
 const route = useRoute()
 const tabsStore = useTabsStore()
+defineProps({ tip: { type: String, required: true } })
 const formRef = ref()
-const visible = ref(false)
+const visible = defineModel({ type: Boolean, required: true })
 const loading = ref(false)
-const tip = ref('当前登录状态已失效，请重新登录后继续操作。')
 
 const form = reactive({
   username: '',
@@ -91,13 +91,11 @@ function readStoredUsername() {
   }
 }
 
-function openDialog(event) {
-  if (route.path === '/login' || visible.value) return
-  tip.value = event?.detail?.message || '当前登录状态已失效，请重新登录后继续操作。'
+watch(visible, opened => {
+  if (!opened) return
   form.username = form.username || readStoredUsername()
   form.password = ''
-  visible.value = true
-}
+}, { immediate: true })
 
 async function handleLogin() {
   if (!visible.value || !formRef.value || loading.value) return
@@ -138,13 +136,6 @@ function goLoginPage() {
   router.push('/login')
 }
 
-onMounted(() => {
-  window.addEventListener('auth:expired', openDialog)
-})
-
-onBeforeUnmount(() => {
-  window.removeEventListener('auth:expired', openDialog)
-})
 </script>
 
 <style lang="less" scoped>
