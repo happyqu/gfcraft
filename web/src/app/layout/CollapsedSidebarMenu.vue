@@ -6,7 +6,7 @@
         placement="right-start"
         trigger="hover"
         :width="200"
-        :show-arrow="false"
+        :show-arrow="true"
         popper-class="collapsed-menu-popover"
       >
         <template #reference>

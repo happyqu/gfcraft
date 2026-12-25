@@ -72,6 +72,16 @@
     gap: 8px;
     width: 100%;
 
+    @media (max-width: 767px) {
+      flex-wrap: wrap;
+
+      .el-button {
+        flex: 1 0 auto;
+        margin-left: 0;
+        padding-inline: 10px;
+      }
+    }
+
     .el-button {
       border-radius: 6px;
     }

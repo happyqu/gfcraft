@@ -2,7 +2,9 @@
 import {createApp,h,reactive,ref} from 'vue'
 import ElementPlus from 'element-plus'
 import 'element-plus/dist/index.css'
+import '/src/common/styles/main.css'
 import Form from '/src/platform/adminx/components/AdminResourceForm.vue'
+import {useResponsive} from '/src/common/composables/useResponsive.js'
 import * as utils from '/src/platform/adminx/utils/admin-resource-utils.js'
 import {initDateRangeModel} from '/src/platform/adminx/utils/admin-form-utils.js'
 const image={name:'cover',label:'图片',type:'image',props:{removable:true}}
@@ -26,7 +28,8 @@ window.model=model
 window.validate=()=>formRef.value.validate()
 window.clearValidate=()=>formRef.value.clearValidate()
 window.payload=()=>utils.buildSubmitPayload(fields,model)
-createApp({render(){return h('main',{style:'max-width:900px;margin:auto;padding:20px'},h(Form,{
+createApp({setup:useResponsive,render(){return h('main',{style:'max-width:900px;margin:auto;padding:20px'},h(Form,{
+ isMobile:this.isMobile,labelPosition:this.formLabelPosition,
  ref:formRef,fields,model,rules:{
   code:[
    {required:true,message:'配置编码不能为空',trigger:'blur'},

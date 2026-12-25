@@ -265,7 +265,7 @@ onBeforeUnmount(() => {
 <style lang="less" scoped>
 // =================== 设计令牌 ===================
 @tab-height: 32px;
-@tab-height-m: 28px;
+@tab-height-m: 40px;
 @tab-radius: 6px;
 @tab-font: 13px;
 @color-text: #5f6368;
@@ -288,7 +288,7 @@ onBeforeUnmount(() => {
   padding: 0 28px;
 
   @media screen and (max-width: 767px) {
-    padding: 0 24px;
+    padding: 0 4px;
   }
 }
 
@@ -337,13 +337,8 @@ onBeforeUnmount(() => {
 
 @media screen and (max-width: 767px) {
   .scroll-btn {
-    width: 20px;
-    height: @tab-height-m;
-    border-radius: 3px;
-
-    .el-icon {
-      font-size: 12px;
-    }
+    // 手机直接横滑标签栏
+    display: none;
   }
 }
 
@@ -434,9 +429,9 @@ onBeforeUnmount(() => {
 
   @media screen and (max-width: 767px) {
     height: @tab-height-m;
-    max-width: 110px;
-    padding: 0 10px;
-    font-size: @tab-font;
+    max-width: 124px;
+    padding: 0 6px 0 10px;
+    font-size: 14px;
     border-radius: 5px;
 
     &::after {
@@ -522,9 +517,11 @@ onBeforeUnmount(() => {
   }
 
   @media screen and (max-width: 767px) {
-    width: 14px;
-    height: 14px;
-    opacity: 0.55;
+    width: 32px;
+    height: 36px;
+    flex-shrink: 0;
+    font-size: 14px;
+    opacity: 0.8;
   }
 }
 

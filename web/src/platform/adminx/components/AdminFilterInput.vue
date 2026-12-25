@@ -90,6 +90,9 @@ const updateChoice = value => emit('update:modelValue', props.field.type === 'sw
 <style scoped>
 .filter-range { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
 .filter-range :deep(.el-input-number), .filter-range :deep(.el-date-editor) { width: 100%; min-width: 0; }
+@media (max-width: 540px) {
+  .filter-range:has(.el-date-editor) { grid-template-columns: minmax(0, 1fr); }
+}
 .filter-choice { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .filter-choice :deep(.el-radio), .filter-choice :deep(.el-checkbox) { margin-right: 0; }
 </style>

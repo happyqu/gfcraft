@@ -66,6 +66,8 @@ try{
 
  const desktopViewport=page.viewportSize()
  await page.setViewportSize({width:390,height:844})
+ await page.locator('.admin-resource-form.el-form--label-top').waitFor()
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
  await code.fill('')
  assert.equal(await invalidItems.count(),0)
  const narrowPositions=await fieldPositions()

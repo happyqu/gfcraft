@@ -113,9 +113,26 @@ try {
   await page.route('**/admin/global-action/schema', route =>
     route.fulfill({ json: { code: 0, data: { actions } } }))
   await page.setViewportSize({ width: 375, height: 750 })
+  await page.addInitScript(() => {
+    window.sidebarTransitions = []
+    document.addEventListener('transitionrun', event => {
+      if (event.target.matches('.sidebar')) window.sidebarTransitions.push(event.propertyName)
+    }, true)
+  })
   await page.reload()
   const globalMenu = page.getByRole('button', { name: '全局操作', exact: true })
   await globalMenu.waitFor({ timeout: 8000 })
+  const drawer = page.locator('.sidebar-mobile')
+  await drawer.waitFor({ state: 'attached' })
+  assert.ok(await drawer.evaluate(el => el.getBoundingClientRect().right <= 0))
+  assert.deepEqual(await page.evaluate(() => window.sidebarTransitions), [])
+  await page.evaluate(async () => {
+    const { userMenus } = await import('/src/app/router/dynamic.js')
+    userMenus.value = [{ id: 1, name: '测试列表', path: '/list' }]
+  })
+  await page.locator('.collapse-btn').click()
+  await page.locator('.sidebar-mobile-open .el-menu-item').getByText('测试列表').click({ timeout: 5000 })
+  await page.locator('.sidebar-mobile-open').waitFor({ state: 'detached', timeout: 5000 })
   assert.ok((await page.locator('.tabs-view').boundingBox()).width > 200)
   await globalMenu.click()
   await page.locator('.gf-action-center .run').first().waitFor()

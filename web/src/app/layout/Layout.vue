@@ -27,6 +27,7 @@
         <el-button
           v-if="isMobile"
           class="drawer-close-btn"
+          aria-label="关闭菜单"
           text
           @click="drawerVisible = false"
         >
@@ -56,7 +57,7 @@
         </el-tooltip>
       </div>
       <el-menu
-        v-show="!isMobile && !isCollapse && displayedMenuList.length"
+        v-show="(isMobile || !isCollapse) && displayedMenuList.length"
         :collapse="false"
         ref="menuRef"
         :default-active="activeMenu"
@@ -89,7 +90,9 @@
         <div class="header-top">
           <div class="header-left">
             <!-- 移动端：汉堡菜单按钮 -->
-            <button class="collapse-btn" @click="handleToggleMenu" type="button">
+            <button class="collapse-btn" @click="handleToggleMenu" type="button"
+              :aria-label="isMobile ? '打开菜单' : (isCollapse ? '展开菜单' : '收起菜单')"
+              :aria-expanded="isMobile ? drawerVisible : !isCollapse">
               <el-icon>
                 <Menu v-if="isMobile" />
                 <Fold v-else-if="!isCollapse" />
@@ -128,7 +131,7 @@
                   <el-icon><Refresh /></el-icon>
                 </el-button>
               </el-tooltip>
-              <el-dropdown popper-class="gf-action-menu" :show-arrow="false" @command="handleTabAction" trigger="click">
+              <el-dropdown popper-class="gf-action-menu" :show-arrow="true" @command="handleTabAction" trigger="click">
                 <el-button class="action-btn" size="small" text>
                   <el-icon><More /></el-icon>
                 </el-button>
@@ -386,8 +389,8 @@ const getGlobalActionIcon = (icon) => globalActionIcons[icon] || Operation
 // ---- 移动端检测 ----
 const MOBILE_BREAKPOINT = 767
 const SIDEBAR_ARROW_DELAY = 180
-const isMobile = ref(false)
 const viewportWidth = ref(window.innerWidth)
+const isMobile = computed(() => viewportWidth.value <= MOBILE_BREAKPOINT)
 let sidebarArrowTimer = null
 
 const clearSidebarArrowTimer = () => {
@@ -399,7 +402,6 @@ const clearSidebarArrowTimer = () => {
 
 const checkMobile = () => {
   viewportWidth.value = window.innerWidth
-  isMobile.value = viewportWidth.value <= MOBILE_BREAKPOINT
   // 桌面端时关闭抽屉
   if (!isMobile.value) {
     drawerVisible.value = false
@@ -482,9 +484,9 @@ watch(displayedMenuList, async () => {
   collectSubMenuIndexes(displayedMenuList.value).forEach(index => menuRef.value?.open(index))
 })
 watch(isMenuSearching, async (searching) => {
-  if (searching || isCollapse.value) return
+  if (searching || (!isMobile.value && isCollapse.value)) return
   await nextTick()
-  if (isMenuSearching.value || isCollapse.value) return
+  if (isMenuSearching.value || (!isMobile.value && isCollapse.value)) return
   collapseAllMenus()
   const parentMenuIndexes = findMenuParentIndexes(menuList.value, activeMenu.value) || []
   parentMenuIndexes.forEach(index => menuRef.value?.open(index))
@@ -1433,6 +1435,31 @@ onBeforeUnmount(() => {
 
 // =================== 移动端覆盖样式 ===================
 @media screen and (max-width: 767px) {
+  .sidebar-mobile {
+    height: 100dvh;
+    padding-bottom: env(safe-area-inset-bottom);
+
+    :deep(.el-menu-item),
+    :deep(.el-sub-menu__title) {
+      height: 44px;
+      line-height: 44px;
+      font-size: 14px;
+    }
+  }
+
+  .drawer-close-btn,
+  .header-right :deep(.el-button) {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    font-size: 17px;
+  }
+
+  .header, .header-top {
+    height: 48px;
+    min-height: 48px;
+  }
+
   .header-top {
     padding: 0 4px;
   }
@@ -1442,12 +1469,12 @@ onBeforeUnmount(() => {
   }
 
   .collapse-btn {
-    width: 28px;
-    height: 28px;
+    width: 40px;
+    height: 40px;
     border-radius: 5px;
 
     :deep(.el-icon) {
-      font-size: 16px;
+      font-size: 18px;
     }
   }
 
@@ -1455,16 +1482,10 @@ onBeforeUnmount(() => {
     gap: 2px;
   }
 
-  .action-btn {
-    width: 28px;
-    height: 28px;
-    border-radius: 5px;
-  }
-
   .user-info {
-    height: 28px;
+    height: 40px;
     padding: 0 6px;
-    font-size: 12px;
+    font-size: 14px;
   }
 
   .main-content {

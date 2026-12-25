@@ -43,7 +43,7 @@
             {{ action.label }}
           </el-button>
         </ActionToolbar>
-        <el-button v-if="schema?.export?.enabled" type="success" @click="handleExport">
+        <el-button v-if="schema?.export?.enabled" type="success" aria-label="导出" @click="handleExport">
           <el-icon><Download /></el-icon>
           <span v-if="!isMobile">导出</span>
         </el-button>
@@ -55,7 +55,7 @@
           popper-class="admin-resource-column-popover"
         >
           <template #reference>
-            <el-button class="column-settings-trigger">
+            <el-button class="column-settings-trigger" aria-label="显示列">
               <el-icon><Grid /></el-icon>
               <span v-if="!isMobile">列</span>
             </el-button>
@@ -479,16 +479,21 @@
       <div v-else class="grid-section-content">{{ gridFooter.content }}</div>
     </div>
 
-    <div v-if="!loadError" class="pagination">
+    <div v-if="!loadError" class="pagination" :class="{ 'pagination-mobile': isMobile }">
+      <span v-if="isMobile" class="pagination-total">共 {{ pagination.total }} 条</span>
       <el-pagination
         v-model:current-page="pagination.page"
         v-model:page-size="pagination.pageSize"
         :page-sizes="schema?.grid?.pageSizes || [10, 20, 50, 100]"
         :total="pagination.total"
-        :layout="paginationLayout"
+        :layout="isMobile ? 'prev, slot, next' : paginationLayout"
         @size-change="handleSizeChange"
         @current-change="handleCurrentChange"
-      />
+      >
+        <span v-if="isMobile" aria-live="polite">
+          {{ pagination.page }} / {{ Math.max(1, Math.ceil(pagination.total / pagination.pageSize)) }}
+        </span>
+      </el-pagination>
     </div>
   </el-card>
 </template>
@@ -942,8 +947,9 @@ const tableRef = ref(null)
   gap: 12px;
 }
 
-.page-header-right { flex-wrap: wrap; max-width: 100%; }
-.page-header-left { flex: 1 1 200px; min-width: 0; }
+.page-header-right { flex-wrap: wrap; max-width: 100%; margin-left: auto; }
+.page-header-left:empty { display: none; }
+.page-header-left:has(.quick-search) { flex: 1 1 200px; min-width: 0; }
 .quick-search { max-width: 280px; min-width: 140px; }
 .filter-scopes { margin-bottom: 16px; display: flex; flex-wrap: wrap; gap: 6px; }
 .filter-help { width: 100%; color: @text-label; font-size: 12px; line-height: 1.5; }
@@ -1379,12 +1385,12 @@ const tableRef = ref(null)
 
 @media (pointer: coarse) {
   .inline-cell-trigger {
-    min-height: 36px;
+    min-height: 40px;
   }
 
   .inline-cell-edit-button {
-    width: 32px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
   }
 }
 
@@ -1428,10 +1434,16 @@ const tableRef = ref(null)
     white-space: normal;
     overflow-wrap: anywhere;
 
-    @media (max-width: 768px) { min-height: 36px; }
+    @media (max-width: 767px) { min-height: 40px; }
 
     &.row-more {
       gap: 4px;
+      white-space: nowrap;
+
+      @media (max-width: 767px) {
+        padding-inline: 4px;
+        gap: 2px;
+      }
 
       &[aria-expanded="true"] {
         color: var(--el-color-primary);
@@ -1482,6 +1494,20 @@ const tableRef = ref(null)
   margin-top: 16px;
   padding: 14px 0 0;
 
+  &.pagination-mobile {
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 12px;
+    padding-top: 0;
+    font-size: 13px;
+    color: @text-label;
+
+    :deep(.el-pagination) {
+      flex-wrap: nowrap;
+      white-space: nowrap;
+    }
+  }
+
   :deep(.el-pagination.is-background .el-pager li:not(.is-disabled).is-active) {
     background-color: @primary-light;
     border-color: #91caff;
@@ -1516,6 +1542,40 @@ const tableRef = ref(null)
       min-width: 0;
       font-size: 13px;
     }
+  }
+}
+@media (max-width: 767px) {
+  .page-header {
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .filter-btn {
+    width: 40px;
+    padding: 0;
+    font-size: 16px;
+  }
+
+  .page-header-right {
+    gap: 8px;
+    justify-content: flex-end;
+  }
+
+  .search-form :deep(.el-form-item:last-child .el-form-item__content) {
+    justify-content: flex-end;
+  }
+
+  .admin-resource-list-card :deep(.el-table) {
+    font-size: 14px;
+  }
+
+  .admin-resource-list-card :deep(.el-table th.el-table__cell) {
+    font-size: 13px;
+  }
+
+  .pagination-mobile :deep(.el-pagination) {
+    gap: 8px;
+    font-variant-numeric: tabular-nums;
   }
 }
 </style>
