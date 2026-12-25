@@ -2,11 +2,8 @@
   <div class="login-container">
     <section class="login-card" aria-labelledby="login-title">
       <header>
-        <svg viewBox="0 0 64 64" width="42" height="42" aria-hidden="true">
-          <path d="M47 20H26a10 10 0 0 0-10 10v4a10 10 0 0 0 10 10h13V32H28"
-            fill="none" stroke="white" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-        <h1 id="login-title">{{ recovering ? '找回密码' : '系统登录' }}</h1>
+        <img v-if="logo" :src="logo" alt="" width="42" height="42" @error="logo = ''" />
+        <h1 id="login-title">{{ recovering ? '找回密码' : title }}</h1>
       </header>
 
       <RecoverPassword v-if="recovering" :username="loginForm.username" @back="recovering = false" />
@@ -69,9 +66,13 @@ import { login } from '@/platform/auth/api/auth'
 
 import RecoverPassword from '../components/RecoverPassword.vue'
 
+const title = ref('系统登录')
+const logo = ref('')
 const forgotPasswordEnabled = ref(getCachedAdminConfig().forgotPasswordEnabled === true)
 onMounted(async () => {
-  const config = await getAdminConfig().catch(getCachedAdminConfig)
+  const config = await getAdminConfig().catch(() => ({}))
+  title.value = config.title?.trim() || '系统登录'
+  logo.value = config.logo?.trim() || ''
   forgotPasswordEnabled.value = config.forgotPasswordEnabled === true
 })
 const recovering = ref(false)
@@ -190,14 +191,13 @@ header {
   margin-bottom: 36px;
 }
 
-svg {
-  display: block;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #478aff, #4149da);
-  box-shadow: 0 6px 14px #345de038;
+header img {
+  flex: none;
+  object-fit: contain;
 }
 
 h1 {
+  overflow-wrap: anywhere;
   margin: 0;
   color: #172441;
   font-size: 27px;
