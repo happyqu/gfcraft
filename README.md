@@ -100,6 +100,27 @@ mountAdmin('#app', {})
 
 启动组件由 `--mode` 控制：`http` / `schedule` / `all`（默认）。
 
+## 登录验证与找回密码
+
+内置登录支持两个独立开关。邮箱 MFA 默认关闭，开启后所有账号都必须绑定有效邮箱。自助找回密码默认开启，未绑定邮箱的用户需联系管理员重置密码。关闭自助找回会同时隐藏入口并禁止发码和重置请求。
+
+```yaml
+adminx:
+  login:
+    emailMFA:
+      enabled: false
+    forgotPassword:
+      enabled: true
+  mail:
+    host: "${SMTP_HOST}"
+    port: 465
+    username: "${SMTP_USERNAME}"
+    password: "${SMTP_PASSWORD}"
+    from: "${SMTP_FROM}"
+```
+
+启用任一邮件功能时需配置隐式 TLS 的 SMTP 服务。原先放在 `adminx.login.emailMFA` 下的 SMTP 参数和 `templates` 请移至 `adminx.mail`，修改后重启服务。模板示例见 [本地配置](manifest/config/config.local.yaml.example)。
+
 ## 自定义登录
 
 默认使用用户名 + 密码。通过公开的 `auth.SetLoginHandler` 可以完全替换登录流程，

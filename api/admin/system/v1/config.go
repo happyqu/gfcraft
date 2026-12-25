@@ -7,12 +7,13 @@ type AdminConfigReq struct {
 }
 
 type AdminConfigRes struct {
-	Env            string              `json:"env"`
-	EnvName        string              `json:"envName"`
-	Title          string              `json:"title"`
-	Logo           string              `json:"logo"`
-	MenuSearch     bool                `json:"menuSearch"`
-	PasswordPolicy AdminPasswordPolicy `json:"passwordPolicy"`
+	ForgotPasswordEnabled bool                `json:"forgotPasswordEnabled"`
+	Env                   string              `json:"env"`
+	EnvName               string              `json:"envName"`
+	Title                 string              `json:"title"`
+	Logo                  string              `json:"logo"`
+	MenuSearch            bool                `json:"menuSearch"`
+	PasswordPolicy        AdminPasswordPolicy `json:"passwordPolicy"`
 }
 
 type AdminPasswordPolicy struct {

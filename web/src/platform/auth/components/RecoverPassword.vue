@@ -1,5 +1,6 @@
 <template>
   <el-form label-position="left" @submit.prevent="submit(false)">
+    <p>未绑定邮箱的账号，请联系管理员重置密码。</p>
     <el-form-item label="用户名">
       <el-input v-model.trim="form.username" :prefix-icon="User" autocomplete="username" placeholder="请输入用户名" />
     </el-form-item>

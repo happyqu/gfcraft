@@ -136,23 +136,25 @@ adminx:
     lockout:
       maxAttempts: 5 # 连续密码错误达到此次数后冻结，重置密码解冻
       resetAfter: 15m # 从首次密码错误起计时，到期重置计数，不自动解冻
-    # 找回密码共用下方 SMTP 配置，可独立于 MFA 使用
     # 省略时沿用数据库规则。true 要求命中白名单，false 仅检查黑名单。
     # ipWhitelist: true
     emailMFA:
       enabled: false
-      host: "${SMTP_HOST}"
-      port: 465 # SMTP 隐式 TLS
-      username: "${SMTP_USERNAME}"
-      password: "${SMTP_PASSWORD}"
-      from: "${SMTP_FROM}"
-      templates:
-        login:
-          subject: "登录验证码"
-          body: "您的登录验证码为 {{.Code}}，{{.Minutes}} 分钟内有效，请勿泄露。"
-        resetPassword:
-          subject: "密码重置验证码"
-          body: "您的密码重置验证码为 {{.Code}}，{{.Minutes}} 分钟内有效，请勿泄露。"
+    forgotPassword:
+      enabled: true # 允许已绑定邮箱的账号自助重置密码
+  mail: # 邮箱 MFA 和找回密码共用
+    host: "${SMTP_HOST}"
+    port: 465 # SMTP 隐式 TLS
+    username: "${SMTP_USERNAME}"
+    password: "${SMTP_PASSWORD}"
+    from: "${SMTP_FROM}"
+    templates:
+      login:
+        subject: "登录验证码"
+        body: "您的登录验证码为 {{.Code}}，{{.Minutes}} 分钟内有效，请勿泄露。"
+      resetPassword:
+        subject: "密码重置验证码"
+        body: "您的密码重置验证码为 {{.Code}}，{{.Minutes}} 分钟内有效，请勿泄露。"
   title: "管理系统"
   logo: ""
   menuSearch: true

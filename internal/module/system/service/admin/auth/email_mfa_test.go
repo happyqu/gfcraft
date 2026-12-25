@@ -9,6 +9,7 @@ import (
 	_ "github.com/gogf/gf/contrib/nosql/redis/v2"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/os/gcfg"
+	v1 "github.com/happyqu/gfcraft/api/admin/system/v1"
 	"github.com/happyqu/gfcraft/cache"
 	"github.com/happyqu/gfcraft/internal/model/entity"
 )
@@ -16,14 +17,18 @@ import (
 func TestLoginSecuritySettings(t *testing.T) {
 	old := g.Cfg().GetAdapter()
 	defer g.Cfg().SetAdapter(old)
-	adapter, err := gcfg.NewAdapterContent("adminx:\n  login:\n    lockout:\n      maxAttempts: 3\n    ipWhitelist: false\n    emailMFA:\n      enabled: true\n      host: smtp.example.org\n")
+	adapter, err := gcfg.NewAdapterContent("adminx:\n  login:\n    lockout:\n      maxAttempts: 3\n    ipWhitelist: false\n    emailMFA:\n      enabled: true\n  mail:\n    host: smtp.example.org\n")
 	if err != nil {
 		t.Fatal(err)
 	}
 	g.Cfg().SetAdapter(adapter)
 	cfg, err := loginSettings(t.Context())
-	if err != nil || cfg.Lockout.MaxAttempts != 3 || cfg.IPWhitelist == nil || *cfg.IPWhitelist || !cfg.EmailMFA.Enabled || cfg.EmailMFA.Host != "smtp.example.org" || cfg.EmailMFA.Port != 465 {
+	if err != nil || cfg.Lockout.MaxAttempts != 3 || cfg.IPWhitelist == nil || *cfg.IPWhitelist || !cfg.EmailMFA.Enabled {
 		t.Fatal("login settings", err)
+	}
+	smtp, err := mailSettings(t.Context())
+	if err != nil || smtp.Host != "smtp.example.org" || smtp.Port != 465 {
+		t.Fatal("mail settings", err)
 	}
 	rules := loginIPLimitConfig{Allowlist: []string{"192.0.2.1"}, Denylist: []string{"192.0.2.2"}}
 	enabled := true
@@ -131,8 +136,7 @@ func TestEmailTemplates(t *testing.T) {
 	defer g.Cfg().SetAdapter(old)
 	adapter, err := gcfg.NewAdapterContent(`
 adminx:
-  login:
-    emailMFA:
+  mail:
       templates:
         login:
           subject: "登录验证"
@@ -146,15 +150,15 @@ adminx:
 		t.Fatal(err)
 	}
 	g.Cfg().SetAdapter(adapter)
-	cfg, err := loginSettings(t.Context())
+	cfg, err := mailSettings(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	subject, body, err := loginCode.renderEmail(cfg.EmailMFA, "012345")
+	subject, body, err := loginCode.renderEmail(cfg, "012345")
 	if err != nil || subject != "登录验证" || body != "验证码 012345\n有效期 5 分钟" {
 		t.Fatalf("%q %q %v", subject, body, err)
 	}
-	subject, body, err = recoveryCode.renderEmail(cfg.EmailMFA, "654321")
+	subject, body, err = recoveryCode.renderEmail(cfg, "654321")
 	if err != nil || subject != "AdminX password reset code" || body != "重置密码 654321" {
 		t.Fatalf("%q %q %v", subject, body, err)
 	}
@@ -162,12 +166,12 @@ adminx:
 	if err != nil || subject != "AdminX login code" || body != "后台登录验证码为 012345，5 分钟内有效，请勿泄露。" {
 		t.Fatal("default template", err)
 	}
-	cfg.EmailMFA.Templates.Login.Subject = "test\r\nBcc: other@example.com"
-	if _, _, err := loginCode.renderEmail(cfg.EmailMFA, "012345"); err == nil {
+	cfg.Templates.Login.Subject = "test\r\nBcc: other@example.com"
+	if _, _, err := loginCode.renderEmail(cfg, "012345"); err == nil {
 		t.Fatal("multiline subject accepted")
 	}
-	cfg.EmailMFA.Templates.ResetPassword.Body = "缺少验证码"
-	if _, _, err := recoveryCode.renderEmail(cfg.EmailMFA, "012345"); err == nil {
+	cfg.Templates.ResetPassword.Body = "缺少验证码"
+	if _, _, err := recoveryCode.renderEmail(cfg, "012345"); err == nil {
 		t.Fatal("missing code accepted")
 	}
 }
@@ -181,6 +185,33 @@ func TestMaskEmail(t *testing.T) {
 	} {
 		if got := maskEmail(input); got != want {
 			t.Errorf("maskEmail(%q) = %q, want %q", input, got, want)
+		}
+	}
+}
+
+func TestIndependentLoginFeatures(t *testing.T) {
+	old := g.Cfg().GetAdapter()
+	defer g.Cfg().SetAdapter(old)
+	ctx := t.Context()
+	for _, mfa := range []bool{false, true} {
+		for _, forgot := range []bool{false, true} {
+			adapter, err := gcfg.NewAdapterContent(fmt.Sprintf("adminx:\n  login:\n    emailMFA:\n      enabled: %t\n    forgotPassword:\n      enabled: %t\n", mfa, forgot))
+			if err != nil {
+				t.Fatal(err)
+			}
+			g.Cfg().SetAdapter(adapter)
+			cfg, err := loginSettings(ctx)
+			if err != nil || cfg.EmailMFA.Enabled != mfa || ForgotPasswordEnabled(ctx) != forgot {
+				t.Fatalf("MFA=%t recovery=%t: %v", mfa, forgot, err)
+			}
+			if !forgot {
+				for _, code := range []string{"", "123456"} {
+					res, err := RecoverPassword(ctx, &v1.RecoverPasswordReq{Username: "alice", Email: "alice@example.com", EmailCode: code})
+					if res != nil || err == nil || err.Error() != "未开启自助找回密码，请联系管理员" {
+						t.Fatalf("disabled recovery: %v", err)
+					}
+				}
+			}
 		}
 	}
 }

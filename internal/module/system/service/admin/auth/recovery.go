@@ -16,8 +16,43 @@ import (
 	"github.com/happyqu/gfcraft/internal/module/system/service/admin/password"
 	"github.com/happyqu/gfcraft/utils/exception"
 	"github.com/happyqu/gfcraft/utils/hashutil"
-	"github.com/happyqu/gfcraft/utils/validate"
 )
+
+// ForgotPasswordEnabled 仅在省略配置时默认开启，显式空值或类型错误时关闭。
+func ForgotPasswordEnabled(ctx context.Context) bool {
+	// 从父节点读取，区分缺失的键与显式 null。
+	login, err := g.Cfg().Get(ctx, "adminx.login")
+	if err != nil {
+		return false
+	}
+	if login == nil {
+		return true
+	}
+	settings, ok := login.Val().(map[string]any)
+	if !ok {
+		return false
+	}
+	raw, exists := settings["forgotPassword"]
+	if !exists {
+		return true
+	}
+	recovery, ok := raw.(map[string]any)
+	if !ok {
+		return false
+	}
+	enabled, exists := recovery["enabled"]
+	if !exists {
+		return true
+	}
+	return enabled == true
+}
+
+func frozenError(ctx context.Context) error {
+	if ForgotPasswordEnabled(ctx) {
+		return exception.Error("账号已冻结，请尝试找回密码或联系管理员重置密码")
+	}
+	return exception.Error("账号已冻结，请联系管理员重置密码")
+}
 
 // 同一账号的失败计数串行更新，密码已重置时忽略旧请求。
 func recordPasswordFailure(ctx context.Context, a *LoginAccount, limit int, window time.Duration) error {
@@ -64,12 +99,15 @@ func recordPasswordFailure(ctx context.Context, a *LoginAccount, limit int, wind
 		return err
 	}
 	if frozen {
-		return exception.Error("账号已冻结，请找回密码或联系管理员重置密码")
+		return frozenError(ctx)
 	}
 	return nil
 }
 
 func RecoverPassword(ctx context.Context, req *v1.RecoverPasswordReq) (*v1.RecoverPasswordRes, error) {
+	if !ForgotPasswordEnabled(ctx) {
+		return nil, exception.Error("未开启自助找回密码，请联系管理员", 403)
+	}
 	r := g.RequestFromCtx(ctx)
 	if err := CheckLoginRate(r, "recover:"+req.Username); err != nil {
 		return nil, err
@@ -77,12 +115,11 @@ func RecoverPassword(ctx context.Context, req *v1.RecoverPasswordReq) (*v1.Recov
 	if err := CheckLoginIP(r); err != nil {
 		return nil, err
 	}
-	cfg, err := loginSettings(ctx)
+	smtp, err := mailSettings(ctx)
 	if err != nil {
 		return nil, err
 	}
-	smtp := cfg.EmailMFA
-	if smtp.Host == "" || smtp.Username == "" || smtp.Password == "" || !validate.Mailbox(smtp.From) {
+	if smtp.Validate() != nil {
 		return nil, exception.Error("未配置找回密码邮箱，请联系管理员")
 	}
 	sending := req.EmailCode == "" && req.NewPassword == ""

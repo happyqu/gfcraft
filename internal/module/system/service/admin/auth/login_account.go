@@ -94,7 +94,7 @@ func findLoginAccount(ctx context.Context, field string, value any) (*LoginAccou
 		return nil, exception.Error("用户名或密码错误")
 	}
 	if user.IsFrozen != 0 {
-		return nil, exception.Error("账号已冻结，请找回密码或联系管理员重置密码")
+		return nil, frozenError(ctx)
 	}
 	return &LoginAccount{user: user}, nil
 }

@@ -48,7 +48,7 @@
             {{ changeRequired ? '修改密码并登录' : '登录' }}
           </el-button>
         </el-form-item>
-        <el-button link type="primary" :disabled="loading" @click="startRecovery">忘记密码？</el-button>
+        <el-button v-if="forgotPasswordEnabled" link type="primary" :disabled="loading" @click="startRecovery">忘记密码？</el-button>
       </el-form>
     </section>
   </div>
@@ -56,7 +56,8 @@
 
 <script setup>
 import { User, Lock, Key } from '@element-plus/icons-vue'
-import { ref, reactive } from 'vue'
+import { getAdminConfig, getCachedAdminConfig } from '@/platform/config/api/config'
+import { ref, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElButton } from 'element-plus/es/components/button/index'
 import { ElForm, ElFormItem } from 'element-plus/es/components/form/index'
@@ -68,9 +69,15 @@ import { login } from '@/platform/auth/api/auth'
 
 import RecoverPassword from '../components/RecoverPassword.vue'
 
+const forgotPasswordEnabled = ref(getCachedAdminConfig().forgotPasswordEnabled === true)
+onMounted(async () => {
+  const config = await getAdminConfig().catch(getCachedAdminConfig)
+  forgotPasswordEnabled.value = config.forgotPasswordEnabled === true
+})
 const recovering = ref(false)
 
 function startRecovery() {
+  if (!forgotPasswordEnabled.value) return
   changeRequired.value = false
   resetCode()
   loginForm.password = ''

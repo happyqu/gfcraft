@@ -118,6 +118,14 @@ adminx:
 	if err := recordPasswordFailure(ctx, a, 2, time.Minute); err == nil || !strings.Contains(err.Error(), "冻结") {
 		t.Fatalf("threshold: %v", err)
 	}
+	if _, err := db.Exec("UPDATE sys_user SET is_frozen=1 WHERE username='no-email'"); err != nil {
+		t.Fatal(err)
+	}
+	for _, username := range []string{"alice", "no-email"} {
+		if _, err := FindLoginAccount(ctx, username); err == nil || err.Error() != "账号已冻结，请尝试找回密码或联系管理员重置密码" {
+			t.Fatalf("unexpected frozen message for %s: %v", username, err)
+		}
+	}
 	time.Sleep(1100 * time.Millisecond) // 窗口过期不能解除冻结。
 	if _, err := FindLoginAccount(ctx, "alice"); err == nil {
 		t.Fatal("frozen account allowed")
@@ -180,5 +188,32 @@ adminx:
 	}
 	if reset.user.PasswordChangedAt != nil {
 		t.Fatal("admin reset did not clear password_changed_at")
+	}
+}
+
+func TestForgotPasswordEnabledStrict(t *testing.T) {
+	old := g.Cfg().GetAdapter()
+	defer g.Cfg().SetAdapter(old)
+	for _, tc := range []struct {
+		value string
+		want  bool
+	}{
+		{"{}", true}, {"{enabled: true}", true}, {"{enabled: false}", false},
+		{"{enabled: flase}", false}, {`{enabled: "true"}`, false}, {"{enabled: 1}", false},
+		{"{enabled: null}", false}, {"{enabled: [true]}", false}, {"false", false}, {"null", false},
+	} {
+		t.Run(tc.value, func(t *testing.T) {
+			adapter, err := gcfg.NewAdapterContent("adminx:\n  login:\n    forgotPassword: " + tc.value + "\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			g.Cfg().SetAdapter(adapter)
+			if got := ForgotPasswordEnabled(t.Context()); got != tc.want {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+			if !tc.want && frozenError(t.Context()).Error() != "账号已冻结，请联系管理员重置密码" {
+				t.Fatal("unexpected recovery hint")
+			}
+		})
 	}
 }

@@ -215,3 +215,18 @@ test('切换账号恢复各自的验证码有效期，重发失败保留原状�
   await nextTick()
   assert.equal(code.mfaRequired.value, false)
 })
+
+test('关闭自助找回时登录页不能进入找回密码流程', async () => {
+  const state = {
+    forgotPasswordEnabled: ref(false), recovering: ref(false), changeRequired: ref(false),
+    loginForm: { password: 'fixture' }, resetCode() {}
+  }
+  const { startRecovery } = await viewHandlers('platform/auth/views/Login.vue', ['startRecovery'], state)
+  startRecovery()
+  assert.equal(state.recovering.value, false)
+  assert.equal(state.loginForm.password, 'fixture')
+  state.forgotPasswordEnabled.value = true
+  startRecovery()
+  assert.equal(state.recovering.value, true)
+  assert.equal(state.loginForm.password, '')
+})

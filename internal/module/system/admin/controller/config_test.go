@@ -2,6 +2,8 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/gogf/gf/v2/frame/g"
@@ -53,5 +55,28 @@ func TestAdminConfig(t *testing.T) {
 				t.Fatalf("MenuSearch = %v, want %v", res.MenuSearch, test.menuSearch)
 			}
 		})
+	}
+}
+
+func TestAdminConfigRecoveryFlag(t *testing.T) {
+	old := g.Cfg().GetAdapter()
+	defer g.Cfg().SetAdapter(old)
+	for _, tc := range []struct {
+		login string
+		want  bool
+	}{{"", true}, {"  login:\n    forgotPassword:\n      enabled: false\n", false}, {"  login:\n    forgotPassword:\n      enabled: true\n", true}} {
+		adapter, err := gcfg.NewAdapterContent("adminx:\n" + tc.login + "  mail:\n    password: private-smtp-value\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		g.Cfg().SetAdapter(adapter)
+		res, err := NewConfig().AdminConfig(t.Context(), &v1.AdminConfigReq{})
+		if err != nil || res.ForgotPasswordEnabled != tc.want {
+			t.Fatal("unexpected recovery flag", err)
+		}
+		raw, err := json.Marshal(res)
+		if err != nil || strings.Contains(string(raw), "private-smtp-value") {
+			t.Fatal("mail settings exposed", err)
+		}
 	}
 }

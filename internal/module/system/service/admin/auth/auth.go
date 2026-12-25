@@ -104,7 +104,11 @@ func login(ctx context.Context, req *v1.LoginReq) (res *v1.LoginRes, err error) 
 	}
 	if settings.EmailMFA.Enabled {
 		if req.EmailCode == "" {
-			if err := loginCode.send(ctx, account, settings.EmailMFA); err != nil {
+			smtp, err := mailSettings(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if err := loginCode.send(ctx, account, smtp); err != nil {
 				return nil, err
 			}
 			return &v1.LoginRes{MFARequired: true, MaskedEmail: maskEmail(account.Email()), PasswordChangeRequired: changeRequired}, nil
