@@ -10,13 +10,14 @@ import (
 
 // ListInput 是配置型列表请求。
 type ListInput struct {
-	Page     int            `json:"page"`
-	PageSize int            `json:"pageSize"`
-	SortBy   string         `json:"sortBy"`
-	SortDir  string         `json:"sortDir"`
-	IDs      []int          `json:"ids"`
-	Filters  map[string]any `json:"filters"`
-	Columns  []string       `json:"columns"`
+	TrashMode string         `json:"trashMode"`
+	Page      int            `json:"page"`
+	PageSize  int            `json:"pageSize"`
+	SortBy    string         `json:"sortBy"`
+	SortDir   string         `json:"sortDir"`
+	IDs       []int          `json:"ids"`
+	Filters   map[string]any `json:"filters"`
+	Columns   []string       `json:"columns"`
 }
 
 // ListOutput 是配置型列表响应。

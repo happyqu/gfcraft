@@ -433,6 +433,25 @@ func (p *ExamplePage) Hooks() *adminx.Hooks {
 
 所有钩子在同一事务内执行（`Committed` 例外，在提交后）；返回错误会回滚并反馈给前端。
 
+## 逻辑删除查询与恢复
+
+适用于主表使用可空时间列 `deleted_at` 的页面。默认关闭，按页面在 `Grid()` 中开启。
+
+```go
+grid := adminx.NewGrid().WithTrashed().WithRestore()
+```
+
+只需查看时省略 `WithRestore()`。查看要求页面查询权限，恢复还要求页面启用编辑并有修改权限。可以追加已有权限码或角色限制，同一方法的多个规则满足任一即可。
+
+```go
+grid.WithTrashed(adminx.Permission("sys:user:delete")).
+    WithRestore(adminx.Roles("admin:administrator"))
+```
+
+- 有权用户在筛选区选择「未删除」「已删除」「全部」，对应保留参数 `trashMode` 的 `normal`、`deleted`、`all`。默认和重置均为未删除。列表通过 `_deleted` 和 `_deletedAt` 展示状态及时间。
+- 已删除记录禁用勾选、行内编辑和常规行操作。恢复需确认，`PUT /{id}/restore` 检查读取与写入范围，仅清空主表删除时间。恢复不会重建关联记录，也不会执行普通编辑表单钩子。读写来源须对应同一业务记录。
+- 列表、统计及内置导出共用查询范围。自定义导出由处理器按 `ExportRequest.TrashMode` 构建查询。声明式 `LeftJoin` 支持普通表名和别名，关联表使用可空的 `deleted_at` 或 `delete_at`。通过 `Using` 或 `Scope` 手写的 Join 需显式限制关联表的删除状态。
+
 ## 数据源与权限
 
 - **默认 CRUD**：使用页面的 DAO/表；写入字段来自 `Form()`，忽略字段见 `Ignore`。

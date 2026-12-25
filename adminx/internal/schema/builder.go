@@ -458,6 +458,9 @@ func mergeCropperProps(fieldCropper any) map[string]any {
 
 func buildRequestSchema(ctx context.Context, page pageconfig.Page) Schema {
 	schema := buildSchema(ctx, page)
+	if access.CanViewTrash(ctx, page) {
+		schema.Grid.Trash = &TrashSchema{Enabled: true, Restore: access.CanRestore(ctx, page)}
+	}
 	permissions := access.PagePermissionFields(page)
 	if len(permissions) == 0 {
 		return schema

@@ -28,7 +28,13 @@ type ActionsSchema struct {
 	Detail      bool `json:"detail"`
 }
 
+type TrashSchema struct {
+	Enabled bool `json:"enabled"`
+	Restore bool `json:"restore,omitempty"`
+}
+
 type GridSchema struct {
+	Trash          *TrashSchema       `json:"trash,omitempty"`
 	Columns        []ColumnSchema     `json:"columns"`
 	HeaderActions  []ActionSchema     `json:"headerActions"`
 	RowActions     []ActionSchema     `json:"rowActions"`

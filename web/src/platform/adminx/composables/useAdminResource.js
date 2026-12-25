@@ -149,7 +149,7 @@ export function useAdminResource(props) {
   }))
   const linkedDialogWidth = computed(() => linkedResource.value?.width || (isMobile.value ? 'calc(100vw - 16px)' : '92vw'))
   const externalFrameWidth = computed(() => externalFrame.value?.width || (isMobile.value ? 'calc(100vw - 16px)' : '92vw'))
-  const searchVisible = computed(() => (filterFields.value.length > 0 || schema.value?.filter?.scopes?.length > 0) && schema.value?.actions?.search !== false)
+  const searchVisible = computed(() => schema.value?.grid?.trash?.enabled || (filterFields.value.length > 0 || schema.value?.filter?.scopes?.length > 0) && schema.value?.actions?.search !== false)
   const operationVisible = computed(() => Boolean(schema.value?.actions?.detail || schema.value?.actions?.edit || schema.value?.actions?.delete || rowActions.value.length > 0))
   const operationColumnWidth = computed(() => {
     const builtinActionCount = [
@@ -234,7 +234,10 @@ export function useAdminResource(props) {
   let openExternalViewImpl = () => {}
   const openExternalViewBridge = (...args) => openExternalViewImpl(...args)
   let resetSearchFormImpl = () => {}
-  const resetSearchForm = () => resetSearchFormImpl(filterFields.value)
+  const resetSearchForm = () => {
+    resetSearchFormImpl(filterFields.value)
+    if (schema.value?.grid?.trash?.enabled) searchForm.trashMode = 'normal'
+  }
 
   const {
     buildQueryParamsWithoutPage,
@@ -336,6 +339,7 @@ export function useAdminResource(props) {
     handleBatchAction,
     handleBatchDelete,
     handleDelete,
+    handleRestore,
     handleExternalFrameMessage,
     handleHeaderAction,
     handleRowAction,
@@ -575,6 +579,7 @@ export function useAdminResource(props) {
     handleEdit,
     handleDetail,
     handleDelete,
+    handleRestore,
     handleExport,
     handleExportSelectedRows,
     handleRowAction,

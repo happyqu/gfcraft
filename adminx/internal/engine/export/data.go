@@ -22,7 +22,7 @@ func Data(ctx context.Context, page pageconfig.Page, req *dto.ListInput) (*dto.E
 	if err != nil {
 		return nil, err
 	}
-	model, err := query.NewModel(ctx, page)
+	model, err := query.NewListModel(ctx, page, req.TrashMode)
 	if err != nil {
 		return nil, err
 	}
@@ -81,6 +81,9 @@ func CustomData(ctx context.Context, page pageconfig.Page, req *dto.ListInput) (
 	}
 
 	ctx = access.WithFieldAuthorization(ctx)
+	if err := query.CheckTrashMode(ctx, page, req.TrashMode); err != nil {
+		return nil, true, err
+	}
 	if !access.CanRunCustomExport(ctx, page) {
 		return nil, true, access.FieldForbidden()
 	}
@@ -92,6 +95,7 @@ func CustomData(ctx context.Context, page pageconfig.Page, req *dto.ListInput) (
 		return nil, true, err
 	}
 	result, err := configured.Handler(ctx, &pageconfig.ExportRequest{
+		TrashMode:  req.TrashMode,
 		Resource:   page.Key(),
 		Filters:    req.Filters,
 		IDs:        req.IDs,

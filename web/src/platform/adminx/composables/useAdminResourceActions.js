@@ -1,5 +1,5 @@
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { batchDeleteAdminxRecords, deleteAdminxRecord, runAdminxAction } from '@/platform/adminx/api/adminx'
+import { batchDeleteAdminxRecords, deleteAdminxRecord, restoreAdminxRecord, runAdminxAction } from '@/platform/adminx/api/adminx'
 
 export function useAdminResourceActions({
   actionContext,
@@ -126,6 +126,20 @@ export function useAdminResourceActions({
       if (error !== 'cancel') {
         console.error('删除失败:', error)
       }
+    }
+  }
+
+  const handleRestore = async ({ id }) => {
+    const context = beginAction()
+    try {
+      await confirmAction('确认恢复该记录？')
+      if (!context.isCurrent()) return
+      await restoreAdminxRecord(context.url, id)
+      if (!context.isCurrent()) return
+      ElMessage.success('恢复成功')
+      await loadList()
+    } catch (error) {
+      if (error !== 'cancel' && error !== 'close') console.error('恢复失败:', error)
     }
   }
 
@@ -263,6 +277,7 @@ export function useAdminResourceActions({
     handleBatchAction,
     handleBatchDelete,
     handleDelete,
+    handleRestore,
     handleExternalFrameMessage,
     handleHeaderAction,
     handleRowAction,

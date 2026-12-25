@@ -75,6 +75,7 @@ func (c *ExportColumn) Using(options Options) *ExportColumn {
 }
 
 type ExportRequest struct {
+	TrashMode  string
 	Resource   string
 	Filters    map[string]any
 	IDs        []int

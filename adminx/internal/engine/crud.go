@@ -27,7 +27,7 @@ func GetList(ctx context.Context, page pageconfig.Page, req *ListInput) (*ListOu
 	if err != nil {
 		return nil, err
 	}
-	model, err := query.NewModel(ctx, page)
+	model, err := query.NewListModel(ctx, page, req.TrashMode)
 	if err != nil {
 		return nil, err
 	}
@@ -57,6 +57,12 @@ func GetList(ctx context.Context, page pageconfig.Page, req *ListInput) (*ListOu
 	pageSize = source.BoundedLimit(pageSize, 20, source.ConfiguredLimit(ctx, "adminx.list.maxPageSize", source.DefaultMaxPageSize))
 
 	model = query.ApplySelect(model, page)
+	includeTrash := req.TrashMode == "deleted" || req.TrashMode == "all"
+	deletedKey := "deleted_at"
+	if q := pageconfig.ConfiguredQuery(page); includeTrash && q != nil && len(q.SelectValues) > 0 {
+		deletedKey = "adminx_deleted_at"
+		model = model.Fields(pageconfig.QueryMainColumnName(page, "deleted_at") + " AS " + deletedKey)
+	}
 	model = query.ApplySort(model, page, sortReq)
 	records, err := readListPage(model, page, sortReq, pageNum, pageSize, total)
 	if err != nil {
@@ -66,7 +72,18 @@ func GetList(ctx context.Context, page pageconfig.Page, req *ListInput) (*ListOu
 	if err != nil {
 		return nil, err
 	}
-	for _, row := range list {
+	showTime := includeTrash && access.QueryFieldVisible(ctx, access.PagePermissionFields(page), "deleted_at")
+	for i, row := range list {
+		if includeTrash {
+			value, ok := records[i][deletedKey]
+			if !ok {
+				return nil, exception.Error("查询结果缺少主表删除时间")
+			}
+			row["_deleted"] = value != nil && !value.IsNil()
+			if showTime && value != nil && !value.IsNil() {
+				row["_deletedAt"] = value.String()
+			}
+		}
 		if err := record.ResolveStorageFields(ctx, page, row); err != nil {
 			return nil, err
 		}
@@ -462,6 +479,44 @@ func inlineFormInput(ctx context.Context, tx gdb.TX, page pageconfig.Page, item 
 		input[key] = value
 	}
 	return input, nil
+}
+
+// RestoreRecord 仅恢复当前读写范围内仍处于删除状态的主记录。
+func RestoreRecord(ctx context.Context, page pageconfig.Page, id int) (*UpdateOutput, error) {
+	ctx = access.WithFieldAuthorization(ctx)
+	if !access.CanRestore(ctx, page) {
+		return nil, exception.Error("无权恢复该记录", 403)
+	}
+	if id <= 0 {
+		return nil, exception.Error("记录 ID 无效")
+	}
+	read, err := query.NewListModel(ctx, page, "deleted")
+	if err != nil {
+		return nil, err
+	}
+	count, err := read.Where(pageconfig.QueryMainColumnName(page, "id"), id).Count()
+	if err != nil {
+		return nil, err
+	}
+	if count == 0 {
+		return nil, exception.Error("记录不存在或已恢复")
+	}
+	model, err := source.PageModel(ctx, page)
+	if err != nil {
+		return nil, err
+	}
+	result, err := model.Unscoped().WherePri(id).WhereNotNull("deleted_at").Data(gdb.Map{"deleted_at": nil}).Update()
+	if err != nil {
+		return nil, err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return nil, err
+	}
+	if affected != 1 {
+		return nil, exception.Error("记录不存在或已恢复")
+	}
+	return &UpdateOutput{}, nil
 }
 
 // DeleteRecord 删除配置型记录。

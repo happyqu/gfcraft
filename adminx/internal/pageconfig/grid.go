@@ -16,6 +16,10 @@ const (
 
 // Grid 描述表格列、行操作、批量操作和列表工具。
 type Grid struct {
+	TrashEnabled      bool
+	TrashRules        []FieldAccess
+	RestoreEnabled    bool
+	RestoreRules      []FieldAccess
 	Columns           []*GridColumn
 	RowActions        []*Action
 	BatchActions      []*Action
@@ -29,6 +33,18 @@ type Grid struct {
 	PageSizes         []int
 	DeferredPageValue bool
 	operationFixed    bool // 操作栏是否冻结在右侧，默认 true（冻结）
+}
+
+// WithTrashed 开启逻辑删除查询。可选权限规则满足任意一个即可。
+func (g *Grid) WithTrashed(rules ...FieldAccess) *Grid {
+	g.TrashEnabled, g.TrashRules = true, rules
+	return g
+}
+
+// WithRestore 允许有查询已删除数据及修改权限的用户恢复单条记录。
+func (g *Grid) WithRestore(rules ...FieldAccess) *Grid {
+	g.RestoreEnabled, g.RestoreRules = true, rules
+	return g
 }
 
 func NewGrid() *Grid {

@@ -27,7 +27,7 @@
         />
       </div>
       <div class="page-header-right">
-        <el-button v-if="schema?.actions?.create" type="primary" :icon="Plus" :loading="isActionLoading('create')" aria-label="新增" @click="handleCreate">
+        <el-button v-if="schema?.actions?.create && !deletedOnly" type="primary" :icon="Plus" :loading="isActionLoading('create')" aria-label="新增" @click="handleCreate">
           <span v-if="!isMobile">新增</span>
         </el-button>
         <ActionToolbar :actions="headerActions" :page-key="schema?.key" :toolbar-width="toolbarWidth" :mobile="isMobile"
@@ -103,6 +103,13 @@
             />
             <div v-if="field.help" class="filter-help">{{ field.help }}</div>
           </el-form-item>
+          <el-form-item v-if="schema?.grid?.trash?.enabled" label="删除状态">
+            <el-select v-model="searchForm.trashMode" aria-label="删除状态" @change="handleSearch">
+              <el-option label="未删除" value="normal" />
+              <el-option label="已删除" value="deleted" />
+              <el-option label="全部" value="all" />
+            </el-select>
+          </el-form-item>
           <el-form-item>
             <el-button type="primary" native-type="submit">搜索</el-button>
             <el-button @click="handleReset">重置</el-button>
@@ -167,6 +174,7 @@
       :class="{ 'admin-resource-table--refreshing': loading }"
       :aria-busy="loading"
       :data="tableData"
+      :row-class-name="({ row }) => row._deleted ? 'adminx-deleted-row' : ''"
       border
       style="width: 100%"
       :table-layout="visibleGridColumns.some(column => column.autoWidth) ? 'auto' : 'fixed'"
@@ -177,7 +185,8 @@
       @sort-change="handleSortChange"
     >
       <el-table-column
-        v-if="selectionColumnVisible"
+        v-if="selectionColumnVisible && !deletedOnly"
+        :selectable="row => !row._deleted"
         type="selection"
         :width="SELECTION_COLUMN_WIDTH"
         :fixed="selectionColumnFixed"
@@ -206,7 +215,7 @@
           </span>
         </template>
         <template #default="{ row }">
-          <div v-if="column.editable" class="inline-cell" :data-inline-row="row.id" :data-inline-field="column.field">
+          <div v-if="column.editable && !row._deleted" class="inline-cell" :data-inline-row="row.id" :data-inline-field="column.field">
             <template v-if="column.type === 'switch'">
               <el-switch
                 class="inline-cell-switch"
@@ -380,14 +389,30 @@
         </template>
       </el-table-column>
       <el-table-column
-        v-if="operationVisible"
+        v-if="showTrash && !visibleGridColumns.some(column => column.field === 'deletedAt')"
+        label="删除时间"
+        width="180"
+      >
+        <template #default="{ row }">{{ row._deletedAt || '—' }}</template>
+      </el-table-column>
+      <el-table-column
+        v-if="operationVisible || showTrash"
         label="操作"
-        :width="operationColumnWidth"
+        :width="showTrash ? Math.max(150, Number(operationColumnWidth) || 0) : operationColumnWidth"
         :fixed="effectiveOperationFixed"
         class-name="admin-resource-operation-cell"
       >
         <template #default="{ row }">
-          <div class="operation-actions">
+          <div v-if="row._deleted" class="operation-actions">
+            <el-tag type="danger" size="small">已删除</el-tag>
+            <el-button
+              v-if="schema?.grid?.trash?.restore"
+              link type="primary"
+              :loading="isActionLoading('restore', null, row)"
+              @click.stop="handleRestore(row)"
+            >恢复</el-button>
+          </div>
+          <div v-else class="operation-actions">
             <template v-for="item in rowLayouts.get(row).inline" :key="item.name">
               <a
                 v-if="item.action && !item.action.confirm && isBlankLinkAction(item.action)"
@@ -577,6 +602,7 @@ const props = defineProps({
   handleDetail: Function,
   handleEdit: Function,
   handleDelete: Function,
+  handleRestore: Function,
   getVisibleRowActions: Function,
   isBlankLinkAction: Function,
   handleRowAction: Function,
@@ -594,6 +620,8 @@ function closeRowMenu(event) {
   if (trigger.getAttribute('aria-expanded') === 'true') trigger.click()
 }
 
+const deletedOnly = computed(() => props.schema?.grid?.trash?.enabled && props.searchForm.trashMode === 'deleted')
+const showTrash = computed(() => deletedOnly.value || (props.schema?.grid?.trash?.enabled && props.searchForm.trashMode === 'all'))
 const rowLayouts = computed(() => new Map(props.tableData.map(row => [row, layout(row)])))
 
 let inlineCell
@@ -871,6 +899,10 @@ const tableRef = ref(null)
 </script>
 
 <style scoped lang="less">
+.admin-resource-table :deep(tr.adminx-deleted-row > td.el-table__cell) {
+  background-color: var(--el-color-danger-light-9);
+}
+
 @primary: #1677ff;
 @primary-light: #e6f4ff;
 @bg-card: #ffffff;

@@ -59,6 +59,7 @@
       :handle-detail="row => runListAction('detail', () => handleDetail(row), null, row)"
       :handle-edit="row => runListAction('edit', () => handleEdit(row), null, row)"
       :handle-delete="handleDelete"
+      :handle-restore="row => runListAction('restore', () => handleRestore(row), null, row)"
       :get-visible-row-actions="getVisibleRowActions"
       :is-blank-link-action="isBlankLinkAction"
       :handle-row-action="(action, row) => runListAction('row', handleRowAction, action, row)"
@@ -238,6 +239,7 @@ const {
   handleEdit,
   handleDetail,
   handleDelete,
+  handleRestore,
   handleExport,
   handleExportSelectedRows,
   handleRowAction,

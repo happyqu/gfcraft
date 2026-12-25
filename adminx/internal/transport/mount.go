@@ -86,6 +86,11 @@ func Mount(group *ghttp.RouterGroup, page pageconfig.Page) {
 			}
 			handler.Success("OK", res, request)
 		})
+		if grid := page.Grid(); grid != nil && grid.TrashEnabled && grid.RestoreEnabled {
+			r.PUT("/{id}/restore", rbac.ActionUpdate, handler.Wrap(func(ctx context.Context, req *engine.DetailInput) (*engine.UpdateOutput, error) {
+				return engine.RestoreRecord(ctx, page, req.ID)
+			}))
+		}
 		r.PUT("/{id}/inline", rbac.ActionUpdate, func(request *ghttp.Request) {
 			var req engine.InlineUpdateInput
 			if err := request.Parse(&req); err != nil {
@@ -322,15 +327,18 @@ func requestIDs(request *ghttp.Request) []int {
 }
 
 func newListReq(request *ghttp.Request) *engine.ListInput {
+	trashMode := request.Get("trashMode").String()
 	params := request.GetMap()
+	delete(params, "trashMode")
 	return &engine.ListInput{
-		Page:     request.Get("page").Int(),
-		PageSize: request.Get("pageSize").Int(),
-		SortBy:   request.Get("sortBy").String(),
-		SortDir:  request.Get("sortDir").String(),
-		IDs:      requestIDs(request),
-		Filters:  params,
-		Columns:  strings.Split(request.Get("columns").String(), ","),
+		TrashMode: trashMode,
+		Page:      request.Get("page").Int(),
+		PageSize:  request.Get("pageSize").Int(),
+		SortBy:    request.Get("sortBy").String(),
+		SortDir:   request.Get("sortDir").String(),
+		IDs:       requestIDs(request),
+		Filters:   params,
+		Columns:   strings.Split(request.Get("columns").String(), ","),
 	}
 }
 

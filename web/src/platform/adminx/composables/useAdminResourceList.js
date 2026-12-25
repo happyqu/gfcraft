@@ -43,6 +43,7 @@ export function useAdminResourceList({
       params.sortDir = sortState.sortDir
     }
 
+    if (schema.value?.grid?.trash?.enabled) params.trashMode = searchForm.trashMode || 'normal'
     Object.assign(params, serializeFilters(filterFields.value, searchForm, schema.value))
 
     return params
@@ -81,6 +82,13 @@ export function useAdminResourceList({
       lastQueryParams = params
       const response = await getAdminxList(url, params, controller.signal)
       if (!isCurrent()) return
+      if (params.trashMode === 'deleted' && params.page > 1 && !response.list?.length) {
+        const lastPage = Math.max(1, Math.ceil((response.total || 0) / params.pageSize))
+        if (lastPage < params.page) {
+          pagination.page = lastPage
+          return loadList({ notifyOnSuccess: notifyCurrentRequest })
+        }
+      }
       tableData.value = response.list || []
       gridHeader.value = response.header || schema.value?.grid?.header || null
       gridFooter.value = response.footer || schema.value?.grid?.footer || null
@@ -134,7 +142,7 @@ export function useAdminResourceList({
   }
 
   const handleSelectionChange = (rows) => {
-    selectedRows.value = rows || []
+    selectedRows.value = (rows || []).filter(row => !row._deleted)
   }
 
   return {

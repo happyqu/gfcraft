@@ -174,7 +174,7 @@ async function loadComposable(filename, api, globals = {}, overrides = {}) {
   })
   const cache = new Map()
   const mocks = {
-    '@/platform/adminx/api/adminx': { batchDeleteAdminxRecords: assert.fail, deleteAdminxRecord: assert.fail, ...api },
+    '@/platform/adminx/api/adminx': { batchDeleteAdminxRecords: assert.fail, deleteAdminxRecord: assert.fail, restoreAdminxRecord: assert.fail, ...api },
     '@/common/http/request': { isAuthExpiredError: () => false, default() {} },
     'element-plus': { ElMessage: { success() {}, error() {} }, ElMessageBox: {} },
     'vue': { ref, computed: getter => ({ get value() { return getter() } }) },
@@ -303,21 +303,57 @@ test('resource invalidation stops pending row, header and batch confirmations', 
   }
 })
 
-for (const batch of [false, true]) {
-  test(`${batch ? 'batch' : 'row'} delete binds its original target and ignores stale confirmations and responses`, async () => {
+test('trash mode is shared by list and export only when enabled', async () => {
+  const module = await loadComposable('useAdminResourceList.js', { getAdminxList() {} })
+  const fixture = listFixture()
+  const list = module.useAdminResourceList(fixture)
+  fixture.searchForm.trashMode = 'all'
+  assert.equal(list.buildQueryParams().trashMode, undefined)
+  fixture.schema.value = { grid: { trash: { enabled: true } } }
+  for (const mode of ['normal', 'deleted', 'all']) {
+    fixture.searchForm.trashMode = mode
+    assert.equal(list.buildQueryParams().trashMode, mode)
+    assert.equal(list.buildQueryParamsWithoutPage().trashMode, mode)
+  }
+})
+
+test('deleted list returns to the last available page and excludes deleted selections', async () => {
+  const pages = []
+  const module = await loadComposable('useAdminResourceList.js', {
+    getAdminxList: async (_, params) => {
+      pages.push(params.page)
+      return { total: 20, list: params.page === 1 ? [{ id: 7, _deleted: true }] : [] }
+    }
+  })
+  const fixture = listFixture()
+  fixture.schema.value = { grid: { trash: { enabled: true } } }
+  fixture.searchForm.trashMode = 'deleted'
+  fixture.pagination.page = 2
+  const list = module.useAdminResourceList(fixture)
+  await list.loadList()
+  assert.deepEqual(pages, [2, 1])
+  assert.equal(fixture.pagination.page, 1)
+  assert.equal(fixture.tableData.value[0].id, 7)
+  list.handleSelectionChange([...fixture.tableData.value, { id: 8 }])
+  assert.deepEqual(fixture.selectedRows.value, [{ id: 8 }])
+})
+
+for (const operation of ['restore', 'delete', 'batchDelete']) {
+  const batch = operation === 'batchDelete'
+  test(`${operation} binds its original target and ignores stale confirmations and responses`, async () => {
     for (const stage of ['confirm', 'response', 'success']) {
       const confirmation = deferred(), response = deferred(), calls = []
       let loads = 0
       const module = await loadComposable('useAdminResourceActions.js', {
         runAdminxAction() {},
-        [batch ? 'batchDeleteAdminxRecords' : 'deleteAdminxRecord']: (...args) => { calls.push(args); return response.promise }
+        [batch ? 'batchDeleteAdminxRecords' : operation + 'AdminxRecord']: (...args) => { calls.push(args); return response.promise }
       }, {}, { 'element-plus': { ElMessage: { success() {} }, ElMessageBox: { confirm: () => confirmation.promise } } })
       const fixture = actionFixture()
       fixture.loadList = () => { loads++ }
       const actions = module.useAdminResourceActions(fixture)
       const row = { id: 7 }
       fixture.selectedRows.value = [row]
-      const pending = batch ? actions.handleBatchDelete() : actions.handleDelete(row)
+      const pending = batch ? actions.handleBatchDelete() : operation === 'restore' ? actions.handleRestore(row) : actions.handleDelete(row)
       row.id = 8
       fixture.selectedRows.value = [{ id: 9 }]
       if (stage === 'confirm') actions.invalidateActions()
