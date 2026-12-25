@@ -34,10 +34,23 @@ func (p *UserPage) Grid() *adminx.Grid {
 	grid.Column(cols.Email, "邮箱").MinWidth(180)
 	grid.Column(cols.Phone, "电话").Width(130)
 	grid.Column("role_names", "角色").MinWidth(180)
-	grid.Column(cols.Status, "状态").Tag(enabledOptions()).Width(90)
-	grid.Column(cols.IsFrozen, "登录冻结").Tag(adminx.OptionItems(0, "正常", 1, "已冻结")).Width(100)
+	// 标签显示中文，编辑开关仍从原始字段读取 0/1。
+	grid.Column("frozen_label", "登录冻结").
+		DisplayValue(func(_ any, row adminx.Row) any {
+			return map[string]string{"0": "正常", "1": "已冻结"}[gconv.String(row["isFrozen"])]
+		}).
+		Label(map[string]string{"正常": adminx.TagType.Primary, "已冻结": adminx.TagType.Danger}).Width(100)
+	grid.Column("status_label", "状态").
+		DisplayValue(func(_ any, row adminx.Row) any {
+			return map[string]string{"1": "启用", "0": "已注销"}[gconv.String(row["status"])]
+		}).
+		Label(map[string]string{"启用": adminx.TagType.Primary, "已注销": adminx.TagType.Danger}).Width(90)
 	grid.Column(cols.CreatedAt, "创建时间").Width(180).Sortable()
+	grid.Column(cols.UpdatedAt, "最后修改时间").Width(180).Sortable()
 	grid.Column(cols.Avatar, "头像").Hide()
+	grid.Column(cols.IsFrozen, "登录冻结").Hide().ExportableColumn(false)
+	grid.Column(cols.Status, "状态").Hide().ExportableColumn(false)
+	grid.Column(cols.PasswordChangedAt, "密码修改时间").Hide().ExportableColumn(false)
 	grid.Column("role_ids", "角色ID").Hide().ExportableColumn(false)
 	grid.DefaultSort(cols.Id, "desc")
 	return grid
@@ -47,7 +60,7 @@ func (p *UserPage) Filter() *adminx.Filter {
 	cols := dao.SysUser.Columns()
 	filter := adminx.NewFilter()
 	filter.Text(cols.Username, "用户名").Like()
-	filter.Select(cols.Status, "状态").Options(enabledOptions())
+	filter.Select(cols.Status, "状态").Options(adminx.OptionItems(1, "启用", 0, "已注销"))
 	filter.DateRange(cols.CreatedAt, "创建时间")
 	return filter
 }
@@ -73,8 +86,10 @@ func (p *UserPage) Query() *adminx.Query {
 			"sys_user.phone",
 			"sys_user.status",
 			"sys_user.is_frozen",
+			"sys_user.login_failures",
 			"sys_user.created_at",
 			"sys_user.updated_at",
+			"sys_user.password_changed_at",
 			"(SELECT GROUP_CONCAT(ur.role_id ORDER BY ur.role_id) FROM sys_user_role ur WHERE ur.user_id = sys_user.id AND ur.deleted_at IS NULL) AS role_ids",
 			"(SELECT GROUP_CONCAT(r.name ORDER BY ur.role_id SEPARATOR ', ') FROM sys_user_role ur INNER JOIN sys_role r ON r.id = ur.role_id WHERE ur.user_id = sys_user.id AND ur.deleted_at IS NULL AND r.deleted_at IS NULL) AS role_names",
 		).
@@ -91,9 +106,12 @@ func (p *UserPage) Detail() *adminx.Detail {
 	detail.Field(cols.Email, "邮箱")
 	detail.Field(cols.Phone, "电话")
 	detail.Field("role_names", "角色")
-	detail.Field(cols.Status, "状态").Using(enabledOptions())
+	detail.Field(cols.Status, "状态").Using(adminx.OptionItems(1, "启用", 0, "已注销"))
+	detail.Field(cols.IsFrozen, "登录冻结").Using(adminx.OptionItems(0, "正常", 1, "已冻结"))
+	detail.Field(cols.LoginFailures, "连续登录失败次数")
 	detail.Field(cols.CreatedAt, "创建时间")
-	detail.Field(cols.UpdatedAt, "更新时间")
+	detail.Field(cols.UpdatedAt, "最后修改时间")
+	detail.Field(cols.PasswordChangedAt, "密码修改时间")
 	return detail
 }
 
@@ -131,10 +149,10 @@ func (p *UserPage) Actions() *adminx.Actions {
 		Confirm("确认删除选中的用户？").
 		Handler(userBatchDeleteAction)
 
-	actions.Batch("batchDisable", "批量禁用").
+	actions.Batch("batchDisable", "批量注销").
 		Type(adminx.ActionType.Warning).
 		Access(adminx.Permission("sys:user:update")).
-		Confirm("确认禁用选中的用户？").
+		Confirm("确认注销选中的用户？注销后将无法登录。").
 		Handler(userBatchDisableAction)
 
 	return actions
@@ -156,7 +174,7 @@ func userCreateForm(passwordPolicy password.Policy) *adminx.Form {
 	form.Select("roleIds", "角色").
 		From(dao.SysRole.Table(), roleCols.Id, roleCols.Name).
 		Multiple()
-	form.Switch(cols.Status, "状态").Default(1)
+	form.Switch(cols.Status, "注销").ActiveValue(0).InactiveValue(1).Default(1)
 	return form
 }
 
@@ -173,7 +191,11 @@ func userEditForm() *adminx.Form {
 	form.Select("roleIds", "角色").
 		From(dao.SysRole.Table(), roleCols.Id, roleCols.Name).
 		Multiple()
-	form.Switch(cols.Status, "状态")
+	form.Datetime(cols.PasswordChangedAt, "密码修改时间").
+		SubmitOnChange().
+		Help("此时间用于计算密码有效期。清空后按初始密码处理，密码本身不变。")
+	form.Switch(cols.IsFrozen, "登录冻结").SubmitOnChange()
+	form.Switch(cols.Status, "注销").ActiveValue(0).InactiveValue(1)
 	return form
 }
 
@@ -218,14 +240,30 @@ func userCreateAction(ctx context.Context, req *adminx.ActionRequest) (*adminx.A
 }
 
 func userEditAction(ctx context.Context, req *adminx.ActionRequest) (*adminx.ActionResult, error) {
+	var isFrozen *int
+	if value, ok := req.Payload["isFrozen"]; ok {
+		raw := gconv.String(value)
+		if raw != "0" && raw != "1" {
+			return nil, exception.Error("登录冻结状态无效")
+		}
+		frozen := gconv.Int(raw)
+		isFrozen = &frozen
+	}
+	var passwordChangedAt *string
+	if value, ok := req.Payload["passwordChangedAt"]; ok {
+		raw := gconv.String(value)
+		passwordChangedAt = &raw
+	}
 	if _, err := adminUser.Update(ctx, &v1.UserUpdateReq{
-		Id:       req.ID,
-		Nickname: gconv.String(req.Payload["nickname"]),
-		Avatar:   gconv.String(req.Payload["avatar"]),
-		Email:    gconv.String(req.Payload["email"]),
-		Phone:    gconv.String(req.Payload["phone"]),
-		Status:   gconv.Int(req.Payload["status"]),
-		RoleIds:  parseIDList(req.Payload["roleIds"]),
+		PasswordChangedAt: passwordChangedAt,
+		IsFrozen:          isFrozen,
+		Id:                req.ID,
+		Nickname:          gconv.String(req.Payload["nickname"]),
+		Avatar:            gconv.String(req.Payload["avatar"]),
+		Email:             gconv.String(req.Payload["email"]),
+		Phone:             gconv.String(req.Payload["phone"]),
+		Status:            gconv.Int(req.Payload["status"]),
+		RoleIds:           parseIDList(req.Payload["roleIds"]),
 	}); err != nil {
 		return nil, err
 	}
@@ -239,7 +277,7 @@ func userChangePasswordAction(ctx context.Context, req *adminx.ActionRequest) (*
 	}); err != nil {
 		return nil, err
 	}
-	return &adminx.ActionResult{Message: "密码修改成功", CloseModal: true}, nil
+	return &adminx.ActionResult{Message: "密码修改成功", RefreshGrid: true, CloseModal: true}, nil
 }
 
 func userDeleteAction(ctx context.Context, req *adminx.ActionRequest) (*adminx.ActionResult, error) {
@@ -271,7 +309,7 @@ func userBatchDisableAction(ctx context.Context, req *adminx.ActionRequest) (*ad
 		}
 		succeeded++
 	}
-	return userBatchResult("禁用", succeeded, failures), nil
+	return userBatchResult("注销", succeeded, failures), nil
 }
 
 func userBatchResult(action string, succeeded int, failures []string) *adminx.ActionResult {

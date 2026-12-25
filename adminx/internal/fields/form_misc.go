@@ -6,6 +6,12 @@ import (
 	"github.com/happyqu/gfcraft/utils/dateutil"
 )
 
+// SubmitOnChange 让行操作表单仅在日期改变时提交该字段。
+func (f *FormDate) SubmitOnChange() *FormDate {
+	f.field.SetProp("submitOnChange", true)
+	return f
+}
+
 func (f *FormDate) Required() *FormDate         { f.field.SetRequired(); return f }
 func (f *FormDate) Default(value any) *FormDate { f.field.SetDefault(value); return f }
 
@@ -39,6 +45,12 @@ func (f *FormDate) OptimisticLock(message ...string) *FormDate {
 }
 func (f *FormDate) VisibleWhen(field, operator string, value any) *FormDate {
 	f.field.AddVisibleWhen(field, operator, value)
+	return f
+}
+
+// SubmitOnChange 让行操作表单仅在开关改变时提交该字段。
+func (f *FormSwitch) SubmitOnChange() *FormSwitch {
+	f.field.SetProp("submitOnChange", true)
 	return f
 }
 

@@ -32,14 +32,16 @@ type UserCreateRes struct {
 }
 
 type UserUpdateReq struct {
-	g.Meta   `path:"/admin/user/update" tags:"Admin" method:"put" summary:"更新用户"`
-	Id       int    `json:"id" v:"required|min:1"`
-	Nickname string `json:"nickname"`
-	Avatar   string `json:"avatar"`
-	Email    string `json:"email" v:"email"`
-	Phone    string `json:"phone"`
-	Status   int    `json:"status" v:"in:0,1"`
-	RoleIds  []int  `json:"roleIds"`
+	g.Meta            `path:"/admin/user/update" tags:"Admin" method:"put" summary:"更新用户"`
+	Id                int     `json:"id" v:"required|min:1"`
+	Nickname          string  `json:"nickname"`
+	Avatar            string  `json:"avatar"`
+	Email             string  `json:"email" v:"email"`
+	Phone             string  `json:"phone"`
+	IsFrozen          *int    `json:"isFrozen" v:"in:0,1"`
+	PasswordChangedAt *string `json:"passwordChangedAt,omitempty"`
+	Status            int     `json:"status" v:"in:0,1"`
+	RoleIds           []int   `json:"roleIds"`
 }
 
 type UserUpdateRes struct{}

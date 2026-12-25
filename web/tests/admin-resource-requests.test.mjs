@@ -468,6 +468,34 @@ test('action submit stops after resource switches during validation, confirmatio
   }
 })
 
+test('row edits omit unchanged fields but preserve unfreezing and clearing a date', async () => {
+  const calls = []
+  const { useAdminResourceForm } = await loadComposable('useAdminResourceForm.js', {
+    ...actionApi,
+    runAdminxAction: async (_, name, req) => { calls.push(JSON.parse(JSON.stringify(req.payload))) }
+  })
+  const fixture = formFixture()
+  const fields = [
+    { field: 'nickname', type: 'text' },
+    { field: 'isFrozen', type: 'switch', props: { submitOnChange: true } },
+    { field: 'passwordChangedAt', type: 'datetime', props: { submitOnChange: true } }
+  ]
+  const action = { name: 'edit', form: { fields } }
+  const row = { id: 7, nickname: 'A', isFrozen: '1', passwordChangedAt: '2026-01-01 12:00:00' }
+  fixture.actionFormFields.value = fields
+  fixture.currentAction.value = action
+  fixture.currentActionRow.value = row
+  fixture.actionContext.value = { isCurrent: () => true }
+  const form = useAdminResourceForm(fixture)
+  form.resetActionFormModel(action, row)
+  fixture.actionFormModel.nickname = 'B'
+  await form.handleActionSubmit()
+  assert.deepEqual(calls[0], { nickname: 'B' })
+  Object.assign(fixture.actionFormModel, { isFrozen: 0, passwordChangedAt: null })
+  await form.handleActionSubmit()
+  assert.deepEqual(calls[1], { nickname: 'B', isFrozen: 0, passwordChangedAt: null })
+})
+
 test('closing an action dialog stops submission and keeps the form until the animation ends', async () => {
   const validation = deferred()
   let submissions = 0

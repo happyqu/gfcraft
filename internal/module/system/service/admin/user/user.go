@@ -3,6 +3,7 @@ package user
 import (
 	"context"
 	"strconv"
+	"time"
 
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/frame/g"
@@ -205,19 +206,52 @@ func Update(ctx context.Context, req *v1.UserUpdateReq) (res *v1.UserUpdateRes, 
 		return nil, err
 	}
 	if actorID == req.Id && req.Status != 1 {
-		return nil, exception.Error("不能禁用当前登录账号")
+		return nil, exception.Error("不能注销当前登录账号")
+	}
+	c := dao.SysUser.Columns()
+	fields := g.Map{
+		c.Nickname: req.Nickname,
+		c.Avatar:   req.Avatar,
+		c.Email:    req.Email,
+		c.Phone:    req.Phone,
+		c.Status:   req.Status,
+	}
+	if req.PasswordChangedAt != nil {
+		fields[c.PasswordChangedAt] = nil
+		if raw := *req.PasswordChangedAt; raw != "" {
+			changed, err := time.ParseInLocation(time.DateTime, raw, time.Local)
+			if err != nil || changed.Year() < 1000 {
+				return nil, exception.Error("密码修改时间格式无效")
+			}
+			if changed.After(time.Now()) {
+				return nil, exception.Error("密码修改时间不能晚于当前时间")
+			}
+			fields[c.PasswordChangedAt] = raw
+		}
+	}
+	if req.IsFrozen != nil {
+		if *req.IsFrozen != 0 && *req.IsFrozen != 1 {
+			return nil, exception.Error("登录冻结状态无效")
+		}
+		if actorID == req.Id && *req.IsFrozen == 1 {
+			return nil, exception.Error("不能冻结当前登录账号")
+		}
+		if *req.IsFrozen == 1 {
+			fields[c.IsFrozen] = 1
+		}
 	}
 
 	err = coreCasbin.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		if req.IsFrozen != nil && *req.IsFrozen == 0 {
+			// 仅在实际解冻时清零，普通资料编辑保留登录失败次数。
+			if _, err := dao.SysUser.Ctx(ctx).Where("id", req.Id).Where("is_frozen", 1).
+				Data(do.SysUser{IsFrozen: 0, LoginFailures: 0}).Update(); err != nil {
+				return err
+			}
+		}
 		_, err := dao.SysUser.Ctx(ctx).
 			Where(dao.SysUser.Columns().Id, req.Id).
-			Data(do.SysUser{
-				Nickname: req.Nickname,
-				Avatar:   req.Avatar,
-				Email:    req.Email,
-				Phone:    req.Phone,
-				Status:   req.Status,
-			}).Update()
+			Data(fields).Update()
 		if err != nil {
 			return err
 		}
@@ -527,7 +561,7 @@ func ChangeStatus(ctx context.Context, req *v1.UserChangeStatusReq) (*v1.UserCha
 		return nil, err
 	}
 	if actorID == req.Id && *req.Status == 0 {
-		return nil, exception.Error("不能禁用当前登录账号")
+		return nil, exception.Error("不能注销当前登录账号")
 	}
 	if _, err := dao.SysUser.Ctx(ctx).Where("id", req.Id).Data("status", *req.Status).Update(); err != nil {
 		return nil, err

@@ -110,6 +110,9 @@ export function useAdminResourceForm({
     })
   }
 
+  const initialActionValue = (field, row) =>
+    normalizeFormFieldValue(field, field.default ?? row?.[field.field] ?? getEmptyFormValue(field))
+
   const resetActionFormModel = (action, row) => {
     Object.keys(actionFormModel).forEach(key => {
       delete actionFormModel[key]
@@ -123,7 +126,7 @@ export function useAdminResourceForm({
         initDateRangeModel(field, actionFormModel, row)
         return
       }
-      actionFormModel[field.field] = normalizeFormFieldValue(field, field.default ?? row?.[field.field] ?? getEmptyFormValue(field))
+      actionFormModel[field.field] = initialActionValue(field, row)
     })
   }
 
@@ -257,9 +260,12 @@ export function useAdminResourceForm({
       if (!isCurrent()) return
       const resolved = await resolveBase64Images(model, `${context.url}/action/${action.name}/upload`)
       if (!isCurrent()) return
+      const submitFields = fields.filter(field =>
+        !row || !field.props?.submitOnChange || (model[field.field] ?? '') !== initialActionValue(field, row)
+      )
       const actionReq = {
         scope: action.scope || (row ? 'row' : 'header'),
-        payload: buildSubmitPayload(fields, resolved)
+        payload: buildSubmitPayload(submitFields, resolved)
       }
       if (id) {
         actionReq.id = id
