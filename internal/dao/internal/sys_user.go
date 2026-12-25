@@ -20,32 +20,38 @@ type SysUserDao struct {
 
 // SysUserColumns defines and stores column names for table sys_user.
 type SysUserColumns struct {
-	Id        string //
-	Username  string // Username
-	Password  string // Password
-	Nickname  string // Nickname
-	Avatar    string // Avatar URL
-	Email     string // Email
-	Phone     string // Phone number
-	Status    string // Status: 1:Enabled, 0:Disabled
-	CreatedAt string //
-	UpdatedAt string //
-	DeletedAt string // 删除时间
+	Id                string //
+	Username          string // Username
+	Password          string // Password
+	Nickname          string // Nickname
+	Avatar            string // Avatar URL
+	Email             string // Email
+	Phone             string // Phone number
+	LoginFailures     string
+	PasswordChangedAt string
+	IsFrozen          string
+	Status            string // Status: 1:Enabled, 0:Disabled
+	CreatedAt         string //
+	UpdatedAt         string //
+	DeletedAt         string // 删除时间
 }
 
 // sysUserColumns holds the columns for table sys_user.
 var sysUserColumns = SysUserColumns{
-	Id:        "id",
-	Username:  "username",
-	Password:  "password",
-	Nickname:  "nickname",
-	Avatar:    "avatar",
-	Email:     "email",
-	Phone:     "phone",
-	Status:    "status",
-	CreatedAt: "created_at",
-	UpdatedAt: "updated_at",
-	DeletedAt: "deleted_at",
+	Id:                "id",
+	Username:          "username",
+	Password:          "password",
+	Nickname:          "nickname",
+	Avatar:            "avatar",
+	Email:             "email",
+	Phone:             "phone",
+	Status:            "status",
+	LoginFailures:     "login_failures",
+	IsFrozen:          "is_frozen",
+	PasswordChangedAt: "password_changed_at",
+	CreatedAt:         "created_at",
+	UpdatedAt:         "updated_at",
+	DeletedAt:         "deleted_at",
 }
 
 // NewSysUserDao creates and returns a new DAO object for table data access.

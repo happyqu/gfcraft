@@ -64,7 +64,7 @@ mysql -e "CREATE DATABASE myapp DEFAULT CHARSET utf8mb4"
 ```bash
 go run . migrate:up                    # 建系统表
 go run . seed:system                   # 内置角色与权限
-go run . admin:create --username=admin # 创建超级管理员
+go run . admin:create --username=admin --email=admin@example.com # 启用邮箱 MFA 时必须填写实际邮箱
 go run . menu:sync                     # 写入后台菜单
 go run .                               # 启动，默认 :8000
 ```

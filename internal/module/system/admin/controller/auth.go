@@ -25,3 +25,7 @@ func (c *AuthController) Login(r *ghttp.Request) {
 func (c *AuthController) Logout(ctx context.Context, req *v1.LogoutReq) (res *v1.LogoutRes, err error) {
 	return adminAuth.Logout(ctx, req)
 }
+
+func (c *AuthController) RecoverPassword(ctx context.Context, req *v1.RecoverPasswordReq) (*v1.RecoverPasswordRes, error) {
+	return adminAuth.RecoverPassword(ctx, req)
+}

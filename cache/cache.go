@@ -29,6 +29,13 @@ var (
 
 const defaultGroup = appconfig.CacheRedisGroup
 
+const deleteIfEqualScript = `
+if redis.call("GET", KEYS[1]) == ARGV[1] then
+ return redis.call("DEL", KEYS[1])
+end
+return 0
+`
+
 const pullScript = `
 local value = redis.call("GET", KEYS[1])
 if value then
@@ -279,6 +286,27 @@ func Pull[T any](ctx context.Context, key string, opts ...Option) (T, error) {
 		return zero, fmt.Errorf("unmarshal cache %q: %w", key, err)
 	}
 	return out, nil
+}
+
+// DeleteIfEqual 仅在值与预期的 JSON 编码一致时原子删除，避免误删并发写入的新值。
+func DeleteIfEqual(ctx context.Context, key string, expected any, opts ...Option) (bool, error) {
+	st, err := newStore(ctx, opts...)
+	if err != nil {
+		return false, err
+	}
+	fullKey, err := st.key(key)
+	if err != nil {
+		return false, err
+	}
+	data, err := marshal(key, expected)
+	if err != nil {
+		return false, err
+	}
+	result, err := st.redis.Do(nonNilContext(ctx), "EVAL", deleteIfEqualScript, 1, fullKey, data)
+	if err != nil {
+		return false, fmt.Errorf("conditional delete cache %q: %w", key, err)
+	}
+	return result.Int() == 1, nil
 }
 
 // Flush 仅清理当前 Redis 连接上的指定缓存命名空间，不清空整个 DB。

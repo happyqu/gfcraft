@@ -8,11 +8,11 @@ import (
 	"github.com/gogf/gf/v2/util/gconv"
 
 	"github.com/happyqu/gfcraft/adminx"
+	v1 "github.com/happyqu/gfcraft/api/admin/system/v1"
 	"github.com/happyqu/gfcraft/internal/dao"
 	"github.com/happyqu/gfcraft/internal/module/system/service/admin/password"
-	"github.com/happyqu/gfcraft/utils/exception"
 	adminUser "github.com/happyqu/gfcraft/internal/module/system/service/admin/user"
-	v1 "github.com/happyqu/gfcraft/api/admin/system/v1"
+	"github.com/happyqu/gfcraft/utils/exception"
 )
 
 type UserPage struct{ adminx.BasePage }
@@ -35,6 +35,7 @@ func (p *UserPage) Grid() *adminx.Grid {
 	grid.Column(cols.Phone, "电话").Width(130)
 	grid.Column("role_names", "角色").MinWidth(180)
 	grid.Column(cols.Status, "状态").Tag(enabledOptions()).Width(90)
+	grid.Column(cols.IsFrozen, "登录冻结").Tag(adminx.OptionItems(0, "正常", 1, "已冻结")).Width(100)
 	grid.Column(cols.CreatedAt, "创建时间").Width(180).Sortable()
 	grid.Column(cols.Avatar, "头像").Hide()
 	grid.Column("role_ids", "角色ID").Hide().ExportableColumn(false)
@@ -71,6 +72,7 @@ func (p *UserPage) Query() *adminx.Query {
 			"sys_user.email",
 			"sys_user.phone",
 			"sys_user.status",
+			"sys_user.is_frozen",
 			"sys_user.created_at",
 			"sys_user.updated_at",
 			"(SELECT GROUP_CONCAT(ur.role_id ORDER BY ur.role_id) FROM sys_user_role ur WHERE ur.user_id = sys_user.id AND ur.deleted_at IS NULL) AS role_ids",

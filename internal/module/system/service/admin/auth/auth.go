@@ -15,6 +15,7 @@ import (
 	"github.com/happyqu/gfcraft/handler"
 	"github.com/happyqu/gfcraft/internal/dao"
 	adminOperationLog "github.com/happyqu/gfcraft/internal/module/system/service/admin/operationlog"
+	"github.com/happyqu/gfcraft/internal/module/system/service/admin/password"
 	coreCasbin "github.com/happyqu/gfcraft/internal/service/casbin"
 	"github.com/happyqu/gfcraft/storage"
 	"github.com/happyqu/gfcraft/utils/exception"
@@ -61,6 +62,9 @@ func login(ctx context.Context, req *v1.LoginReq) (res *v1.LoginRes, err error) 
 
 	var account *LoginAccount
 	defer func() {
+		if res != nil && (res.MFARequired || res.PasswordChangeRequired) {
+			return
+		}
 		RecordLoginAttempt(request, req.Username, account, startedAt, err)
 	}()
 
@@ -71,12 +75,59 @@ func login(ctx context.Context, req *v1.LoginReq) (res *v1.LoginRes, err error) 
 	if err != nil {
 		return nil, err
 	}
+	settings, err := loginSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
 	passwordOK, err := account.VerifyPassword(ctx, req.Password)
 	if err != nil {
 		return nil, err
 	}
 	if !passwordOK {
+		if err := recordPasswordFailure(ctx, account, settings.Lockout.MaxAttempts, settings.resetInterval); err != nil {
+			return nil, err
+		}
 		return nil, exception.Error("用户名或密码错误")
+	}
+
+	changeRequired, err := password.ChangeRequired(ctx, account.user)
+	if err != nil {
+		return nil, err
+	}
+	if changeRequired && req.NewPassword != "" {
+		if req.NewPassword == req.Password {
+			return nil, exception.Error("新密码不能与原密码相同")
+		}
+		if err := password.Validate(ctx, req.NewPassword); err != nil {
+			return nil, err
+		}
+	}
+	if settings.EmailMFA.Enabled {
+		if req.EmailCode == "" {
+			if err := loginCode.send(ctx, account, settings.EmailMFA); err != nil {
+				return nil, err
+			}
+			return &v1.LoginRes{MFARequired: true, PasswordChangeRequired: changeRequired}, nil
+		}
+		if changeRequired && req.NewPassword == "" {
+			return &v1.LoginRes{MFARequired: true, PasswordChangeRequired: true}, nil
+		}
+		if err := loginCode.verify(ctx, account, req.EmailCode); err != nil {
+			return nil, err
+		}
+	}
+	if changeRequired {
+		if req.NewPassword == "" {
+			return &v1.LoginRes{PasswordChangeRequired: true}, nil
+		}
+		hash, err := password.Hash(ctx, req.NewPassword)
+		if err != nil {
+			return nil, err
+		}
+		if err := applyPasswordChange(ctx, account, hash, false); err != nil {
+			return nil, err
+		}
+		account.user.Password = hash
 	}
 	return CompleteLogin(request, account)
 }
@@ -96,10 +147,17 @@ func CompleteLogin(request *ghttp.Request, account *LoginAccount) (*v1.LoginRes,
 	if err != nil {
 		return nil, err
 	}
-	if current.PasswordVersion() != account.PasswordVersion() {
+	if current.Email() != account.Email() || current.PasswordVersion() != account.PasswordVersion() {
 		return nil, exception.Error("账号状态或密码已变化，请重新登录", 401)
 	}
 	user := current.user
+	required, err := password.ChangeRequired(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+	if required {
+		return &v1.LoginRes{PasswordChangeRequired: true}, nil
+	}
 
 	roleData, err := dao.SysUserRole.Ctx(ctx).
 		LeftJoin(dao.SysRole.Table(), dao.SysRole.Columns().Id, dao.SysUserRole.Columns().RoleId).
@@ -139,6 +197,9 @@ func CompleteLogin(request *ghttp.Request, account *LoginAccount) (*v1.LoginRes,
 		"permissions": permissions,
 	}
 
+	if _, err = dao.SysUser.Ctx(ctx).Where("id", user.Id).Where("password", user.Password).Where("is_frozen", 0).WhereGT("login_failures", 0).Data("login_failures", 0).Update(); err != nil {
+		return nil, err
+	}
 	var tokenBytes [16]byte
 	if _, err = rand.Read(tokenBytes[:]); err != nil {
 		return nil, err

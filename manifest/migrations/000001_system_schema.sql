@@ -186,6 +186,9 @@ CREATE TABLE `sys_user` (
   `created_at` datetime NULL DEFAULT CURRENT_TIMESTAMP(0),
   `updated_at` datetime NULL DEFAULT CURRENT_TIMESTAMP(0) ON UPDATE CURRENT_TIMESTAMP(0),
   `deleted_at` datetime NULL DEFAULT NULL COMMENT '删除时间',
+  `login_failures` int unsigned NOT NULL DEFAULT 0 COMMENT '连续登录密码错误次数',
+  `password_changed_at` datetime NULL DEFAULT NULL COMMENT '用户最后修改密码时间，NULL 表示初始密码',
+  `is_frozen` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '登录冻结：0 正常，1 冻结',
   PRIMARY KEY (`id`),
   UNIQUE INDEX `uniq_username`(`username`),
   INDEX `idx_sys_user_deleted_at`(`deleted_at`)

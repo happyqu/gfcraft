@@ -8,12 +8,15 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/gogf/gf/v2/frame/g"
+
 	appconfig "github.com/happyqu/gfcraft/config"
 	"github.com/happyqu/gfcraft/internal/dao"
 	"github.com/happyqu/gfcraft/internal/database/deploylock"
 	"github.com/happyqu/gfcraft/internal/database/migration"
 	adminPassword "github.com/happyqu/gfcraft/internal/module/system/service/admin/password"
 	coreCasbin "github.com/happyqu/gfcraft/internal/service/casbin"
+	"github.com/happyqu/gfcraft/utils/validate"
 )
 
 const superRole = "admin:administrator"
@@ -79,9 +82,20 @@ func ValidateAdmin(username, password string) error {
 	return nil
 }
 
-func CreateAdmin(ctx context.Context, db *sql.DB, username, password string) (int64, error) {
+func CreateAdmin(ctx context.Context, db *sql.DB, username, password, email string) (int64, error) {
 	if err := ValidateAdmin(username, password); err != nil {
 		return 0, err
+	}
+	email = strings.TrimSpace(email)
+	enabled, err := g.Cfg().Get(ctx, "adminx.login.emailMFA.enabled", false)
+	if err != nil {
+		return 0, err
+	}
+	if enabled.Bool() && email == "" {
+		return 0, errors.New("已开启邮箱 MFA，必须指定 --email")
+	}
+	if email != "" && (!validate.Mailbox(email) || utf8.RuneCountInString(email) > 100) {
+		return 0, errors.New("--email 必须为有效邮箱地址且不超过 100 个字符")
 	}
 	hash, err := adminPassword.Hash(ctx, password)
 	if err != nil {
@@ -115,7 +129,7 @@ func CreateAdmin(ctx context.Context, db *sql.DB, username, password string) (in
 			}
 			return err
 		}
-		result, err := tx.ExecContext(ctx, "INSERT INTO sys_user(username,password,nickname,status,created_at,updated_at) VALUES(?,?,?,1,?,?)", username, hash, username, now, now)
+		result, err := tx.ExecContext(ctx, "INSERT INTO sys_user(username,password,nickname,email,status,created_at,updated_at) VALUES(?,?,?,NULLIF(?,''),1,?,?)", username, hash, username, email, now, now)
 		if err != nil {
 			return err
 		}
@@ -150,7 +164,7 @@ func ResetAdminPassword(ctx context.Context, username, password string) error {
 	cols := dao.SysUser.Columns()
 	result, err := dao.SysUser.Ctx(ctx).
 		Where(cols.Username, username).
-		Data(cols.Password, hashedPassword).
+		Data(adminPassword.ResetFields(hashedPassword)).
 		Update()
 	if err != nil {
 		return err

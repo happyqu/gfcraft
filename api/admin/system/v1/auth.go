@@ -3,14 +3,18 @@ package v1
 import "github.com/gogf/gf/v2/frame/g"
 
 type LoginReq struct {
-	g.Meta   `path:"/admin/login" tags:"Admin" method:"post" summary:"管理员登录"`
-	Username string `json:"username" v:"required|length:3,50"`
-	Password string `json:"password" v:"required|length:6,100"`
+	g.Meta      `path:"/admin/login" tags:"Admin" method:"post" summary:"管理员登录"`
+	NewPassword string `json:"newPassword"`
+	EmailCode   string `json:"emailCode"`
+	Username    string `json:"username" v:"required|length:3,50"`
+	Password    string `json:"password" v:"required|length:6,100"`
 }
 
 type LoginRes struct {
-	Token    string      `json:"token"`
-	UserInfo interface{} `json:"userInfo"`
+	PasswordChangeRequired bool        `json:"passwordChangeRequired,omitempty"`
+	MFARequired            bool        `json:"mfaRequired,omitempty"`
+	Token                  string      `json:"token,omitempty"`
+	UserInfo               interface{} `json:"userInfo,omitempty"`
 }
 
 type LogoutReq struct {
@@ -18,3 +22,14 @@ type LogoutReq struct {
 }
 
 type LogoutRes struct{}
+
+type RecoverPasswordReq struct {
+	g.Meta      `path:"/admin/login/recover" method:"post" tags:"Admin" summary:"邮箱找回密码"`
+	Username    string `json:"username" v:"required|length:3,50"`
+	Email       string `json:"email" v:"required|email|max-length:254"`
+	EmailCode   string `json:"emailCode"`
+	NewPassword string `json:"newPassword"`
+}
+type RecoverPasswordRes struct {
+	Reset bool `json:"reset"`
+}

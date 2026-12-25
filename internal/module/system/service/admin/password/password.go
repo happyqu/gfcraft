@@ -6,7 +6,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/gogf/gf/v2/os/gtime"
+
 	"github.com/happyqu/gfcraft/config"
+	"github.com/happyqu/gfcraft/internal/dao"
 	"github.com/happyqu/gfcraft/utils/exception"
 	"github.com/happyqu/gfcraft/utils/hashutil"
 	"github.com/happyqu/gfcraft/utils/validate"
@@ -60,17 +63,38 @@ func (p Policy) Help() string {
 
 // Hash 在写入后台账号新密码之前校验复杂度，通过后沿用现有哈希逻辑。
 func Hash(ctx context.Context, plain string) (string, error) {
-	policy, err := CurrentPolicy(ctx)
-	if err != nil {
+	if err := Validate(ctx, plain); err != nil {
 		return "", err
 	}
+	return hashutil.Password(ctx, plain)
+}
+
+// Validate 校验新密码，找回密码时在消耗验证码之前调用。
+func Validate(ctx context.Context, plain string) error {
+	policy, err := CurrentPolicy(ctx)
+	if err != nil {
+		return err
+	}
 	if length := utf8.RuneCountInString(plain); length < policy.MinLength || length > policy.MaxLength {
-		return "", exception.Error(policy.LengthMessage())
+		return exception.Error(policy.LengthMessage())
 	}
 	if policy.complexity != nil {
 		if ok, reasons := validate.CheckPasswordComplexityWithRule(plain, *policy.complexity); !ok {
-			return "", exception.Error(strings.Join(reasons, "，"))
+			return exception.Error(strings.Join(reasons, "，"))
 		}
 	}
-	return hashutil.Password(ctx, plain)
+	return nil
+}
+
+// ResetFields 在同一条更新中修改密码并解冻，保留管理员设置的启停状态。
+func ResetFields(hash string) map[string]any {
+	c := dao.SysUser.Columns()
+	return map[string]any{c.Password: hash, c.IsFrozen: 0, c.LoginFailures: 0, c.PasswordChangedAt: nil}
+}
+
+// ChangeFields 用于用户本人设置新密码，记录改密时间。
+func ChangeFields(hash string) map[string]any {
+	fields := ResetFields(hash)
+	fields[dao.SysUser.Columns().PasswordChangedAt] = gtime.Now()
+	return fields
 }

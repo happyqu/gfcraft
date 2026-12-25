@@ -2,10 +2,11 @@
   <div class="login-container">
     <el-card class="login-card">
       <template #header>
-        <h2 class="login-title">系统登录</h2>
+        <h2 class="login-title">{{ recovering ? '找回密码' : '系统登录' }}</h2>
       </template>
       
-      <el-form :model="loginForm" :rules="rules" ref="loginFormRef" label-width="80px">
+      <RecoverPassword v-if="recovering" :username="loginForm.username" @back="recovering = false" />
+      <el-form v-else :model="loginForm" :rules="rules" ref="loginFormRef" label-width="80px">
         <el-form-item label="用户名" prop="username">
           <el-input 
             v-model="loginForm.username" 
@@ -24,10 +25,21 @@
           />
         </el-form-item>
         
+        <RequiredPasswordChange v-if="changeRequired" ref="changeForm" />
+        <el-form-item v-if="mfaRequired" label="验证码">
+          <el-input v-model="emailCode" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="6 位邮箱验证码">
+            <template #append>
+              <el-button :disabled="loading" @click="resendCode">重新发送</el-button>
+            </template>
+          </el-input>
+        </el-form-item>
         <el-form-item>
-          <el-button type="primary" @click="handleLogin" :loading="loading" style="width: 100%">
-            登录
+          <el-button type="primary" @click="handleLogin()" :loading="loading" style="width: 100%">
+            {{ changeRequired ? '修改密码并登录' : '登录' }}
           </el-button>
+        </el-form-item>
+        <el-form-item>
+          <el-button link type="primary" :disabled="loading" @click="startRecovery">忘记密码？</el-button>
         </el-form-item>
       </el-form>
     </el-card>
@@ -43,11 +55,33 @@ import { ElForm, ElFormItem } from 'element-plus/es/components/form/index'
 import { ElInput } from 'element-plus/es/components/input/index'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { Lock, User } from '@element-plus/icons-vue'
+import RequiredPasswordChange from '../components/RequiredPasswordChange.vue'
 import { login } from '@/platform/auth/api/auth'
+
+import RecoverPassword from '../components/RecoverPassword.vue'
+
+const recovering = ref(false)
+
+function startRecovery() {
+  changeRequired.value = false
+  mfaRequired.value = false
+  emailCode.value = ''
+  loginForm.password = ''
+  recovering.value = true
+}
 
 const router = useRouter()
 const loginFormRef = ref()
 const loading = ref(false)
+const changeRequired = ref(false)
+const changeForm = ref()
+const mfaRequired = ref(false)
+const emailCode = ref('')
+
+function resendCode() {
+  emailCode.value = ''
+  handleLogin(true)
+}
 
 const loginForm = reactive({
   username: '',
@@ -64,16 +98,32 @@ const rules = {
   ]
 }
 
-const handleLogin = async () => {
+const handleLogin = async (resend = false) => {
   if (!loginFormRef.value || loading.value) return
   loading.value = true
   try {
     const valid = await loginFormRef.value.validate().catch(() => false)
     if (!valid) return
+    const newPassword = changeRequired.value && resend !== true
+      ? changeForm.value.readPassword(loginForm.password)
+      : undefined
     const response = await login({
+      ...(newPassword && { newPassword }),
       username: loginForm.username,
-      password: loginForm.password
+      password: loginForm.password,
+      ...(emailCode.value && { emailCode: emailCode.value })
     })
+    changeRequired.value = !!response.passwordChangeRequired
+    if (response.mfaRequired) {
+      mfaRequired.value = true
+      emailCode.value = ''
+      ElMessage.success('验证码已发送至绑定邮箱，5 分钟内有效，1 分钟后可重新发送')
+      return
+    }
+    if (changeRequired.value) {
+      ElMessage.info('请先修改密码再登录')
+      return
+    }
     localStorage.setItem('token', response.token)
     localStorage.setItem('userInfo', JSON.stringify(response.userInfo))
     ElMessage.success('登录成功')

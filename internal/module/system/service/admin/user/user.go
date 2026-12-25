@@ -15,6 +15,7 @@ import (
 	"github.com/happyqu/gfcraft/internal/module/system/service/admin/password"
 	coreCasbin "github.com/happyqu/gfcraft/internal/service/casbin"
 	"github.com/happyqu/gfcraft/utils/exception"
+	"github.com/happyqu/gfcraft/utils/hashutil"
 )
 
 // List 获取用户列表。
@@ -425,7 +426,7 @@ func ChangePassword(ctx context.Context, req *v1.UserChangePasswordReq) (res *v1
 
 	_, err = dao.SysUser.Ctx(ctx).
 		Where(dao.SysUser.Columns().Id, req.Id).
-		Data(dao.SysUser.Columns().Password, hashedPassword).
+		Data(password.ResetFields(hashedPassword)).
 		Update()
 	if err != nil {
 		return nil, err
@@ -460,17 +461,27 @@ func CurrentChangePassword(ctx context.Context, req *v1.UserCurrentChangePasswor
 		return nil, exception.Error("用户不存在")
 	}
 
+	if same, err := hashutil.VerifyPassword(ctx, req.NewPassword, user.Password); err != nil {
+		return nil, err
+	} else if same {
+		return nil, exception.Error("新密码不能与原密码相同")
+	}
 	newHashedPassword, err := password.Hash(ctx, req.NewPassword)
 	if err != nil {
 		return nil, err
 	}
 
-	_, err = dao.SysUser.Ctx(ctx).
+	result, err := dao.SysUser.Ctx(ctx).
 		Where(dao.SysUser.Columns().Id, userId).
-		Data(dao.SysUser.Columns().Password, newHashedPassword).
+		Where("password", user.Password).Where("is_frozen", 0).Data(password.ChangeFields(newHashedPassword)).
 		Update()
 	if err != nil {
 		return nil, err
+	}
+	if n, err := result.RowsAffected(); err != nil {
+		return nil, err
+	} else if n != 1 {
+		return nil, exception.Error("账号状态已变化，请重新登录", 401)
 	}
 
 	return res, nil

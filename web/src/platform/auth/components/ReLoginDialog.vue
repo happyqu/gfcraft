@@ -15,7 +15,7 @@
       :model="form"
       :rules="rules"
       label-width="72px"
-      @keyup.enter="handleLogin"
+      @keyup.enter="handleLogin()"
     >
       <el-form-item label="用户名" prop="username">
         <el-input
@@ -36,12 +36,20 @@
           show-password
         />
       </el-form-item>
+      <RequiredPasswordChange v-if="changeRequired" ref="changeForm" />
+      <el-form-item v-if="mfaRequired" label="验证码">
+        <el-input v-model="emailCode" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="6 位邮箱验证码">
+          <template #append>
+            <el-button :disabled="loading" @click="resendCode">重新发送</el-button>
+          </template>
+        </el-input>
+      </el-form-item>
     </el-form>
 
     <template #footer>
       <el-button :disabled="loading" @click="goLoginPage">返回登录页</el-button>
-      <el-button type="primary" :loading="loading" @click="handleLogin">
-        重新登录
+      <el-button type="primary" :loading="loading" @click="handleLogin()">
+        {{ changeRequired ? '修改密码并登录' : '重新登录' }}
       </el-button>
     </template>
   </el-dialog>
@@ -56,6 +64,7 @@ import { ElForm, ElFormItem } from 'element-plus/es/components/form/index'
 import { ElInput } from 'element-plus/es/components/input/index'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { Lock, User } from '@element-plus/icons-vue'
+import RequiredPasswordChange from '../components/RequiredPasswordChange.vue'
 import { login } from '@/platform/auth/api/auth'
 import { useTabsStore } from '@/platform/navigation/stores/tabs'
 
@@ -66,6 +75,15 @@ defineProps({ tip: { type: String, required: true } })
 const formRef = ref()
 const visible = defineModel({ type: Boolean, required: true })
 const loading = ref(false)
+const changeRequired = ref(false)
+const changeForm = ref()
+const mfaRequired = ref(false)
+const emailCode = ref('')
+
+function resendCode() {
+  emailCode.value = ''
+  handleLogin(true)
+}
 
 const form = reactive({
   username: '',
@@ -93,21 +111,40 @@ function readStoredUsername() {
 
 watch(visible, opened => {
   if (!opened) return
+  changeRequired.value = false
+  mfaRequired.value = false
+  emailCode.value = ''
   form.username = form.username || readStoredUsername()
   form.password = ''
 }, { immediate: true })
 
-async function handleLogin() {
+async function handleLogin(resend = false) {
   if (!visible.value || !formRef.value || loading.value) return
   loading.value = true
   try {
     const valid = await formRef.value.validate().catch(() => false)
     if (!valid) return
+    const newPassword = changeRequired.value && resend !== true
+      ? changeForm.value.readPassword(form.password)
+      : undefined
     const response = await login({
+      ...(newPassword && { newPassword }),
       username: form.username,
-      password: form.password
+      password: form.password,
+      ...(emailCode.value && { emailCode: emailCode.value })
     })
+    changeRequired.value = !!response.passwordChangeRequired
+    if (response.mfaRequired) {
+      mfaRequired.value = true
+      emailCode.value = ''
+      ElMessage.success('验证码已发送至绑定邮箱，5 分钟内有效，1 分钟后可重新发送')
+      return
+    }
 
+    if (changeRequired.value) {
+      ElMessage.info('请先修改密码再登录')
+      return
+    }
     localStorage.setItem('token', response.token)
     localStorage.setItem('userInfo', JSON.stringify(response.userInfo))
     ElMessage.success('登录成功')

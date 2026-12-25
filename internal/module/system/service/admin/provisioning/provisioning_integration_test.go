@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -84,6 +85,21 @@ func count(t *testing.T, db *sql.DB, query string) int {
 	return n
 }
 
+func TestCreateAdminRequiresMFAEmail(t *testing.T) {
+	previous := g.Cfg().GetAdapter()
+	defer g.Cfg().SetAdapter(previous)
+	adapter, err := gcfg.NewAdapterContent("adminx:\n  login:\n    emailMFA:\n      enabled: true\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.Cfg().SetAdapter(adapter)
+	for _, email := range []string{"", "bad-address", "Alice <alice@example.com>"} {
+		if _, err := CreateAdmin(t.Context(), nil, "admin", "test-password", email); err == nil || !strings.Contains(err.Error(), "--email") {
+			t.Fatalf("email %q: %v", email, err)
+		}
+	}
+}
+
 func TestMySQLFreshInitialization(t *testing.T) {
 	db := mysqltest.New(t)
 	ctx := context.Background()
@@ -124,9 +140,12 @@ func TestMySQLFreshInitialization(t *testing.T) {
 	if count(t, db, "SELECT COUNT(*) FROM sys_role") != 3 || count(t, db, "SELECT COUNT(*) FROM casbin_rule") != 1 {
 		t.Fatal("seed duplicated or granted ordinary roles")
 	}
-	id, err := CreateAdmin(ctx, db, "admin", "test-password")
+	id, err := CreateAdmin(ctx, db, "admin", "test-password", "admin@example.com")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if count(t, db, "SELECT COUNT(*) FROM sys_user WHERE email='admin@example.com'") != 1 {
+		t.Fatal("missing administrator email")
 	}
 	var stored string
 	if err = db.QueryRow("SELECT password FROM sys_user WHERE id=?", id).Scan(&stored); err != nil {
@@ -138,7 +157,7 @@ func TestMySQLFreshInitialization(t *testing.T) {
 	if ok, err := hashutil.VerifyPassword(ctx, "test-password", stored); err != nil || !ok {
 		t.Fatalf("login password incompatible: %v", err)
 	}
-	if _, err = CreateAdmin(ctx, db, "admin", "replacement-password"); err == nil {
+	if _, err = CreateAdmin(ctx, db, "admin", "replacement-password", ""); err == nil {
 		t.Fatal("existing account overwritten")
 	}
 	var unchanged string
@@ -163,7 +182,7 @@ func TestMySQLFreshInitialization(t *testing.T) {
 	if _, err = db.Exec("CREATE TRIGGER reject_test_role BEFORE INSERT ON sys_user_role FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='integration failure'"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = CreateAdmin(ctx, db, "rollback-admin", "test-password"); err == nil {
+	if _, err = CreateAdmin(ctx, db, "rollback-admin", "test-password", ""); err == nil {
 		t.Fatal("忽略了角色关联写入失败")
 	}
 	if count(t, db, "SELECT COUNT(*) FROM sys_user WHERE username='rollback-admin'") != 0 {
@@ -196,7 +215,7 @@ func TestMySQLBusinessTimestampsUseApplicationTimezone(t *testing.T) {
 			if err = SeedSystem(ctx, db); err != nil {
 				t.Fatal(err)
 			}
-			if _, err = CreateAdmin(ctx, db, "admin", "test-password"); err != nil {
+			if _, err = CreateAdmin(ctx, db, "admin", "test-password", ""); err != nil {
 				t.Fatal(err)
 			}
 			if notifications.calls != 2 {

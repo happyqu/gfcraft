@@ -27,7 +27,11 @@ func checkLoginIP(ctx context.Context, ip string) error {
 	if err != nil {
 		return err
 	}
-	allowed, err := isLoginIPAllowed(ip, config)
+	settings, err := loginSettings(ctx)
+	if err != nil {
+		return err
+	}
+	allowed, err := checkIPRules(ip, config, settings.IPWhitelist)
 	if err != nil {
 		return err
 	}
@@ -36,6 +40,18 @@ func checkLoginIP(ctx context.Context, ip string) error {
 	}
 
 	return nil
+}
+
+func checkIPRules(ip string, rules loginIPLimitConfig, enabled *bool) (bool, error) {
+	if enabled != nil {
+		if *enabled && len(rules.Allowlist) == 0 {
+			return false, nil
+		}
+		if !*enabled {
+			rules.Allowlist = nil
+		}
+	}
+	return isLoginIPAllowed(ip, rules)
 }
 
 func loginIPLimitFromDB(ctx context.Context) (loginIPLimitConfig, error) {

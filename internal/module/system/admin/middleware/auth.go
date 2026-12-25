@@ -10,6 +10,7 @@ import (
 	"github.com/happyqu/gfcraft/handler"
 	"github.com/happyqu/gfcraft/internal/dao"
 	"github.com/happyqu/gfcraft/internal/model/entity"
+	"github.com/happyqu/gfcraft/internal/module/system/service/admin/password"
 	coreCasbin "github.com/happyqu/gfcraft/internal/service/casbin"
 	"github.com/happyqu/gfcraft/utils/exception"
 	"github.com/happyqu/gfcraft/utils/hashutil"
@@ -141,7 +142,7 @@ func currentUserId(r *ghttp.Request) (int, bool) {
 
 	// 每次请求检查账号状态，使禁用和删除立即阻断已有会话。
 	var user *entity.SysUser
-	err = dao.SysUser.Ctx(r.Context()).Fields("id", "password").Where("id", userId).Where("status", 1).Scan(&user)
+	err = dao.SysUser.Ctx(r.Context()).Fields("id", "password", "password_changed_at", "created_at").Where("id", userId).Where("status", 1).Where("is_frozen", 0).Scan(&user)
 	if err != nil {
 		// 数据库故障属于内部错误：用 Wrap 保留原因，响应侧统一显示"系统错误"，不向前端透出细节。
 		handler.WriteError(r, exception.Wrap(err, "账号状态检查失败"))
@@ -152,6 +153,15 @@ func currentUserId(r *ghttp.Request) (int, bool) {
 		r.Session.Remove("userId")
 		r.Session.Remove("passwordVersion")
 		handler.WriteError(r, exception.Error("账号状态或密码已变化，请重新登录", 401))
+		return 0, false
+	}
+	required, err := password.ChangeRequired(r.Context(), user)
+	if err != nil {
+		handler.WriteError(r, err)
+		return 0, false
+	}
+	if required {
+		handler.WriteError(r, exception.Error("请重新登录并修改密码", 401))
 		return 0, false
 	}
 	return userId, true

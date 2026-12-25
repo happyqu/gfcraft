@@ -20,3 +20,7 @@ export function logout() {
         method: 'post'
     })
 }
+
+export function recoverPassword(data) {
+    return request({ url: '/admin/login/recover', method: 'post', data })
+}

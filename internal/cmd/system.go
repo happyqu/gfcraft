@@ -25,8 +25,8 @@ func newSystemCommands() []*gcmd.Command {
 			fmt.Println("seed:system：执行完成")
 			return nil
 		}},
-		{Name: "admin:create", Usage: "admin:create --username=admin", Brief: "创建超级管理员，不覆盖已有账号",
-			Arguments: []gcmd.Argument{{Name: "username", Brief: "管理员用户名"}},
+		{Name: "admin:create", Usage: "admin:create --username=admin [--email=admin@example.com]", Brief: "创建超级管理员，不覆盖已有账号",
+			Arguments: []gcmd.Argument{{Name: "username", Brief: "管理员用户名"}, {Name: "email", Brief: "管理员邮箱，开启邮箱 MFA 时必填"}},
 			Func: func(ctx context.Context, p *gcmd.Parser) error {
 				username := p.GetOpt("username", "").String()
 				if username == "" {
@@ -41,7 +41,7 @@ func newSystemCommands() []*gcmd.Command {
 				if err != nil {
 					return err
 				}
-				id, err := provisioning.CreateAdmin(ctx, db, username, string(password))
+				id, err := provisioning.CreateAdmin(ctx, db, username, string(password), p.GetOpt("email", "").String())
 				if err != nil {
 					return err
 				}
