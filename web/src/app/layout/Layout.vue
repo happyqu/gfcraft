@@ -128,7 +128,7 @@
                   <el-icon><Refresh /></el-icon>
                 </el-button>
               </el-tooltip>
-              <el-dropdown @command="handleTabAction" trigger="click">
+              <el-dropdown popper-class="gf-action-menu" :show-arrow="false" @command="handleTabAction" trigger="click">
                 <el-button class="action-btn" size="small" text>
                   <el-icon><More /></el-icon>
                 </el-button>
@@ -154,7 +154,12 @@
                 </template>
               </el-dropdown>
             </div>
-            <el-dropdown @command="handleUserAction" trigger="click">
+            <el-dropdown popper-class="gf-action-menu" :show-arrow="false"
+              trigger="click"
+              placement="bottom-end"
+              :popper-options="{ modifiers: [{ name: 'offset', options: { offset: [-10, 16] } }] }"
+              @command="handleUserAction"
+            >
               <div class="user-info">
                 <el-icon><UserFilled /></el-icon>
                 <span v-if="!isMobile" class="username">{{ username }}</span>

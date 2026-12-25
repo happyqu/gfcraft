@@ -412,7 +412,7 @@
                 <el-icon v-if="rowBusy(item, row)" class="list-loading-icon operation-spinner" aria-hidden="true"><Loading /></el-icon>
               </button>
             </template>
-            <el-dropdown v-if="rowLayouts.get(row).more.length" :key="row.id"
+            <el-dropdown popper-class="gf-action-menu" :show-arrow="false" v-if="rowLayouts.get(row).more.length" :key="row.id"
               trigger="click" placement="bottom-end" :max-height="360">
               <button type="button" class="el-button el-button--small row-more"
                 @keydown.esc="closeRowMenu">

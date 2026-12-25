@@ -487,3 +487,35 @@ a,
     margin-bottom: 14px;
   }
 }
+
+/* 账号、标签页和表格操作菜单共用。弹层挂载在 body 下。 */
+.el-popper.el-dropdown__popper.gf-action-menu {
+  border: 1px solid rgb(5 5 5 / 6%);
+  border-radius: 8px;
+  background: var(--el-bg-color-overlay);
+  box-shadow:
+    0 6px 16px rgb(0 0 0 / 8%),
+    0 3px 6px -4px rgb(0 0 0 / 12%),
+    0 9px 28px 8px rgb(0 0 0 / 5%);
+}
+
+.gf-action-menu .el-dropdown-menu {
+  padding: 4px;
+  border-radius: 8px;
+  --el-dropdown-menuItem-hover-fill: rgb(0 0 0 / 4%);
+  --el-dropdown-menuItem-hover-color: var(--el-text-color-primary);
+}
+
+.gf-action-menu .el-dropdown-menu:not(.row-action-menu) {
+  min-width: 140px;
+}
+
+.gf-action-menu .el-dropdown-menu__item {
+  min-height: 32px;
+  padding: 5px 12px;
+  border-radius: 4px;
+}
+
+.gf-action-menu .el-dropdown-menu__item--divided {
+  margin: 4px 8px;
+}
