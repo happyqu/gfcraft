@@ -1,3 +1,4 @@
+import { shallowRef } from 'vue'
 import { getUserMenu } from '@/modules/system/api/menu'
 import { externalFrameRoutePath, isExternalIframeMenu } from '@/platform/navigation/externalMenu'
 import { resolveMenuView, mergeMenuViews } from './menu-components'
@@ -16,7 +17,8 @@ export function configureDynamicViews(businessViews = {}) {
   views = mergeMenuViews(frameworkViews, businessViews)
 }
 
-const registeredRoutePaths = new Set()
+export const userMenus = shallowRef([])
+const removeRoutes = []
 let disabledModules = new Set()
 let loaded = false
 let loadingPromise = null
@@ -25,25 +27,26 @@ const adminResourceComponent = () => import('@/platform/adminx/views/AdminResour
 const adminFormResourceComponent = () => import('@/platform/adminx/views/AdminFormResource.vue')
 const externalFrameComponent = () => import('@/platform/navigation/views/ExternalFrameView.vue')
 
-export async function ensureDynamicRoutes(router, options = {}) {
-  if (loaded) {
-    return false
-  }
+export function fetchUserMenus(options = {}) {
+  if (loaded) return null
 
   if (loadingPromise) {
     return loadingPromise
   }
 
-  loadingPromise = loadDynamicRoutes(router, options).finally(() => {
-    loadingPromise = null
+  const request = getUserMenu(options).finally(() => {
+    if (loadingPromise === request) loadingPromise = null
   })
 
-  return loadingPromise
+  loadingPromise = request
+  return request
 }
 
 export function resetDynamicRoutes() {
   loaded = false
-  registeredRoutePaths.clear()
+  loadingPromise = null
+  for (const remove of removeRoutes.splice(0)) remove()
+  userMenus.value = []
   disabledModules.clear()
 }
 
@@ -51,25 +54,22 @@ export function isModuleDisabled(key) {
   return disabledModules.has(key)
 }
 
-async function loadDynamicRoutes(router, options = {}) {
-  const response = await getUserMenu(options)
+export function registerDynamicRoutes(router, response) {
+  if (loaded || !response) return
   const menus = response.list || []
   disabledModules = new Set(response.disabledModules || [])
-  let added = false
 
   ensureRootRoute(router)
   collectMenuRoutes(menus).forEach(route => {
-    if (router.hasRoute(route.name) || hasRoutePath(router, route.path) || registeredRoutePaths.has(route.path)) {
+    if (router.hasRoute(route.name) || hasRoutePath(router, route.path)) {
       return
     }
 
-    router.addRoute('root', route)
-    registeredRoutePaths.add(route.path)
-    added = true
+    removeRoutes.push(router.addRoute('root', route))
   })
 
+  userMenus.value = menus
   loaded = true
-  return added
 }
 
 function ensureRootRoute(router) {

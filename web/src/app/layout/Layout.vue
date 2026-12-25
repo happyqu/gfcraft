@@ -300,12 +300,11 @@ import {
   Tools,
   Search
 } from '@element-plus/icons-vue'
-import { getUserMenu } from '@/modules/system/api/menu'
 import { getAdminConfig } from '@/platform/config/api/config'
 import PasswordPolicyHelp from '@/platform/auth/components/PasswordPolicyHelp.vue'
 import { newPasswordLengthRule } from '@/platform/auth/composables/useAdminPasswordPolicy'
 import { getPermissions } from '@/platform/auth/permission'
-import { isModuleDisabled } from '@/app/router/dynamic'
+import { isModuleDisabled, userMenus } from '@/app/router/dynamic'
 import TabsView from './TabsView.vue'
 import MenuItem from './MenuItem.vue'
 import CollapsedSidebarMenu from './CollapsedSidebarMenu.vue'
@@ -322,7 +321,22 @@ const SIDEBAR_COLLAPSE_STORAGE_KEY = 'admin-sidebar-collapse'
 const isCollapse = ref(localStorage.getItem(SIDEBAR_COLLAPSE_STORAGE_KEY) === '1')
 const drawerVisible = ref(false)
 const sidebarArrowVisible = ref(true)
-const menuList = ref([])
+const normalizeMenus = (menus) => {
+  return menus
+    .filter(isVisibleMenu)
+    .map(menu => ({
+      ...menu,
+      children: normalizeMenus(menu.children || [])
+    }))
+}
+
+const isVisibleMenu = (menu) => {
+  return Boolean(menu && (isRoutePath(menu.path) || isExternalBlankMenu(menu) || isExternalIframeMenu(menu) || menu.children?.length))
+}
+
+const isRoutePath = (path) => typeof path === 'string' && path.startsWith('/')
+
+const menuList = computed(() => normalizeMenus(userMenus.value))
 const menuRef = ref()
 const adminConfig = ref({
   title: '管理系统',
@@ -585,17 +599,6 @@ const refreshTab = (path) => {
 
 const refreshCurrentTab = () => refreshTab(route.path)
 
-// 加载菜单数据
-const loadMenuList = async () => {
-  try {
-    const response = await getUserMenu()
-    menuList.value = normalizeMenus(response.list || [])
-  } catch (error) {
-    console.error('获取菜单列表失败:', error)
-    menuList.value = []
-  }
-}
-
 const loadAdminConfig = async () => {
   try {
     adminConfig.value = await getAdminConfig()
@@ -608,21 +611,6 @@ const updateDocumentTitle = () => {
   const pageTitle = route.meta?.title || currentTab.value?.title || ''
   document.title = pageTitle ? `${pageTitle} - ${adminTitle.value}` : adminTitle.value
 }
-
-const normalizeMenus = (menus) => {
-  return menus
-    .filter(isVisibleMenu)
-    .map(menu => ({
-      ...menu,
-      children: normalizeMenus(menu.children || [])
-    }))
-}
-
-const isVisibleMenu = (menu) => {
-  return Boolean(menu && (isRoutePath(menu.path) || isExternalBlankMenu(menu) || isExternalIframeMenu(menu) || menu.children?.length))
-}
-
-const isRoutePath = (path) => typeof path === 'string' && path.startsWith('/')
 
 // 处理tab操作
 const handleTabAction = (command) => {
@@ -755,7 +743,6 @@ onMounted(() => {
   checkMobile()
   window.addEventListener('resize', checkMobile)
   loadAdminConfig()
-  loadMenuList()
 })
 
 watch(

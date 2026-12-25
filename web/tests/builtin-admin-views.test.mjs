@@ -131,8 +131,8 @@ for (const [file, formRefName, formName] of [
     const state = {
       ...quiet, loading, changeRequired: ref(false), mfaRequired: ref(false), emailCode: ref(''), visible: ref(true), route: { path: '/' }, tabsStore: { refreshPage() {} },
       [formRefName]: ref({ validate: () => validate() }), [formName]: { username: 'test', password: 'fixture' },
-      router: { push() {} }, localStorage: { setItem() {} },
-      login: async data => { calls.push(data); return { token: 'fixture', userInfo: {} } }
+      router: { push() {}, replace() {} }, localStorage: { getItem: () => JSON.stringify({ id: 1 }), setItem() {} },
+      login: async data => { calls.push(data); return { token: 'fixture', userInfo: { id: 1 } } }
     }
     const { handleLogin } = await viewHandlers('platform/auth/' + file, ['handleLogin'], state)
     const first = handleLogin(), second = handleLogin()
@@ -229,4 +229,38 @@ test('关闭自助找回时登录页不能进入找回密码流程', async () =>
   startRecovery()
   assert.equal(state.recovering.value, true)
   assert.equal(state.loginForm.password, '')
+})
+
+test('重试带锚点的页面时保留完整目标地址并强制刷新', async () => {
+  const href = '/admin/dashboard?tab=1#summary'
+  const calls = []
+  const { retryNavigation } = await viewHandlers('App.vue', ['retryNavigation'], {
+    failure: ref({ href }),
+    window: {
+      history: { replaceState: (_, title, url) => calls.push(url) },
+      location: { reload: () => calls.push('reload') }
+    }
+  })
+  retryNavigation()
+  assert.deepEqual(calls, [href, 'reload'])
+})
+
+test('同账号重新登录只在导航成功时刷新标签页', async () => {
+  const refreshed = []
+  let failure = new Error('navigation cancelled')
+  const visible = ref(true)
+  const { handleLogin } = await viewHandlers('platform/auth/components/ReLoginDialog.vue', ['handleLogin'], {
+    ...quiet, visible, formRef: ref({ validate: async () => true }), loading: ref(false),
+    changeRequired: ref(false), mfaRequired: ref(false), emailCode: ref(''), form: {},
+    localStorage: { getItem: () => '{"id":1}', setItem() {} },
+    login: async () => ({ token: 'new', userInfo: { id: 1 } }),
+    router: { replace: async () => failure }, route: { path: '/dashboard' },
+    tabsStore: { refreshPage: path => refreshed.push(path) }
+  })
+  await handleLogin()
+  assert.deepEqual(refreshed, [])
+  visible.value = true
+  failure = undefined
+  await handleLogin()
+  assert.deepEqual(refreshed, ['/dashboard'])
 })

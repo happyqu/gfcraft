@@ -15,7 +15,10 @@ export function hasPerm(permission) {
 }
 
 export async function refreshPermissions(options = {}) {
+  const token = localStorage.getItem('token')
   const response = await getCurrentUserPermissions(options)
+  options.signal?.throwIfAborted()
+  if (token !== localStorage.getItem('token')) return []
   const permissions = response.permissions || []
   const userInfo = JSON.parse(localStorage.getItem('userInfo') || '{}')
   userInfo.permissions = permissions

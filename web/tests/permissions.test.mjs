@@ -141,3 +141,17 @@ test('角色权限可全选或清空所有菜单及标准权限', async () => {
     for (const action of permissionActions) assert.equal(menu.permissions[action], false)
   }
 })
+
+test('切换账号后丢弃旧权限响应', async () => {
+  const data = { token: 'a', userInfo: '{}' }
+  const api = await loadModule('../src/platform/auth/permission.js', {
+    getCurrentUserPermissions: async () => ({ permissions: ['admin:*'] })
+  }, { localStorage: {
+    getItem: key => data[key],
+    setItem: (key, value) => { data[key] = value }
+  } })
+  const pending = api.refreshPermissions()
+  data.token = 'b'
+  await pending
+  assert.equal(data.userInfo, '{}')
+})

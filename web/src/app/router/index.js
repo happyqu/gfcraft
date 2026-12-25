@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { refreshPermissions } from '@/platform/auth/permission'
-import { ensureDynamicRoutes, isModuleDisabled, configureDynamicViews } from './dynamic'
+import { resetDynamicRoutes, fetchUserMenus, registerDynamicRoutes, isModuleDisabled, configureDynamicViews } from './dynamic'
 import { getAdminConfig, getCachedAdminConfig } from '@/platform/config/api/config'
 import { loadLoginTheme } from '@/common/styles/theme'
 import systemRoutes from '../../modules/system/routes'
@@ -19,7 +19,7 @@ const Login = async () => {
 // 每个后台应用在挂载前创建路由并注册自己的业务页面。
 // loginComponent 允许业务项目用自定义登录页替换内置登录页，
 // 例如需要邮箱验证码等多步登录流程时传入自己的组件。
-export function createAdminRouter({ routes = [], views = {}, dashboard, loginComponent, base = import.meta.env.BASE_URL } = {}) {
+export function createAdminRouter({ routes = [], views = {}, permissionCacheMs = 30000, preloadAdmin, dashboard, loginComponent, base = import.meta.env.BASE_URL } = {}) {
   configureDynamicViews(views)
   const router = createRouter({
     history: createWebHistory(base),
@@ -68,51 +68,55 @@ export function createAdminRouter({ routes = [], views = {}, dashboard, loginCom
     ],
   })
 
-  let permissionRefreshPromise = null
+  let session
 
-  router.beforeEach(async (to, from, next) => {
+  function resetSession() {
+    session?.controller.abort()
+    session = undefined
+    resetDynamicRoutes()
+  }
+
+  router.beforeEach(async (to, from) => {
     const token = localStorage.getItem('token')
-    
-    if (to.path === '/login') {
-      if (token) {
-        next('/dashboard')
-      } else {
-        next()
+    if (session && session.token !== token) resetSession()
+    if (to.path === '/login') return token ? '/dashboard' : true
+    if (!token) return '/login'
+
+    const current = session ||= { token, controller: new AbortController(), expires: 0 }
+    const options = { silentAuthExpired: true, signal: current.controller.signal }
+    const stale = () => current !== session || token !== localStorage.getItem('token')
+    if (!current.expires && !current.pending) preloadAdmin?.()
+    try {
+      if (Date.now() >= current.expires) {
+        current.pending ||= refreshPermissions(options).then(() => {
+          current.expires = Date.now() + permissionCacheMs
+        }).finally(() => { current.pending = null })
       }
-    } else {
-      if (token) {
-        try {
-          const silentAuthExpired = from.matched.length === 0 || from.path === '/login'
-          permissionRefreshPromise ||= refreshPermissions({ silentAuthExpired }).finally(() => {
-            permissionRefreshPromise = null
-          })
-          await permissionRefreshPromise
-          await ensureDynamicRoutes(router, { silentAuthExpired })
-          if (isModuleDisabled(to.meta.moduleKey)) {
-            next('/dashboard')
-            return
-          }
-          if (router.resolve(to.fullPath).matched.at(-1) !== to.matched.at(-1)) {
-            next({ path: to.path, query: to.query, hash: to.hash, replace: true })
-            return
-          }
-          next()
-        } catch (error) {
-          if (error?.authExpired && from.matched.length > 0) {
-            next(false)
-            return
-          }
-          localStorage.removeItem('token')
-          localStorage.removeItem('userInfo')
-          next('/login')
-        }
-      } else {
-        next('/login')
+      const [, menus] = await Promise.all([current.pending, fetchUserMenus(options)])
+      // 跨标签页切换账号不会触发当前路由守卫，提交菜单前再次核对会话。
+      if (stale()) return false
+      registerDynamicRoutes(router, menus)
+    } catch (error) {
+      if (stale()) return false
+      if (!error?.authExpired) throw error
+      if (from.matched.length && from.path !== '/login') {
+        current.expires = 0
+        window.dispatchEvent(new CustomEvent('auth:expired', { detail: { message: error.message } }))
+        return false
       }
+      resetSession()
+      localStorage.removeItem('token')
+      localStorage.removeItem('userInfo')
+      return '/login'
+    }
+    if (isModuleDisabled(to.meta.moduleKey)) return '/dashboard'
+    if (router.resolve(to.fullPath).matched.at(-1) !== to.matched.at(-1)) {
+      return { path: to.path, query: to.query, hash: to.hash, replace: true }
     }
   })
 
-  router.afterEach((to) => {
+  router.afterEach((to, from, failure) => {
+    if (failure) return
     getAdminConfig()
       .catch(() => getCachedAdminConfig())
       .then(config => {

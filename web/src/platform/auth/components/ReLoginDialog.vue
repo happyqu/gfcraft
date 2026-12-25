@@ -152,16 +152,21 @@ async function handleLogin(resend = false) {
       ElMessage.info('请先修改密码再登录')
       return
     }
+    const previous = JSON.parse(localStorage.getItem('userInfo') || '{}')
     localStorage.setItem('token', response.token)
     localStorage.setItem('userInfo', JSON.stringify(response.userInfo))
     ElMessage.success('登录成功')
     visible.value = false
     form.password = ''
 
-    if (route.path === '/login') {
-      router.push('/dashboard')
+    if (!previous.id || previous.id !== response.userInfo?.id) {
+      // 账号变更时卸载旧页面及其所有业务状态。
+      window.location.replace(router.resolve('/dashboard').href)
+    } else if (route.path === '/login') {
+      await router.push('/dashboard')
     } else {
-      tabsStore.refreshPage(route.path)
+      const failure = await router.replace({ path: route.path, query: route.query, hash: route.hash, force: true })
+      if (!failure) tabsStore.refreshPage(route.path)
     }
   } catch (error) {
     console.error('重新登录失败:', error)

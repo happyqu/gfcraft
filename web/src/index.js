@@ -10,7 +10,12 @@ import { loadAdminTheme } from './common/styles/theme'
 export function createAdminApp(options = {}) {
   const app = createApp(App)
   const pinia = createPinia()
-  const router = createAdminRouter(options)
+  // 路由校验期间只预取模块，守卫通过后再应用样式和注册组件。
+  const preloadAdmin = () => {
+    import('./app/admin-ui').catch(() => {})
+    import('./common/styles/admin-theme.css?inline').catch(() => {})
+  }
+  const router = createAdminRouter({ ...options, preloadAdmin })
   let adminUIReady
 
   // 内置登录页只用局部组件，业务登录页和后台仍可使用全局组件。

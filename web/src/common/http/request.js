@@ -87,7 +87,7 @@ service.interceptors.response.use(
         return rejectAuthExpired(message, response.config)
       }
       ElMessage.error(message)
-      return Promise.reject(new Error(message))
+      return Promise.reject(Object.assign(new Error(message), { status: Number(res.code) }))
     }
 
     if (res instanceof Blob && response.config?.downloadResponse) {
