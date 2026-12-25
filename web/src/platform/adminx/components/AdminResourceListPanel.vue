@@ -174,7 +174,6 @@
       :class="{ 'admin-resource-table--refreshing': loading }"
       :aria-busy="loading"
       :data="tableData"
-      :row-class-name="({ row }) => row._deleted ? 'adminx-deleted-row' : ''"
       border
       style="width: 100%"
       :table-layout="visibleGridColumns.some(column => column.autoWidth) ? 'auto' : 'fixed'"
@@ -393,7 +392,7 @@
         label="删除时间"
         width="180"
       >
-        <template #default="{ row }">{{ row._deletedAt || '—' }}</template>
+        <template #default="{ row }">{{ row._deletedAt }}</template>
       </el-table-column>
       <el-table-column
         v-if="operationVisible || showTrash"
@@ -899,10 +898,6 @@ const tableRef = ref(null)
 </script>
 
 <style scoped lang="less">
-.admin-resource-table :deep(tr.adminx-deleted-row > td.el-table__cell) {
-  background-color: var(--el-color-danger-light-9);
-}
-
 @primary: #1677ff;
 @primary-light: #e6f4ff;
 @bg-card: #ffffff;
