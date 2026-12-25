@@ -133,7 +133,10 @@
     size="small"
     class="admin-field-json-display"
   >
-    <el-descriptions-item v-for="(val, key) in objectValue" :key="key" :label="String(key)">{{ val }}</el-descriptions-item>
+    <el-descriptions-item v-for="(val, key) in objectValue" :key="key">
+      <template #label><span class="admin-description-label">{{ key }}</span></template>
+      {{ val }}
+    </el-descriptions-item>
   </el-descriptions>
   <el-descriptions
     v-else-if="isEmbedsDisplay"
@@ -142,7 +145,10 @@
     size="small"
     class="admin-field-json-display"
   >
-    <el-descriptions-item v-for="subField in embedFields" :key="subField.name" :label="subField.label">{{ objectValue[subField.name] ?? '' }}</el-descriptions-item>
+    <el-descriptions-item v-for="subField in embedFields" :key="subField.name">
+      <template #label><span class="admin-description-label">{{ subField.label }}</span></template>
+      {{ objectValue[subField.name] ?? '' }}
+    </el-descriptions-item>
   </el-descriptions>
   <div v-else-if="isListDisplay" class="admin-field-list">
     <el-tag v-for="item in listValue" :key="item" size="small">{{ item }}</el-tag>

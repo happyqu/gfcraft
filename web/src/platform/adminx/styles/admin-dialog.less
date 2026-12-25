@@ -14,6 +14,28 @@
   animation: none;
 }
 
+// 详情和操作结果共享列宽规则，连续字符串可换行且保留完整文本。
+.admin-resource-dialog .el-descriptions {
+  .el-descriptions__cell {
+    overflow-wrap: anywhere;
+  }
+
+  .el-descriptions__cell.el-descriptions__label.is-bordered-label {
+    width: 1%;
+    padding-inline: 8px;
+  }
+
+  .admin-description-label {
+    display: block;
+    width: max-content;
+    max-width: 4em;
+  }
+
+  .el-descriptions__content {
+    width: 50%;
+  }
+}
+
 .admin-resource-dialog.el-dialog,
 .admin-resource-linked-dialog.el-dialog,
 .admin-resource-external-dialog.el-dialog {

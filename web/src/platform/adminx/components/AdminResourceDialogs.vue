@@ -55,12 +55,13 @@
             {{ field.label }}
           </el-divider>
         </el-descriptions-item>
-        <el-descriptions-item v-else :label="field.label">
-        <AdminFieldDisplay
-          :row="detailModel"
-          :column="field"
-          :value="detailModel[field.field]"
-        />
+        <el-descriptions-item v-else>
+          <template #label><span class="admin-description-label">{{ field.label }}</span></template>
+          <AdminFieldDisplay
+            :row="detailModel"
+            :column="field"
+            :value="detailModel[field.field]"
+          />
         </el-descriptions-item>
       </template>
     </el-descriptions>

@@ -22,8 +22,8 @@
       <el-descriptions-item
         v-for="(item, index) in summaryItems"
         :key="index"
-        :label="item.label"
       >
+        <template #label><span class="admin-description-label">{{ item.label }}</span></template>
         {{ item.value }}
       </el-descriptions-item>
     </el-descriptions>
