@@ -154,10 +154,10 @@
                 </template>
               </el-dropdown>
             </div>
-            <el-dropdown popper-class="gf-action-menu" :show-arrow="false"
+            <el-dropdown popper-class="gf-action-menu" :show-arrow="true"
               trigger="click"
               placement="bottom-end"
-              :popper-options="{ modifiers: [{ name: 'offset', options: { offset: [-10, 16] } }] }"
+              :popper-options="{ modifiers: [{ name: 'offset', options: { offset: [-6, 16] } }] }"
               @command="handleUserAction"
             >
               <div class="user-info">
