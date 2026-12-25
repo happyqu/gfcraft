@@ -22,7 +22,11 @@ func CanViewTrash(ctx context.Context, page pageconfig.Page) bool {
 
 func CanRestore(ctx context.Context, page pageconfig.Page) bool {
 	grid := page.Grid()
-	actions := pageconfig.PageActions(page)
-	return grid != nil && grid.RestoreEnabled && (actions == nil || actions.EditEnabled) &&
-		CanViewTrash(ctx, page) && PageUpdateAllowed(ctx, page) && anyRuleAllowed(ctx, grid.RestoreRules)
+	if grid == nil || !grid.RestoreEnabled || !CanViewTrash(ctx, page) {
+		return false
+	}
+	if len(grid.RestoreRules) == 0 {
+		return PageUpdateAllowed(ctx, page)
+	}
+	return anyRuleAllowed(ctx, grid.RestoreRules)
 }

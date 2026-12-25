@@ -27,7 +27,7 @@ func GetList(ctx context.Context, page pageconfig.Page, req *ListInput) (*ListOu
 	if err != nil {
 		return nil, err
 	}
-	model, err := query.NewListModel(ctx, page, req.TrashMode)
+	model, deleteField, err := query.NewListModel(ctx, page, req.TrashMode)
 	if err != nil {
 		return nil, err
 	}
@@ -57,11 +57,11 @@ func GetList(ctx context.Context, page pageconfig.Page, req *ListInput) (*ListOu
 	pageSize = source.BoundedLimit(pageSize, 20, source.ConfiguredLimit(ctx, "adminx.list.maxPageSize", source.DefaultMaxPageSize))
 
 	model = query.ApplySelect(model, page)
-	includeTrash := req.TrashMode == "deleted" || req.TrashMode == "all"
-	deletedKey := "deleted_at"
+	includeTrash := deleteField.Name != ""
+	deletedKey := deleteField.Name
 	if q := pageconfig.ConfiguredQuery(page); includeTrash && q != nil && len(q.SelectValues) > 0 {
-		deletedKey = "adminx_deleted_at"
-		model = model.Fields(pageconfig.QueryMainColumnName(page, "deleted_at") + " AS " + deletedKey)
+		deletedKey = query.DeleteAlias
+		model = model.Fields(pageconfig.QueryMainColumnName(page, deleteField.Name) + " AS " + deletedKey)
 	}
 	model = query.ApplySort(model, page, sortReq)
 	records, err := readListPage(model, page, sortReq, pageNum, pageSize, total)
@@ -72,16 +72,17 @@ func GetList(ctx context.Context, page pageconfig.Page, req *ListInput) (*ListOu
 	if err != nil {
 		return nil, err
 	}
-	showTime := includeTrash && access.QueryFieldVisible(ctx, access.PagePermissionFields(page), "deleted_at")
+	showTime := includeTrash && access.QueryFieldVisible(ctx, access.PagePermissionFields(page), deleteField.Name)
 	for i, row := range list {
 		if includeTrash {
 			value, ok := records[i][deletedKey]
 			if !ok {
 				return nil, exception.Error("查询结果缺少主表删除时间")
 			}
-			row["_deleted"] = value != nil && !value.IsNil()
-			if showTime && value != nil && !value.IsNil() {
-				row["_deletedAt"] = value.String()
+			deleted := deleteField.IsDeleted(value)
+			row["_deleted"] = deleted
+			if showTime && deleted {
+				row["_deletedAt"] = deleteField.DisplayTime(value)
 			}
 		}
 		if err := record.ResolveStorageFields(ctx, page, row); err != nil {
@@ -490,31 +491,64 @@ func RestoreRecord(ctx context.Context, page pageconfig.Page, id int) (*UpdateOu
 	if id <= 0 {
 		return nil, exception.Error("记录 ID 无效")
 	}
-	read, err := query.NewListModel(ctx, page, "deleted")
+	read, readField, err := query.NewListModel(ctx, page, "deleted")
 	if err != nil {
 		return nil, err
 	}
-	count, err := read.Where(pageconfig.QueryMainColumnName(page, "id"), id).Count()
+	write, err := source.PageModel(ctx, page)
 	if err != nil {
 		return nil, err
 	}
-	if count == 0 {
-		return nil, exception.Error("记录不存在或已恢复")
-	}
-	model, err := source.PageModel(ctx, page)
+	dao := source.PageDAO(page)
+	writeSource := pageconfig.QuerySource{DAO: dao}
+	writeDB, err := source.TrashDatabase(page, writeSource)
 	if err != nil {
 		return nil, err
 	}
-	result, err := model.Unscoped().WherePri(id).WhereNotNull("deleted_at").Data(gdb.Map{"deleted_at": nil}).Update()
+	writeTable := writeSource.TableName(page)
+	field, err := query.ResolveDeleteField(ctx, writeDB, write, writeTable)
 	if err != nil {
 		return nil, err
 	}
-	affected, err := result.RowsAffected()
+	sameDB := readField.SameDatabase(field)
+	err = write.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		// 先锁写 DAO 的实际记录，不能依赖读模型中的视图、关联或派生表加锁。
+		locked, err := write.Clone().TX(tx).Unscoped().WherePri(id).Fields(field.Name).LockUpdate().One()
+		if err != nil {
+			return err
+		}
+		current := locked[field.Name]
+		if !field.IsDeleted(current) {
+			return exception.Error("记录不存在或已恢复")
+		}
+		target := read.Where(pageconfig.QueryMainColumnName(page, "id"), id)
+		if sameDB {
+			target = target.TX(tx).LockUpdate()
+		}
+		row, err := target.Fields(pageconfig.QueryMainColumnName(page, readField.Name) + " AS " + query.DeleteAlias).One()
+		if err != nil {
+			return err
+		}
+		stamp := row[query.DeleteAlias]
+		if !readField.IsDeleted(stamp) {
+			return exception.Error("记录不存在或已恢复")
+		}
+		// 条件更新同时校验写范围和原删除值，删除值已变化时不再恢复。
+		result, err := write.TX(tx).Unscoped().WherePri(id).Where(field.Name, stamp.Val()).Data(gdb.Map{field.Name: field.ActiveValue}).Update()
+		if err != nil {
+			return err
+		}
+		affected, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if affected != 1 {
+			return exception.Error("记录不存在或已恢复")
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
-	}
-	if affected != 1 {
-		return nil, exception.Error("记录不存在或已恢复")
 	}
 	return &UpdateOutput{}, nil
 }

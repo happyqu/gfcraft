@@ -63,6 +63,21 @@ func Database(page any, value any, group string) gdb.DB {
 	return g.DB()
 }
 
+// TrashDatabase 软删除元数据和事务必须使用 DAO 声明的连接。
+// 仅有 Ctx 的 DAO 可能指向其他库，不能猜测其使用默认连接。
+func TrashDatabase(page pageconfig.Page, src pageconfig.QuerySource) (gdb.DB, error) {
+	_, hasDB := src.DAO.(daoDatabase)
+	_, hasGroup := src.DAO.(daoGroup)
+	if src.DAO != nil && src.Group == "" && PageGroup(page) == "" && !hasDB && !hasGroup {
+		return nil, exception.Error("无法确认软删除数据源，请提供 DAO.DB()、DAO.Group() 或显式配置数据库组")
+	}
+	db := Database(page, src.DAO, src.Group)
+	if db == nil {
+		return nil, exception.Error("软删除数据源未返回数据库连接")
+	}
+	return db, nil
+}
+
 // Model 使用显式表名或 DAO 构建安全的查询模型。
 func Model(ctx context.Context, page any, value any, table, group string) (*gdb.Model, error) {
 	if table != "" {

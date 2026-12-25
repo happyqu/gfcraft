@@ -149,25 +149,10 @@ export function useAdminResource(props) {
   }))
   const linkedDialogWidth = computed(() => linkedResource.value?.width || (isMobile.value ? 'calc(100vw - 16px)' : '92vw'))
   const externalFrameWidth = computed(() => externalFrame.value?.width || (isMobile.value ? 'calc(100vw - 16px)' : '92vw'))
-  const searchVisible = computed(() => schema.value?.grid?.trash?.enabled || (filterFields.value.length > 0 || schema.value?.filter?.scopes?.length > 0) && schema.value?.actions?.search !== false)
+  const searchVisible = computed(() => schema.value?.actions?.search !== false && Boolean(
+    schema.value?.grid?.trash?.enabled || filterFields.value.length || schema.value?.filter?.scopes?.length
+  ))
   const operationVisible = computed(() => Boolean(schema.value?.actions?.detail || schema.value?.actions?.edit || schema.value?.actions?.delete || rowActions.value.length > 0))
-  const operationColumnWidth = computed(() => {
-    const builtinActionCount = [
-      schema.value?.actions?.detail,
-      schema.value?.actions?.edit,
-      schema.value?.actions?.delete
-    ].filter(Boolean).length
-    const rowActionCount = rowActions.value.length
-    const visibleActionCount = builtinActionCount + rowActionCount
-    if (isMobile.value && visibleActionCount > 1) return 100
-    const maxColumnWidth = 240
-    const inlineActionCount = visibleActionCount > 6 ? 3 : Math.max(1, visibleActionCount)
-    const buttonWidth = 72
-    const buttonGap = 6
-    const cellPadding = 24
-
-    return Math.min(maxColumnWidth, inlineActionCount * buttonWidth + (inlineActionCount - 1) * buttonGap + cellPadding)
-  })
   const operationFixed = computed(() => {
     if (isMobile.value) return false
     // 默认 true（冻结右侧），可显式设为 false 关闭
@@ -553,7 +538,6 @@ export function useAdminResource(props) {
     externalFrameWidth,
     searchVisible,
     operationVisible,
-    operationColumnWidth,
     operationFixed,
     dialogTitle,
     defaultTableSort,

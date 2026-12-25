@@ -342,8 +342,8 @@ actions.Row("adjustStock", "调整库存").Handle(adjustStock)
 actions.Row("stockLog", "库存流水").Handle(stockLog)
 ```
 
-- 先按当前行的 `VisibleWhen` 条件过滤，再按编辑、详情、自定义操作的顺序展示。危险操作统一排在末尾，普通操作和危险操作各自保留添加顺序。
-- 桌面端最多 6 项时全部展示，操作列最大宽度为 240px，按钮按文字宽度排列，空间不足时自动换行。超过 6 项时保留前 2 个非危险操作，其余放入「更多」下拉菜单。手机端超过 1 项时仅显示「更多」。
+- 按当前行的 `VisibleWhen` 条件过滤后，首行依次展示已启用的编辑、详情、删除。自定义操作按声明顺序接排，当前行放不下时换行，危险操作保留红色标识。
+- 桌面端操作列最大宽度为 180px，每行最多 3 项，最多 2 行。空间不足时其余操作收入「更多」，手机端超过 1 项时仅显示「更多」。
 - 菜单仅列出当前行未展示的操作，不分组、不提供搜索或收藏。行操作的 `Group()` 和 `Favorite()` 配置不影响布局。
 
 ### 全局操作
@@ -435,28 +435,30 @@ func (p *ExamplePage) Hooks() *adminx.Hooks {
 
 ## 逻辑删除查询与恢复
 
-适用于主表使用可空时间列 `deleted_at` 的页面。默认关闭，按页面在 `Grid()` 中开启。
+按页面在 `Grid()` 中开启，默认关闭。主表优先使用 GoFrame 数据库配置的 `deletedAt` 字段，未配置时依次查找 `deleted_at`、`delete_at`。时间列以 `NULL` 表示未删除，整数时间戳以 `0` 表示未删除。
 
 ```go
 grid := adminx.NewGrid().WithTrashed().WithRestore()
 ```
 
-只需查看时省略 `WithRestore()`。查看要求页面查询权限，恢复还要求页面启用编辑并有修改权限。可以追加已有权限码或角色限制，同一方法的多个规则满足任一即可。
+只需查看时省略 `WithRestore()`。查看始终要求页面查询权限，`WithTrashed(...)` 可进一步限制可查看的权限或角色。恢复始终要求能查看已删除数据，和编辑按钮是否启用无关。`WithRestore()` 默认检查修改权限，显式传入的权限码或角色会替代默认修改权限检查。同一方法的多个规则满足任一即可。
 
 ```go
 grid.WithTrashed(adminx.Permission("sys:user:delete")).
     WithRestore(adminx.Roles("admin:administrator"))
 ```
 
-- 有权用户在筛选区选择「未删除」「已删除」「全部」，对应保留参数 `trashMode` 的 `normal`、`deleted`、`all`。默认和重置均为未删除。列表通过 `_deleted` 和 `_deletedAt` 展示状态及时间。
-- 已删除记录禁用勾选、行内编辑和常规行操作。恢复需确认，`PUT /{id}/restore` 检查读取与写入范围，仅清空主表删除时间。恢复不会重建关联记录，也不会执行普通编辑表单钩子。读写来源须对应同一业务记录。
-- 列表、统计及内置导出共用查询范围。自定义导出由处理器按 `ExportRequest.TrashMode` 构建查询。声明式 `LeftJoin` 支持普通表名和别名，关联表使用可空的 `deleted_at` 或 `delete_at`。通过 `Using` 或 `Scope` 手写的 Join 需显式限制关联表的删除状态。
+- 有权用户在筛选区选择「未删除」「已删除」「全部」，对应保留参数 `trashMode` 的 `normal`、`deleted`、`all`。默认和重置均为未删除。`Search(false)` 会隐藏筛选区域。列表通过 `_deleted` 和 `_deletedAt` 展示状态及时间。
+- 已删除记录禁用勾选、行内编辑和常规行操作。恢复需确认，`PUT /{id}/restore` 检查读取与写入范围，仅重置主表删除标记。恢复先在写库事务中锁定主表记录，再核对读取范围和删除值并执行条件更新。跨库读取无法共享写库事务。恢复不会重建关联记录，也不会执行普通编辑表单钩子。读写来源须对应同一业务记录。
+- 列表、统计及内置导出共用查询范围。自定义导出由处理器按 `ExportRequest.TrashMode` 构建查询。查询沿用 DAO 的模型和查询 Hook。声明式 Join、`Using` 或 `Scope` 中的关联表保留 GoFrame 生成的软删除条件，无法识别主表条件时拒绝查询。自定义查询应基于传入的模型追加条件，原始 SQL 或子查询内的软删除条件由业务自行保证。
+
+- 软删除查询和恢复需要明确数据库来源。自定义 DAO 除 `Ctx` 外应提供 `DB()` 或 `Group()`，也可在页面或查询上显式配置数据库组。无法确认时返回错误，普通查询不受影响。
 
 ## 数据源与权限
 
 - **默认 CRUD**：使用页面的 DAO/表；写入字段来自 `Form()`，忽略字段见 `Ignore`。
 - **自定义查询**：实现 `Query()` 返回 `adminx.NewQuery(dao).Alias("t").Select(...).LeftJoin(...).Group(...)`；可用 `Using(fn)` 自定义 GoFrame 查询模型，写入仍走页面 DAO。
-- **数据范围**：实现 `Scope(ctx, modelScope, model)`，`modelScope.Operation` 为 `adminx.ModelRead`/`adminx.ModelWrite`。实现 `Scope` 的页面，自定义行操作及批量操作执行前按写 DAO 的 `ModelWrite` 范围一次性检查目标主键；没有 `Scope` 的页面不额外查询。自定义 Handler 仍须在实际写入时保证数据权限与业务状态，预检查不替代事务内校验。页面操作、全局操作不受此预检查影响。
+- **数据范围**：实现 `Scope(ctx, modelScope, model)`，`modelScope.Operation` 为 `adminx.ModelRead`/`adminx.ModelWrite`。实现 `Scope` 或开启 `WithTrashed` 的页面，自定义行操作及批量操作执行前按写 DAO 的 `ModelWrite` 范围一次性检查目标主键并排除已删除记录。自定义 Handler 仍须在实际写入时保证数据权限与业务状态，预检查不替代事务内校验。页面操作、全局操作不受此预检查影响。
 - **字段权限**：`ViewAccess(rule)` 隐藏无权字段，`EditAccess`/`SetWriteAccess(rule)` 限制写入；同一 Grid 中通过 `From` 指向同一来源字段的列须满足该来源的查看及行内编辑权限；自动生成的详情继承同源 Grid 查看规则。规则用 `adminx.Permission("code")` 或 `adminx.Roles("admin:administrator")`。
 - **页面路由权限**：由 `Page.Permission()`（默认 `Key()`）决定，路由注册即带 RBAC；操作按钮还需各自的 `Access` 规则，未显式设置时默认 `权限前缀:按钮名`。
 

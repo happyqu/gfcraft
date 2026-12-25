@@ -21,7 +21,6 @@
       :default-table-sort="defaultTableSort"
       :grid-columns="gridColumns"
       :operation-visible="operationVisible"
-      :operation-column-width="operationColumnWidth"
       :operation-fixed="operationFixed"
       :pagination="pagination"
       :pagination-layout="paginationLayout"
@@ -213,7 +212,6 @@ const {
   externalFrameWidth,
   searchVisible,
   operationVisible,
-  operationColumnWidth,
   operationFixed,
   dialogTitle,
   defaultTableSort,

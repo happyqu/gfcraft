@@ -137,18 +137,6 @@ func (p *UserPage) Actions() *adminx.Actions {
 		Form(userPasswordForm(passwordPolicy)).
 		Handler(userChangePasswordAction)
 
-	actions.Row("delete", "删除").
-		Type(adminx.ActionType.Danger).
-		Access(adminx.Permission("sys:user:delete")).
-		Confirm("确认删除该用户？删除后该账号将无法继续登录。").
-		Handler(userDeleteAction)
-
-	actions.Batch("batchDelete", "批量删除").
-		Type(adminx.ActionType.Danger).
-		Access(adminx.Permission("sys:user:delete")).
-		Confirm("确认删除选中的用户？").
-		Handler(userBatchDeleteAction)
-
 	actions.Batch("batchDisable", "批量注销").
 		Type(adminx.ActionType.Warning).
 		Access(adminx.Permission("sys:user:update")).
@@ -278,25 +266,6 @@ func userChangePasswordAction(ctx context.Context, req *adminx.ActionRequest) (*
 		return nil, err
 	}
 	return &adminx.ActionResult{Message: "密码修改成功", RefreshGrid: true, CloseModal: true}, nil
-}
-
-func userDeleteAction(ctx context.Context, req *adminx.ActionRequest) (*adminx.ActionResult, error) {
-	if _, err := adminUser.Delete(ctx, &v1.UserDeleteReq{Id: req.ID}); err != nil {
-		return nil, err
-	}
-	return &adminx.ActionResult{Message: "用户删除成功", RefreshGrid: true}, nil
-}
-
-func userBatchDeleteAction(ctx context.Context, req *adminx.ActionRequest) (*adminx.ActionResult, error) {
-	succeeded, failures := 0, make([]string, 0)
-	for _, id := range req.IDs {
-		if _, err := adminUser.Delete(ctx, &v1.UserDeleteReq{Id: id}); err != nil {
-			failures = append(failures, fmt.Sprintf("%d: %v", id, err))
-			continue
-		}
-		succeeded++
-	}
-	return userBatchResult("删除", succeeded, failures), nil
 }
 
 func userBatchDisableAction(ctx context.Context, req *adminx.ActionRequest) (*adminx.ActionResult, error) {

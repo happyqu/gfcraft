@@ -56,10 +56,8 @@ func TestUserPageActions(t *testing.T) {
 	assertActionList(t, "行级", actions.RowActions, map[string]string{
 		"edit":           "sys:user:update",
 		"changePassword": "sys:user:update",
-		"delete":         "sys:user:delete",
 	})
 	assertActionList(t, "批量", actions.BatchActions, map[string]string{
-		"batchDelete":  "sys:user:delete",
 		"batchDisable": "sys:user:update",
 	})
 

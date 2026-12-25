@@ -87,9 +87,14 @@ func Mount(group *ghttp.RouterGroup, page pageconfig.Page) {
 			handler.Success("OK", res, request)
 		})
 		if grid := page.Grid(); grid != nil && grid.TrashEnabled && grid.RestoreEnabled {
-			r.PUT("/{id}/restore", rbac.ActionUpdate, handler.Wrap(func(ctx context.Context, req *engine.DetailInput) (*engine.UpdateOutput, error) {
-				return engine.RestoreRecord(ctx, page, req.ID)
-			}))
+			// 恢复可配置独立角色，具体规则由 RestoreRecord 和 Schema 共用。
+			group.Group("/", func(routes *ghttp.RouterGroup) {
+				routes.Middleware(middleware.LoginRequired)
+				routes.Middleware(middleware.OperationLog(page.Permission(), "restore"))
+				routes.PUT("/{id}/restore", handler.Wrap(func(ctx context.Context, req *engine.DetailInput) (*engine.UpdateOutput, error) {
+					return engine.RestoreRecord(ctx, page, req.ID)
+				}))
+			})
 		}
 		r.PUT("/{id}/inline", rbac.ActionUpdate, func(request *ghttp.Request) {
 			var req engine.InlineUpdateInput

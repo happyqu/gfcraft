@@ -15,7 +15,7 @@ const rowActions = [
 const result = ref('')
 const props = {
   schema: {key:'products', actions:{edit:true, detail:true, delete:true}, grid:{rowActions}},
-  tableData: rows, operationVisible:true, operationColumnWidth:240,
+  tableData: rows, operationVisible:true,
   isMobile: matchMedia('(max-width: 600px)').matches,
   pagination:{page:1, pageSize:10, total:3}, inlineEdit:{},
   getVisibleRowActions: row => row.id === 3 ? rowActions.filter(a => a.name !== 'stock') : rowActions.filter(a => row.id === 1 || a.name !== 'reset'),

@@ -41,7 +41,7 @@ func (g *Grid) WithTrashed(rules ...FieldAccess) *Grid {
 	return g
 }
 
-// WithRestore 允许有查询已删除数据及修改权限的用户恢复单条记录。
+// WithRestore 要求可查看已删除数据。未指定规则时使用页面修改权限。
 func (g *Grid) WithRestore(rules ...FieldAccess) *Grid {
 	g.RestoreEnabled, g.RestoreRules = true, rules
 	return g

@@ -66,6 +66,7 @@ function run(item) {
   display: flex;
   flex-direction: column;
   padding: 0;
+  max-height: calc(100vh - 20px);
   max-height: calc(100dvh - 20px);
   border: 1px solid var(--action-line);
   overflow: hidden;
@@ -77,7 +78,9 @@ function run(item) {
   max-width: none !important;
   margin: 0 !important;
   border-radius: 0 !important;
+  height: 100vh;
   height: 100dvh;
+  max-height: 100vh;
   max-height: 100dvh;
 }
 .gf-action-center .el-dialog__header { padding: 12px var(--gutter) 8px !important; }

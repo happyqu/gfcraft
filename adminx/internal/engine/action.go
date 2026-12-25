@@ -41,8 +41,13 @@ func ExecutePageAction(ctx context.Context, page pageconfig.Page, action *pageco
 
 // checkActionRecords does not replace atomic checks inside the business handler.
 func checkActionRecords(ctx context.Context, page pageconfig.Page, scope string, request pageconfig.ActionRequest) error {
-	if _, ok := page.(pageconfig.ScopePage); !ok {
+	if page == nil {
 		return nil
+	}
+	if _, scoped := page.(pageconfig.ScopePage); !scoped {
+		if grid := page.Grid(); grid == nil || !grid.TrashEnabled {
+			return nil
+		}
 	}
 	var ids []int
 	switch scope {

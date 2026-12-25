@@ -143,7 +143,7 @@ func prepareStream(ctx context.Context, page pageconfig.Page, req *dto.ListInput
 	if err != nil {
 		return nil, err
 	}
-	model, err := query.NewListModel(ctx, page, req.TrashMode)
+	model, _, err := query.NewListModel(ctx, page, req.TrashMode)
 	if err != nil {
 		return nil, err
 	}

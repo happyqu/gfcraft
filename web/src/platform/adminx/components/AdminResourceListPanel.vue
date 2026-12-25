@@ -10,6 +10,9 @@
           v-if="searchVisible"
           size="default"
           class="filter-btn"
+          aria-label="筛选"
+          :aria-expanded="isSearchExpanded"
+          :aria-controls="filterPanelId"
           @click="toggleSearchForm"
         >
           <el-icon><Filter /></el-icon>
@@ -81,7 +84,7 @@
       </div>
     </div>
 
-    <div v-if="isSearchExpanded && searchVisible" class="search-bar">
+    <div v-if="searchVisible" v-show="isSearchExpanded" :id="filterPanelId" class="search-bar">
       <div class="search-form-container">
         <el-radio-group v-if="schema?.filter?.scopes?.length" v-model="searchForm._scope" class="filter-scopes" aria-label="预设筛选" @change="handleSearch">
           <el-radio-button value="">全部</el-radio-button>
@@ -164,6 +167,17 @@
       >
         {{ action.label }}
       </el-button>
+    </div>
+
+    <div v-if="operationVisible || showTrash" class="operation-measure" aria-hidden="true" inert>
+      <div ref="measureRef" class="operation-actions">
+        <span v-for="item in catalog" :key="item.name" :data-action="item.name" class="el-button el-button--small">{{ item.label }}</span>
+        <span data-action="more" class="el-button el-button--small row-more">更多<el-icon><ArrowDown /></el-icon></span>
+        <span data-action="trash" class="operation-line">
+          <el-tag type="danger" size="small">已删除</el-tag>
+          <span v-if="schema?.grid?.trash?.restore" class="el-button el-button--primary is-link">恢复</span>
+        </span>
+      </div>
     </div>
 
     <el-table
@@ -397,7 +411,7 @@
       <el-table-column
         v-if="operationVisible || showTrash"
         label="操作"
-        :width="showTrash ? Math.max(150, Number(operationColumnWidth) || 0) : operationColumnWidth"
+        :width="operationColumnWidth"
         :fixed="effectiveOperationFixed"
         class-name="admin-resource-operation-cell"
       >
@@ -412,47 +426,49 @@
             >恢复</el-button>
           </div>
           <div v-else class="operation-actions">
-            <template v-for="item in rowLayouts.get(row).inline" :key="item.name">
-              <a
-                v-if="item.action && !item.action.confirm && isBlankLinkAction(item.action)"
-                class="el-button el-button--small is-plain"
-                :class="item.kind === 'detail' ? undefined : `el-button--${item.type}`"
-                :title="item.label"
-                :href="buildExternalLinkUrl(item.action, row)"
-                target="_blank"
-                rel="noopener noreferrer"
-              ><span>{{ item.label }}</span></a>
-              <button
-                v-else
-                type="button"
-                class="el-button el-button--small is-plain"
-                :class="item.kind === 'detail' ? undefined : `el-button--${item.type}`"
-                :title="item.label"
-                :disabled="rowBusy(item, row)"
-                :aria-busy="rowBusy(item, row)"
-                @click="executeRow(item, row)"
-              >
-                <span>{{ item.label }}</span>
-                <el-icon v-if="rowBusy(item, row)" class="list-loading-icon operation-spinner" aria-hidden="true"><Loading /></el-icon>
-              </button>
-            </template>
-            <el-dropdown popper-class="gf-action-menu" :show-arrow="false" v-if="rowLayouts.get(row).more.length" :key="row.id"
-              trigger="click" placement="bottom-end" :max-height="360">
-              <button type="button" class="el-button el-button--small row-more"
-                @keydown.esc="closeRowMenu">
-                更多<el-icon><ArrowDown /></el-icon>
-              </button>
-              <template #dropdown>
-                <el-dropdown-menu class="row-action-menu">
-                  <el-dropdown-item v-for="item in rowLayouts.get(row).more" :key="item.name"
-                    :disabled="rowBusy(item, row)" @click="executeRow(item, row)">
-                    <span :class="{ 'row-danger': item.type === 'danger' }">{{ item.label }}</span>
-                    <el-icon v-if="rowBusy(item, row)" class="list-loading-icon"><Loading /></el-icon>
-                  </el-dropdown-item>
-                </el-dropdown-menu>
+            <div v-for="(line, index) in rowLayouts.get(row)" :key="index" class="operation-line">
+              <template v-for="item in line.inline" :key="item.name">
+                <a
+                  v-if="item.action && !item.action.confirm && isBlankLinkAction(item.action)"
+                  class="el-button el-button--small is-plain"
+                  :class="item.kind === 'detail' ? undefined : `el-button--${item.type}`"
+                  :title="item.label"
+                  :href="buildExternalLinkUrl(item.action, row)"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                ><span>{{ item.label }}</span></a>
+                <button
+                  v-else
+                  type="button"
+                  class="el-button el-button--small is-plain"
+                  :class="item.kind === 'detail' ? undefined : `el-button--${item.type}`"
+                  :title="item.label"
+                  :disabled="rowBusy(item, row)"
+                  :aria-busy="rowBusy(item, row)"
+                  @click="executeRow(item, row)"
+                >
+                  <span>{{ item.label }}</span>
+                  <el-icon v-if="rowBusy(item, row)" class="list-loading-icon operation-spinner" aria-hidden="true"><Loading /></el-icon>
+                </button>
               </template>
-            </el-dropdown>
-            <span v-else-if="!rowLayouts.get(row).inline.length">—</span>
+              <el-dropdown popper-class="gf-action-menu" :show-arrow="true" v-if="line.more.length" :key="row.id"
+                trigger="click" placement="bottom-end" :max-height="360">
+                <button type="button" class="el-button el-button--small row-more"
+                  @keydown.esc="closeRowMenu">
+                  更多<el-icon><ArrowDown /></el-icon>
+                </button>
+                <template #dropdown>
+                  <el-dropdown-menu class="row-action-menu">
+                    <el-dropdown-item v-for="item in line.more" :key="item.name"
+                      :disabled="rowBusy(item, row)" @click="executeRow(item, row)">
+                      <span :class="{ 'row-danger': item.type === 'danger' }">{{ item.label }}</span>
+                      <el-icon v-if="rowBusy(item, row)" class="list-loading-icon"><Loading /></el-icon>
+                    </el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+            </div>
+            <span v-if="!rowLayouts.get(row).length">—</span>
           </div>
         </template>
       </el-table-column>
@@ -492,6 +508,7 @@ import {
   normalizeSubmitValue
 } from '../utils/admin-resource-utils'
 
+const filterPanelId = useId()
 const pageHeader = ref(null)
 const toolbarWidth = ref(0)
 watch(pageHeader, (element, _, onCleanup) => {
@@ -546,10 +563,6 @@ const props = defineProps({
     default: () => []
   },
   operationVisible: Boolean,
-  operationColumnWidth: {
-    type: Number,
-    default: 198
-  },
   operationFixed: {
     type: [String, Boolean],
     default: 'right'
@@ -612,16 +625,14 @@ const props = defineProps({
 
 const emit = defineEmits(['update:visibleColumnFields'])
 
-const { busy: rowBusy, execute: executeRow, layout } = useRowActionCenter(props)
+const {
+  busy: rowBusy, execute: executeRow, catalog, measureRef, rowLayouts, operationColumnWidth, deletedOnly, showTrash
+} = useRowActionCenter(props)
 // Before focus moves into the dropdown, Escape still targets its trigger.
 function closeRowMenu(event) {
   const trigger = event.currentTarget
   if (trigger.getAttribute('aria-expanded') === 'true') trigger.click()
 }
-
-const deletedOnly = computed(() => props.schema?.grid?.trash?.enabled && props.searchForm.trashMode === 'deleted')
-const showTrash = computed(() => deletedOnly.value || (props.schema?.grid?.trash?.enabled && props.searchForm.trashMode === 'all'))
-const rowLayouts = computed(() => new Map(props.tableData.map(row => [row, layout(row)])))
 
 let inlineCell
 const blurSave = shallowRef(null)
@@ -1173,10 +1184,35 @@ const tableRef = ref(null)
   word-break: normal;
 }
 
-:deep(.el-table--border::after),
-:deep(.el-table--border::before),
-:deep(.el-table__inner-wrapper::before) {
-  background-color: @border-light;
+// 用同一条圆角边框包住表头和表体，避免分段描边在圆角处断开。
+.admin-resource-table {
+  box-sizing: border-box;
+  border: 1px solid var(--admin-border, var(--el-table-border-color));
+
+  &::before,
+  :deep(> .el-table__inner-wrapper::before) {
+    display: none;
+  }
+
+  // 横向滚动条是绝对定位的，仅在溢出时为它留出独立区域。
+  &.el-table--scrollable-x {
+    --scroll-thumb-height: 6px;
+    --scroll-track-gap: 4px;
+  }
+
+  &.el-table--scrollable-x :deep(.el-table__body-wrapper .el-scrollbar__view) {
+    padding-bottom: calc(var(--scroll-thumb-height) + 2 * var(--scroll-track-gap));
+    background: var(--el-fill-color-lighter);
+  }
+
+  &.el-table--scrollable-x :deep(.el-table__body-wrapper .el-scrollbar__bar.is-horizontal) {
+    height: var(--scroll-thumb-height);
+    bottom: var(--scroll-track-gap);
+  }
+
+  &:not(.el-table--scrollable-x) :deep(.el-table__body > tbody > tr:last-child > td.el-table__cell) {
+    border-bottom: 0 !important;
+  }
 }
 
 .inline-cell {
@@ -1352,15 +1388,36 @@ const tableRef = ref(null)
   }
 }
 
+.admin-resource-list-card {
+  --action-gap: 6px;
+  --action-padding: 12px;
+}
+
+.operation-measure {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+
+  .operation-actions {
+    width: max-content;
+    flex-wrap: nowrap;
+    padding-inline: var(--action-padding);
+  }
+
+  .operation-line { width: max-content; }
+}
+
 .operation-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--action-gap);
   width: 100%;
 
   :deep(.el-button) {
-    flex: 0 0 auto;
+    flex: 0 1 auto;
     margin-left: 0;
     max-width: 100%;
     min-width: 0;
@@ -1387,7 +1444,21 @@ const tableRef = ref(null)
   }
 }
 
-.operation-actions > button[aria-busy='true'] {
+.operation-line {
+  display: flex;
+  align-items: center;
+  gap: var(--action-gap);
+  width: 100%;
+  min-width: 0;
+
+  :deep(.el-button > span) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.operation-line > button[aria-busy='true'] {
   position: relative;
 
   > span {
@@ -1400,6 +1471,7 @@ const tableRef = ref(null)
 }
 
 :deep(.admin-resource-operation-cell .cell) {
+  padding-inline: var(--action-padding);
   overflow: visible;
   white-space: normal;
 }

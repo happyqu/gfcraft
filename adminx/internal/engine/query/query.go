@@ -24,8 +24,13 @@ func NewModel(ctx context.Context, page pageconfig.Page) (*gdb.Model, error) {
 	if err != nil {
 		return nil, err
 	}
+	return applyReadScope(ctx, page, configured, resolved, model)
+}
+
+func applyReadScope(ctx context.Context, page pageconfig.Page, configured *pageconfig.Query, resolved pageconfig.QuerySource, model *gdb.Model) (*gdb.Model, error) {
 	model = applySource(model, configured)
 	if configured != nil && configured.UsingValue != nil {
+		var err error
 		model, err = configured.UsingValue(ctx, model)
 		if err != nil {
 			return nil, err
