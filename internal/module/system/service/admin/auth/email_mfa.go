@@ -214,3 +214,16 @@ func (purpose codePurpose) deliverCode(ctx context.Context, c emailConfig, to, c
 	}
 	return w.Close()
 }
+
+func maskEmail(address string) string {
+	local, domain, ok := strings.Cut(strings.TrimSpace(address), "@")
+	if !ok || local == "" || domain == "" || strings.Contains(domain, "@") {
+		return ""
+	}
+	chars := []rune(local)
+	prefix := ""
+	if len(chars) > 1 {
+		prefix = string(chars[0])
+	}
+	return prefix + "***@" + domain
+}

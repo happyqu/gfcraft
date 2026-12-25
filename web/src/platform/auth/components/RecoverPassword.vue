@@ -1,13 +1,13 @@
 <template>
-  <el-form label-width="80px" @submit.prevent="submit(false)">
+  <el-form label-position="left" @submit.prevent="submit(false)">
     <el-form-item label="用户名">
-      <el-input v-model.trim="form.username" autocomplete="username" placeholder="请输入用户名" />
+      <el-input v-model.trim="form.username" :prefix-icon="User" autocomplete="username" placeholder="请输入用户名" />
     </el-form-item>
     <el-form-item label="邮箱">
-      <el-input v-model.trim="form.email" autocomplete="email" placeholder="请输入绑定邮箱" />
+      <el-input v-model.trim="form.email" :prefix-icon="Message" autocomplete="email" placeholder="请输入绑定邮箱" />
     </el-form-item>
     <el-form-item label="验证码">
-      <el-input v-model.trim="form.emailCode" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="6 位验证码">
+      <el-input v-model.trim="form.emailCode" maxlength="6" inputmode="numeric" :prefix-icon="Key" autocomplete="one-time-code" placeholder="6 位验证码">
         <template #append>
           <el-button :disabled="busy || remaining > 0" @click="submit(true)">
             {{ remaining ? remaining + ' 秒' : '发送验证码' }}
@@ -16,20 +16,21 @@
       </el-input>
     </el-form-item>
     <el-form-item label="新密码">
-      <el-input v-model="form.newPassword" type="password" autocomplete="new-password" show-password />
+      <el-input v-model="form.newPassword" placeholder="请输入新密码" type="password" :prefix-icon="Lock" autocomplete="new-password" show-password />
       <PasswordPolicyHelp :help="policy?.help" />
     </el-form-item>
     <el-form-item label="确认密码">
-      <el-input v-model="confirmation" type="password" autocomplete="new-password" show-password />
+      <el-input v-model="confirmation" placeholder="请再次输入新密码" type="password" :prefix-icon="Lock" autocomplete="new-password" show-password />
     </el-form-item>
-    <el-form-item>
+    <el-form-item label-width="0">
       <el-button type="primary" native-type="submit" :loading="busy">重置密码</el-button>
-      <el-button :disabled="busy" @click="emit('back')">返回登录</el-button>
     </el-form-item>
+    <el-button link type="primary" :disabled="busy" @click="emit('back')">返回登录</el-button>
   </el-form>
 </template>
 
 <script setup>
+import { User, Lock, Key, Message } from '@element-plus/icons-vue'
 import { onUnmounted, reactive, ref } from 'vue'
 import { ElButton } from 'element-plus/es/components/button/index'
 import { ElForm, ElFormItem } from 'element-plus/es/components/form/index'

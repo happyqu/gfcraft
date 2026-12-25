@@ -19,7 +19,7 @@
     >
       <el-form-item label="用户名" prop="username">
         <el-input
-          v-model="form.username"
+          v-model="form.username" :readonly="loading"
           autocomplete="username"
           placeholder="请输入用户名"
           :prefix-icon="User"
@@ -40,9 +40,14 @@
       <el-form-item v-if="mfaRequired" label="验证码">
         <el-input v-model="emailCode" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="6 位邮箱验证码">
           <template #append>
-            <el-button :disabled="loading" @click="resendCode">重新发送</el-button>
+            <el-button :disabled="loading || remaining > 0" @click="resendCode">
+                {{ remaining ? remaining + ' 秒后重发' : '重新发送' }}
+              </el-button>
           </template>
         </el-input>
+          <small role="status" style="overflow-wrap: anywhere; line-height: 1.6; margin-top: 6px; color: #596781">
+            验证码已发送至 {{ maskedEmail }}，5 分钟内有效
+          </small>
       </el-form-item>
     </el-form>
 
@@ -64,6 +69,7 @@ import { ElForm, ElFormItem } from 'element-plus/es/components/form/index'
 import { ElInput } from 'element-plus/es/components/input/index'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { Lock, User } from '@element-plus/icons-vue'
+import { useLoginCode } from '../useLoginCode'
 import RequiredPasswordChange from '../components/RequiredPasswordChange.vue'
 import { login } from '@/platform/auth/api/auth'
 import { useTabsStore } from '@/platform/navigation/stores/tabs'
@@ -77,18 +83,19 @@ const visible = defineModel({ type: Boolean, required: true })
 const loading = ref(false)
 const changeRequired = ref(false)
 const changeForm = ref()
-const mfaRequired = ref(false)
-const emailCode = ref('')
 
 function resendCode() {
-  emailCode.value = ''
-  handleLogin(true)
+  if (loading.value || remaining.value) return
+  return handleLogin(true)
 }
 
 const form = reactive({
   username: '',
   password: ''
 })
+
+const { mfaRequired, emailCode, maskedEmail, remaining, resetCode, codeSent } =
+  useLoginCode(() => form.username)
 
 const rules = {
   username: [
@@ -112,8 +119,7 @@ function readStoredUsername() {
 watch(visible, opened => {
   if (!opened) return
   changeRequired.value = false
-  mfaRequired.value = false
-  emailCode.value = ''
+  resetCode()
   form.username = form.username || readStoredUsername()
   form.password = ''
 }, { immediate: true })
@@ -124,6 +130,9 @@ async function handleLogin(resend = false) {
   try {
     const valid = await formRef.value.validate().catch(() => false)
     if (!valid) return
+    if (mfaRequired.value && !resend && !/^[0-9]{6}$/.test(emailCode.value)) {
+      return ElMessage.warning('请输入 6 位邮箱验证码')
+    }
     const newPassword = changeRequired.value && resend !== true
       ? changeForm.value.readPassword(form.password)
       : undefined
@@ -131,13 +140,11 @@ async function handleLogin(resend = false) {
       ...(newPassword && { newPassword }),
       username: form.username,
       password: form.password,
-      ...(emailCode.value && { emailCode: emailCode.value })
+      ...(!resend && emailCode.value && { emailCode: emailCode.value })
     })
     changeRequired.value = !!response.passwordChangeRequired
     if (response.mfaRequired) {
-      mfaRequired.value = true
-      emailCode.value = ''
-      ElMessage.success('验证码已发送至绑定邮箱，5 分钟内有效，1 分钟后可重新发送')
+      if (resend || !emailCode.value) codeSent(response.maskedEmail)
       return
     }
 

@@ -171,3 +171,16 @@ adminx:
 		t.Fatal("missing code accepted")
 	}
 }
+
+func TestMaskEmail(t *testing.T) {
+	for input, want := range map[string]string{
+		" alice@example.com ": "a***@example.com",
+		"a@example.com":       "***@example.com",
+		"用户@example.com":      "用***@example.com",
+		"invalid":             "",
+	} {
+		if got := maskEmail(input); got != want {
+			t.Errorf("maskEmail(%q) = %q, want %q", input, got, want)
+		}
+	}
+}

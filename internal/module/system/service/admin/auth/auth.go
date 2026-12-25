@@ -107,7 +107,7 @@ func login(ctx context.Context, req *v1.LoginReq) (res *v1.LoginRes, err error) 
 			if err := loginCode.send(ctx, account, settings.EmailMFA); err != nil {
 				return nil, err
 			}
-			return &v1.LoginRes{MFARequired: true, PasswordChangeRequired: changeRequired}, nil
+			return &v1.LoginRes{MFARequired: true, MaskedEmail: maskEmail(account.Email()), PasswordChangeRequired: changeRequired}, nil
 		}
 		if changeRequired && req.NewPassword == "" {
 			return &v1.LoginRes{MFARequired: true, PasswordChangeRequired: true}, nil

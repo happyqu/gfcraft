@@ -1,3 +1,5 @@
+import { effectScope, nextTick, ref as vueRef } from 'vue'
+import { useLoginCode } from '../src/platform/auth/useLoginCode.js'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
@@ -127,7 +129,7 @@ for (const [file, formRefName, formName] of [
     let validate = () => validation.promise
     const isDialog = formRefName === 'formRef'
     const state = {
-      ...quiet, loading, visible: ref(true), route: { path: '/' }, tabsStore: { refreshPage() {} },
+      ...quiet, loading, changeRequired: ref(false), mfaRequired: ref(false), emailCode: ref(''), visible: ref(true), route: { path: '/' }, tabsStore: { refreshPage() {} },
       [formRefName]: ref({ validate: () => validate() }), [formName]: { username: 'test', password: 'fixture' },
       router: { push() {} }, localStorage: { setItem() {} },
       login: async data => { calls.push(data); return { token: 'fixture', userInfo: {} } }
@@ -158,4 +160,58 @@ test('外链页只接收当前 iframe 的同源消息', async () => {
   assert.equal(isTrustedFrameMessage(message), true)
   assert.equal(isTrustedFrameMessage({ ...message, source: {} }), false)
   assert.equal(isTrustedFrameMessage({ ...message, origin: 'https://elsewhere.example.test' }), false)
+})
+
+test('切换账号恢复各自的验证码有效期，重发失败保留原状态', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'] })
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const username = vueRef('alice')
+  const code = scope.run(() => useLoginCode(() => username.value))
+  code.codeSent('a***@example.com')
+  code.emailCode.value = '123456'
+  t.mock.timers.tick(15000)
+  username.value = 'bob'
+  await nextTick()
+  assert.equal(code.mfaRequired.value, false)
+  assert.equal(code.emailCode.value, '')
+  assert.equal(code.maskedEmail.value, '')
+  code.codeSent('b***@example.com')
+  t.mock.timers.tick(5000)
+  username.value = 'alice'
+  await nextTick()
+  assert.equal(code.mfaRequired.value, true)
+  assert.equal(code.maskedEmail.value, 'a***@example.com')
+  assert.equal(code.remaining.value, 40)
+  assert.equal(code.emailCode.value, '')
+
+  let calls = 0
+  const { resendCode } = await viewHandlers('platform/auth/views/Login.vue', ['resendCode', 'handleLogin'], {
+    ...quiet, ...code, loginFormRef: ref({ validate: async () => true }),
+    loginForm: { username: 'alice', password: 'fixture' }, changeRequired: ref(false), loading: ref(false),
+    login: async () => {
+      if (++calls === 1) throw new Error('发送失败')
+      return { mfaRequired: true, maskedEmail: 'a***@example.com' }
+    }
+  })
+  await resendCode()
+  assert.equal(calls, 0)
+  t.mock.timers.tick(40000)
+  await resendCode()
+  assert.equal(calls, 1)
+  assert.equal(code.remaining.value, 0)
+  assert.equal(code.mfaRequired.value, true)
+  await resendCode()
+  assert.equal(code.remaining.value, 60)
+  t.mock.timers.tick(250000)
+  username.value = 'bob'
+  await nextTick()
+  assert.equal(code.mfaRequired.value, true)
+  assert.equal(code.remaining.value, 0)
+  t.mock.timers.tick(6000)
+  username.value = 'alice'
+  await nextTick()
+  username.value = 'bob'
+  await nextTick()
+  assert.equal(code.mfaRequired.value, false)
 })

@@ -11,6 +11,7 @@ type LoginReq struct {
 }
 
 type LoginRes struct {
+	MaskedEmail            string      `json:"maskedEmail,omitempty"`
 	PasswordChangeRequired bool        `json:"passwordChangeRequired,omitempty"`
 	MFARequired            bool        `json:"mfaRequired,omitempty"`
 	Token                  string      `json:"token,omitempty"`
