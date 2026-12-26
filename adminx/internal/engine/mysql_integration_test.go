@@ -731,3 +731,53 @@ func TestMySQLDirtyUpdateWritesOnlyChangedColumnsAndChildren(t *testing.T) {
 	}
 	assertWrites("parents", 2)
 }
+
+type dirtyTimestampPage struct{ *integrationPage }
+
+func (p *dirtyTimestampPage) Form() *pageconfig.Form {
+	configured := p.integrationPage.Form()
+	configured.Hidden("updated_at").OptimisticLock()
+	return configured
+}
+
+func TestMySQLDirtyRelationAdvancesTimestampLock(t *testing.T) {
+	db, _ := integrationDatabases(t)
+	ctx := context.Background()
+	mustExec(t, db, "ALTER TABLE parents ADD COLUMN updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP")
+	mustExec(t, db, "INSERT INTO parents(id,name) VALUES(1,'parent')")
+	mustExec(t, db, "INSERT INTO items(id,name,parent_id) VALUES(1,'old',1)")
+	p := &dirtyTimestampPage{fixturePage(db)}
+	token := func() string {
+		t.Helper()
+		value, err := db.Model("parents").WherePri(1).Value("updated_at")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value.String()
+	}
+	save := func(name, lock string) error {
+		input := UpdateInput{"updatedAt": lock, "items": []any{map[string]any{"id": 1, "name": name}}}
+		_, err := Update(ctx, p, &input, 1)
+		return err
+	}
+	before := token()
+	if err := save("old", before); err != nil || token() != before {
+		t.Fatalf("unchanged child advanced token: %v", err)
+	}
+	if err := save("new", before); err != nil {
+		t.Fatal(err)
+	}
+	after := token()
+	if after <= before {
+		t.Fatalf("token did not advance: %q -> %q", before, after)
+	}
+	if err := save("stale", before); err == nil {
+		t.Fatal("stale relation edit succeeded")
+	}
+	if got := dbNameValue(t, db, "items", 1); got != "new" {
+		t.Fatalf("stale edit overwrote child: %q", got)
+	}
+	if err := save("next", after); err != nil || token() <= after {
+		t.Fatalf("second save did not advance token: %v", err)
+	}
+}

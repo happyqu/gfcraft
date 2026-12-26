@@ -3,6 +3,8 @@ package form
 import (
 	"context"
 	"fmt"
+	"time"
+
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/util/gconv"
 	"github.com/happyqu/gfcraft/adminx/internal/engine/source"
@@ -62,4 +64,33 @@ func OptimisticLockStillMatches(ctx context.Context, tx gdb.TX, page pageconfig.
 		return false, err
 	}
 	return count > 0, nil
+}
+
+// AdvanceUpdatedAtLock advances the conventional timestamp token on actual writes.
+// Do not change business-state locks (for example status). A DATETIME(0) token
+// must also advance for multiple saves during the same second.
+func AdvanceUpdatedAtLock(configured *pageconfig.Form, row gdb.Record, data gdb.Map) error {
+	if configured == nil {
+		return nil
+	}
+	for _, field := range configured.Fields {
+		if !field.OptimisticLockValue || pageconfig.FieldColumn(field.Field) != "updated_at" {
+			continue
+		}
+		stored := row["updated_at"]
+		if stored == nil || stored.IsNil() {
+			return exception.Error("缺少有效的更新时间乐观锁值")
+		}
+		previous := gconv.Time(stored.Val())
+		if previous.IsZero() {
+			return exception.Error("更新时间乐观锁值不是有效时间")
+		}
+		next := time.Now().In(previous.Location()).Truncate(time.Second)
+		if !next.After(previous) {
+			next = previous.Truncate(time.Second).Add(time.Second)
+		}
+		data["updated_at"] = next.Format("2006-01-02 15:04:05")
+		break
+	}
+	return nil
 }

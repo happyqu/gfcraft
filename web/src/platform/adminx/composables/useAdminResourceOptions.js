@@ -17,6 +17,7 @@ export function useAdminResourceOptions({ baseUrl, selectOptions, selectLoading,
   }
 
   const loadSelectOptionFields = async (fields, model, scope, options = {}) => {
+    syncStaticDependentOptions(fields, model, options.preserveValue)
     await Promise.all(fields.filter(isTableOptionField).map(field => loadSelectOptions(field, model, scope, '', options)))
   }
 
@@ -97,19 +98,18 @@ export function useAdminResourceOptions({ baseUrl, selectOptions, selectLoading,
     .map(field => `${field.field}:${model[getDependsOnField(field)] ?? ''}`)
     .join('|')
 
-  const refreshDependentOptions = async (fields, model, scope) => {
+  const refreshDependentOptions = async (fields, model, scope, options = {}) => {
     const dependentFields = fields.filter(field => getDependsOnField(field))
-    syncStaticDependentOptions(dependentFields, model)
-    await loadSelectOptionFields(dependentFields, model, scope)
+    await loadSelectOptionFields(dependentFields, model, scope, options)
   }
 
-  const syncStaticDependentOptions = (fields, model) => {
+  const syncStaticDependentOptions = (fields, model, preserveValue = false) => {
     fields
       .filter(field => field.props?.dependsOptions)
       .forEach(field => {
         const options = getFieldOptions(field, model, 'static')
         if (hasValue(model[field.field])) {
-          normalizeSelectedValue(field, model, options)
+          normalizeSelectedValue(field, model, options, preserveValue)
         }
       })
   }
