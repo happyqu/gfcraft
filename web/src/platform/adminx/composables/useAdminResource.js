@@ -436,8 +436,13 @@ export function useAdminResource(props) {
   )
   watch(
     () => dependencySignature(formFields.value, formModel),
-    async () => {
-      await refreshDependentOptions(formFields.value, formModel, 'form')
+    async (signature) => {
+      if (formLoading.value || !dialogVisible.value) return
+      const id = editingId.value, url = baseUrl.value, pageSchema = schema.value
+      await refreshDependentOptions(formFields.value, formModel, 'form', {
+        isCurrent: () => !formLoading.value && dialogVisible.value && editingId.value === id &&
+          baseUrl.value === url && schema.value === pageSchema && dependencySignature(formFields.value, formModel) === signature
+      })
     }
   )
   watch(

@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   createAdminxRecord,
@@ -155,6 +155,7 @@ export function useAdminResourceForm({
       formReady = true
       dialogVisible.value = true
     } finally {
+      await nextTick()
       if (isCurrent()) formLoading.value = false
     }
   }
@@ -190,6 +191,9 @@ export function useAdminResourceForm({
       await loadSelectOptionFields(formFields.value, nextModel, 'form', { preserveValue: true, isCurrent })
       if (!isCurrent()) return
       Object.assign(formModel, nextModel)
+      // Keep dependency watchers paused until Vue has flushed initialization.
+      await nextTick()
+      if (!isCurrent()) return
       editBaseline = snapshotEditPayload(buildEditPayload(formFields.value, formModel))
       formReady = true
       dialogVisible.value = true
@@ -201,6 +205,7 @@ export function useAdminResourceForm({
       console.error('加载详情失败:', error)
       ElMessage.error('加载详情失败')
     } finally {
+      await nextTick()
       if (isCurrent()) formLoading.value = false
     }
   }
@@ -355,12 +360,10 @@ export function useAdminResourceForm({
           dialogVisible.value = false
           return
         }
-        const nextBaseline = snapshotEditPayload(payload)
         const resolved = await resolveBase64Images(patch, `${url}/upload`)
         if (generation !== formGeneration) return
         response = await updateAdminxRecord(url, id, projectStorageSubmitValue(resolved))
         if (generation !== formGeneration) return
-        editBaseline = nextBaseline
         successMessage = '更新成功'
       }
       if (generation !== formGeneration) return
@@ -371,8 +374,12 @@ export function useAdminResourceForm({
       }
       if (response?.closeModal !== false) {
         dialogVisible.value = false
+      } else if (mode === 'edit') {
+        // Hooks and optimistic lock values may differ from the submitted payload.
+        // A failed refresh leaves the form unready rather than using a stale token.
+        await handleEdit({ id })
       }
-      if (response?.refreshGrid !== false) {
+      if (response?.refreshGrid !== false && baseUrl.value === url && editingId.value === id) {
         loadList()
       }
     } catch (error) {

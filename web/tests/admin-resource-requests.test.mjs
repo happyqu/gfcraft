@@ -177,7 +177,7 @@ async function loadComposable(filename, api, globals = {}, overrides = {}) {
     '@/platform/adminx/api/adminx': { batchDeleteAdminxRecords: assert.fail, deleteAdminxRecord: assert.fail, restoreAdminxRecord: assert.fail, ...api },
     '@/common/http/request': { isAuthExpiredError: () => false, default() {} },
     'element-plus': { ElMessage: { success() {}, error() {} }, ElMessageBox: {} },
-    'vue': { ref, computed: getter => ({ get value() { return getter() } }) },
+    'vue': { ref, nextTick: async () => {}, computed: getter => ({ get value() { return getter() } }) },
     ...overrides
   }
   async function load(path) {
@@ -1101,15 +1101,17 @@ test('AdminX iframe actions require the currently displayed frame and matching o
 
 test('CRUD edit submits only normalized changed values and original optimistic lock', async () => {
   const calls = []
+  let record = {
+    name: 'saved', status: 1, updatedAt: 'token', quota: 5,
+    cover: { ref: 'local://a.png', url: '/a.png' },
+    items: [{ id: 1, title: 'child' }], metadata: { a: 1, b: 2 },
+    startAt: '2026-12-01', endAt: '2026-12-03'
+  }
   const { useAdminResourceForm } = await loadComposable('useAdminResourceForm.js', {
-    getAdminxDetail: async () => ({
-      name: 'saved', status: 1, updatedAt: 'token', quota: 5,
-      cover: { ref: 'local://a.png', url: '/a.png' },
-      items: [{ id: 1, title: 'child' }], metadata: { a: 1, b: 2 },
-      startAt: '2026-12-01', endAt: '2026-12-03'
-    }),
+    getAdminxDetail: async () => JSON.parse(JSON.stringify(record)),
     updateAdminxRecord: async (_url, id, payload) => {
       calls.push({ id, payload: JSON.parse(JSON.stringify(payload)) })
+      record = { ...record, ...payload, name: payload.name.toUpperCase(), updatedAt: 'token-' + calls.length }
       return { closeModal: false, refreshGrid: false }
     },
     createAdminxRecord() {}, runAdminxAction() {}
@@ -1144,8 +1146,28 @@ test('CRUD edit submits only normalized changed values and original optimistic l
   assert.deepEqual(calls, [{
     id: 1, payload: { name: 'changed', status: 0, items: [{ id: 1, title: '' }], endAt: '', updatedAt: 'token' }
   }])
+  assert.equal(fixture.formModel.name, 'CHANGED')
+  assert.equal(fixture.formModel.updatedAt, 'token-1')
+  fixture.formModel.name = 'again'
   await form.handleSubmit()
-  assert.equal(calls.length, 1)
+  assert.deepEqual(calls[1], { id: 1, payload: { name: 'again', updatedAt: 'token-1' } })
+  await form.handleSubmit()
+  assert.equal(calls.length, 2)
+})
+
+test('edit option initialization preserves a saved dependent value', async () => {
+  const { useAdminResourceOptions } = await loadComposable('useAdminResourceOptions.js', {})
+  const options = useAdminResourceOptions({ baseUrl: ref('/resource'), selectOptions: {}, selectLoading: {}, selectSearchTimers: {} })
+  const fields = [{ field: 'child', type: 'select', props: { dependsOn: { field: 'parent' }, dependsOptions: { 1: [{ value: 2 }] } } }]
+  const model = { parent: 1, child: 3 }
+  await options.loadSelectOptionFields(fields, model, 'form', { preserveValue: true })
+  assert.equal(model.child, 3)
+  model.child = '2'
+  await options.loadSelectOptionFields(fields, model, 'form', { preserveValue: true })
+  assert.equal(model.child, 2)
+  model.parent = 4
+  await options.refreshDependentOptions(fields, model, 'form')
+  assert.equal(model.child, '')
 })
 
 test('CRUD create still sends the complete form', async () => {
