@@ -15,10 +15,11 @@ import (
 )
 
 // SaveHasMany 保存一对多关联子表数据。
-func SaveHasMany(ctx context.Context, tx gdb.TX, page pageconfig.Page, parentID int, formData map[string]any) error {
+func SaveHasMany(ctx context.Context, tx gdb.TX, page pageconfig.Page, parentID int, formData map[string]any) (bool, error) {
+	changed := false
 	configured := page.Form()
 	if configured == nil {
-		return nil
+		return changed, nil
 	}
 	for _, field := range configured.Fields {
 		if field.Type != pageconfig.FormFieldHasMany {
@@ -39,28 +40,28 @@ func SaveHasMany(ctx context.Context, tx gdb.TX, page pageconfig.Page, parentID 
 		}
 		children, err := form.NestedObjectList(field, raw)
 		if err != nil {
-			return err
+			return false, err
 		}
 		childKeys := relationChildKeys(field.Props["childKey"])
 		if err := validateSubmittedChildKeys(children, childKeys); err != nil {
-			return err
+			return false, err
 		}
 		cleaned, err := form.CleanNestedValue(ctx, field, raw)
 		if err != nil {
-			return err
+			return false, err
 		}
 		foreignValue, err := relationForeignKey(ctx, tx, page, parentID, field)
 		if err != nil {
-			return err
+			return false, err
 		}
 		childModel, err := source.RelationTableModel(ctx, tx, page, childTable, pageconfig.ModelWrite)
 		if err != nil {
-			return err
+			return false, err
 		}
 
 		existing, err := childModel.Clone().Where(foreignKey, foreignValue).LockUpdate().All()
 		if err != nil {
-			return err
+			return false, err
 		}
 		existingByKey := map[string]gdb.Record{}
 		existingIDs := map[int]bool{}
@@ -68,7 +69,7 @@ func SaveHasMany(ctx context.Context, tx gdb.TX, page pageconfig.Page, parentID 
 			existingIDs[row["id"].Int()] = true
 			key := childKeyValue(row, childKeys)
 			if _, exists := existingByKey[key]; exists {
-				return exception.Error("关联数据存在重复标识，请先修正子表数据")
+				return false, exception.Error("关联数据存在重复标识，请先修正子表数据")
 			}
 			existingByKey[key] = row
 		}
@@ -81,19 +82,26 @@ func SaveHasMany(ctx context.Context, tx gdb.TX, page pageconfig.Page, parentID 
 			key := mapKeyValue(child, childKeys)
 			if existingRow, exists := existingByKey[key]; exists {
 				id := existingRow["id"].Int()
-				changes := form.ChangedColumns(clean, existingRow)
+				changes := form.ChangedColumns(clean, existingRow, form.SchemaFormFields(field.Props))
 				if len(changes) > 0 {
-					if _, err := childModel.Clone().WherePri(id).Data(changes).Update(); err != nil {
-						return err
+					result, err := childModel.Clone().WherePri(id).Data(changes).Update()
+					if err != nil {
+						return false, err
 					}
+					affected, err := result.RowsAffected()
+					if err != nil {
+						return false, err
+					}
+					changed = changed || affected > 0
 				}
 				keepIDs[id] = true
 			} else {
 				result, err := childModel.Clone().Data(clean).Insert()
 				if err != nil {
-					return err
+					return false, err
 				}
-				if newID, err := result.LastInsertId(); err == nil {
+				changed = true
+			if newID, err := result.LastInsertId(); err == nil {
 					keepIDs[int(newID)] = true
 				}
 			}
@@ -101,13 +109,19 @@ func SaveHasMany(ctx context.Context, tx gdb.TX, page pageconfig.Page, parentID 
 
 		for id := range existingIDs {
 			if !keepIDs[id] {
-				if _, err := childModel.Clone().WherePri(id).Delete(); err != nil {
-					return err
+				result, err := childModel.Clone().WherePri(id).Delete()
+				if err != nil {
+					return false, err
 				}
+				affected, err := result.RowsAffected()
+				if err != nil {
+					return false, err
+				}
+				changed = changed || affected > 0
 			}
 		}
 	}
-	return nil
+	return changed, nil
 }
 
 func relationChildKeys(raw any) []string {
@@ -177,10 +191,11 @@ func getInt(value map[string]any, key string) int {
 }
 
 // SaveHasOne 按主键判断一对一关联子表的新增、更新或删除。
-func SaveHasOne(ctx context.Context, tx gdb.TX, page pageconfig.Page, parentID int, formData map[string]any) error {
+func SaveHasOne(ctx context.Context, tx gdb.TX, page pageconfig.Page, parentID int, formData map[string]any) (bool, error) {
+	changed := false
 	configured := page.Form()
 	if configured == nil {
-		return nil
+		return changed, nil
 	}
 	for _, field := range configured.Fields {
 		if field.Type != pageconfig.FormFieldHasOne {
@@ -198,26 +213,32 @@ func SaveHasOne(ctx context.Context, tx gdb.TX, page pageconfig.Page, parentID i
 		}
 		childData, ok := raw.(map[string]any)
 		if raw != nil && !ok {
-			return exception.Errorf("%s必须是对象", field.Label)
+			return false, exception.Errorf("%s必须是对象", field.Label)
 		}
 		foreignValue, err := relationForeignKey(ctx, tx, page, parentID, field)
 		if err != nil {
-			return err
+			return false, err
 		}
 		childModel, err := source.RelationTableModel(ctx, tx, page, childTable, pageconfig.ModelWrite)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if len(childData) == 0 {
-			if _, err := childModel.Clone().Where(foreignKey, foreignValue).Delete(); err != nil {
-				return err
+			result, err := childModel.Clone().Where(foreignKey, foreignValue).Delete()
+			if err != nil {
+				return false, err
 			}
+			affected, err := result.RowsAffected()
+			if err != nil {
+				return false, err
+			}
+			changed = changed || affected > 0
 			continue
 		}
 
 		clean, err := form.CleanNestedObject(ctx, field, childData)
 		if err != nil {
-			return err
+			return false, err
 		}
 		clean[foreignKey] = foreignValue
 
@@ -226,24 +247,36 @@ func SaveHasOne(ctx context.Context, tx gdb.TX, page pageconfig.Page, parentID i
 			child := childModel.Clone().WherePri(id).Where(foreignKey, foreignValue)
 			existing, err := child.Clone().LockUpdate().One()
 			if err != nil {
-				return err
+				return false, err
 			}
 			if len(existing) == 0 {
-				return exception.Error("关联数据不存在或不属于当前记录")
+				return false, exception.Error("关联数据不存在或不属于当前记录")
 			}
-			changes := form.ChangedColumns(clean, existing)
+			changes := form.ChangedColumns(clean, existing, form.SchemaFormFields(field.Props))
 			if len(changes) > 0 {
-				if _, err := child.Data(changes).Update(); err != nil {
-					return err
+				result, err := child.Data(changes).Update()
+				if err != nil {
+					return false, err
 				}
+				affected, err := result.RowsAffected()
+				if err != nil {
+					return false, err
+				}
+				changed = changed || affected > 0
 			}
 		} else {
-			if _, err := childModel.Clone().Data(clean).Insert(); err != nil {
-				return err
+			result, err := childModel.Clone().Data(clean).Insert()
+			if err != nil {
+				return false, err
 			}
+			affected, err := result.RowsAffected()
+			if err != nil {
+				return false, err
+			}
+			changed = changed || affected > 0
 		}
 	}
-	return nil
+	return changed, nil
 }
 
 func relationForeignKey(ctx context.Context, tx gdb.TX, page pageconfig.Page, parentID int, field *pageconfig.FormField) (any, error) {

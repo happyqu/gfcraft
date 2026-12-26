@@ -259,10 +259,10 @@ func Create(ctx context.Context, page pageconfig.Page, req *CreateInput) (*Creat
 		if err != nil {
 			return err
 		}
-		if err := relation.SaveHasMany(ctx, tx, page, int(id), map[string]any(submittedData)); err != nil {
+		if _, err := relation.SaveHasMany(ctx, tx, page, int(id), map[string]any(submittedData)); err != nil {
 			return err
 		}
-		if err := relation.SaveHasOne(ctx, tx, page, int(id), map[string]any(submittedData)); err != nil {
+		if _, err := relation.SaveHasOne(ctx, tx, page, int(id), map[string]any(submittedData)); err != nil {
 			return err
 		}
 		modelData := pageconfig.ModelData(data)
@@ -326,20 +326,32 @@ func updateRecord(ctx context.Context, page pageconfig.Page, req *UpdateInput, i
 		submittedData := form.ClientFormData(configured, input)
 		submittedData.Set("id", id)
 		form.NormalizeSubmittedData(ctx, page, submittedData)
-		baseline, err := snapshotUpdateData(submittedData)
-		if err != nil {
-			return err
+		var hooks *pageconfig.Hooks
+		if hookPage, ok := page.(pageconfig.HookPage); ok {
+			hooks = hookPage.Hooks()
 		}
-		if err := form.RunSubmittedHook(ctx, tx, page, submittedData); err != nil {
-			return err
+		writeInput := map[string]any(patch)
+		if hooks != nil && hooks.SubmittedHook != nil {
+			baseline, err := snapshotUpdateData(submittedData)
+			if err != nil {
+				return err
+			}
+			if err := form.RunSubmittedHook(ctx, tx, page, submittedData); err != nil {
+				return err
+			}
+			writeInput, err = updateWriteData(configured, baseline, submittedData, writeInput)
+			if err != nil {
+				return err
+			}
 		}
-		writeInput, err := updateWriteData(configured, baseline, submittedData, patch)
-		if err != nil {
-			return err
-		}
-		baseline, err = snapshotUpdateData(submittedData)
-		if err != nil {
-			return err
+		// Validators and Saving hooks may modify data. Snapshot only when they exist.
+		trackChanges := (configured != nil && len(configured.Validators) > 0) || (hooks != nil && hooks.SavingHook != nil)
+		var baseline map[string]json.RawMessage
+		if trackChanges {
+			baseline, err = snapshotUpdateData(submittedData)
+			if err != nil {
+				return err
+			}
 		}
 		if err := form.ValidateFormDataTx(ctx, tx, page, configured, submittedData, id, writeInput); err != nil {
 			return err
@@ -348,15 +360,17 @@ func updateRecord(ctx context.Context, page pageconfig.Page, req *UpdateInput, i
 		if err != nil {
 			return err
 		}
-		writeInput, err = updateWriteData(configured, baseline, submittedData, writeInput)
-		if err != nil {
-			return err
+		if trackChanges {
+			writeInput, err = updateWriteData(configured, baseline, submittedData, writeInput)
+			if err != nil {
+				return err
+			}
 		}
 		data, err := form.AllowedFormData(ctx, page, writeInput)
 		if err != nil {
 			return err
 		}
-		data = form.ChangedColumns(data, item)
+		data = form.ChangedColumns(data, item, pageconfig.FormDataFields(configured))
 		updateModel, err := form.ApplyOptimisticLocks(ctx, page, model.TX(tx).WherePri(id), submittedData)
 		if err != nil {
 			return err
@@ -364,6 +378,9 @@ func updateRecord(ctx context.Context, page pageconfig.Page, req *UpdateInput, i
 		hasLock := form.HasOptimisticLockField(configured)
 		var affected int64
 		if len(data) > 0 {
+			if err := form.AdvanceUpdatedAtLock(configured, item, data); err != nil {
+				return err
+			}
 			result, err := updateModel.Data(data).Update()
 			if err != nil {
 				return err
@@ -385,11 +402,33 @@ func updateRecord(ctx context.Context, page pageconfig.Page, req *UpdateInput, i
 			}
 		}
 		if !inline {
-			if err := relation.SaveHasMany(ctx, tx, page, id, writeInput); err != nil {
+			manyChanged, err := relation.SaveHasMany(ctx, tx, page, id, writeInput)
+			if err != nil {
 				return err
 			}
-			if err := relation.SaveHasOne(ctx, tx, page, id, writeInput); err != nil {
+			oneChanged, err := relation.SaveHasOne(ctx, tx, page, id, writeInput)
+			if err != nil {
 				return err
+			}
+			// The parent row is still locked. Only actual relation writes advance
+			// a declared updated_at token, even when no scalar column changed.
+			if len(data) == 0 && (manyChanged || oneChanged) {
+				if err := form.AdvanceUpdatedAtLock(configured, item, data); err != nil {
+					return err
+				}
+				if len(data) > 0 {
+					result, err := updateModel.Data(data).Update()
+					if err != nil {
+						return err
+					}
+					affected, err := result.RowsAffected()
+					if err != nil {
+						return err
+					}
+					if affected == 0 {
+						return exception.Error("数据已被其他人修改，请刷新后重试")
+					}
+				}
 			}
 		}
 		modelData := pageconfig.ModelData(data)
