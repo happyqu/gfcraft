@@ -1156,7 +1156,7 @@ test('CRUD edit submits only normalized changed values and original optimistic l
 })
 
 test('edit option initialization preserves a saved dependent value', async () => {
-  const { useAdminResourceOptions } = await loadComposable('useAdminResourceOptions.js', {})
+  const { useAdminResourceOptions } = await loadComposable('useAdminResourceOptions.js', { getAdminxOptions: assert.fail })
   const options = useAdminResourceOptions({ baseUrl: ref('/resource'), selectOptions: {}, selectLoading: {}, selectSearchTimers: {} })
   const fields = [{ field: 'child', type: 'select', props: { dependsOn: { field: 'parent' }, dependsOptions: { 1: [{ value: 2 }] } } }]
   const model = { parent: 1, child: 3 }
