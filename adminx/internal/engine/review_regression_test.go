@@ -38,25 +38,25 @@ func TestInlineWritesTrackAliasesAndNestedHookChanges(t *testing.T) {
 	form.Text("other_name")
 	form.Embeds("metadata")
 	data := pageconfig.FormData{"displayName": "edited", "display_name": "edited", "otherName": "saved", "other_name": "saved", "metadata": map[string]any{"title": "saved"}}
-	baseline, err := snapshotInlineData(data)
+	baseline, err := snapshotUpdateData(data)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// A submitted hook can use SQL names and modify an additional column.
 	data.Set("display_name", "submitted")
 	data.Set("other_name", "changed")
-	writes, err := inlineWriteData(form, baseline, data, map[string]any{"displayName": "edited"})
+	writes, err := updateWriteData(form, baseline, data, map[string]any{"displayName": "edited"})
 	if err != nil || writes["displayName"] != "submitted" || writes["otherName"] != "changed" {
 		t.Fatalf("submitted writes=%#v, err=%v", writes, err)
 	}
-	baseline, err = snapshotInlineData(data)
+	baseline, err = snapshotUpdateData(data)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// A saving hook can modify that alias again or mutate a nested object in place.
 	data.Set("display_name", "saving")
 	data["metadata"].(map[string]any)["title"] = "nested change"
-	writes, err = inlineWriteData(form, baseline, data, writes)
+	writes, err = updateWriteData(form, baseline, data, writes)
 	if err != nil || writes["displayName"] != "saving" || writes["otherName"] != "changed" || writes["metadata"].(map[string]any)["title"] != "nested change" {
 		t.Fatalf("saving writes=%#v, err=%v", writes, err)
 	}
@@ -69,7 +69,7 @@ func TestInlineHydratesFormWithoutTrustingDatabaseLockTokens(t *testing.T) {
 	form.Hidden("updated_at").OptimisticLock()
 	p := &runtimeTestPage{form: form}
 	record := gdb.Record{"name": gvar.New("saved"), "status": gvar.New("active"), "updated_at": gvar.New("new-token")}
-	input, err := inlineFormInput(context.Background(), nil, p, record, 1, map[string]any{"name": ""})
+	input, err := updateFormInput(context.Background(), nil, p, record, 1, map[string]any{"name": ""})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestInlineHydratesFormWithoutTrustingDatabaseLockTokens(t *testing.T) {
 	if _, err := applyOptimisticLocks(context.Background(), p, model, input); err == nil {
 		t.Fatal("DB snapshot silently supplied missing client token")
 	}
-	input, err = inlineFormInput(context.Background(), nil, p, record, 1, map[string]any{"name": "changed", "updatedAt": "old-token"})
+	input, err = updateFormInput(context.Background(), nil, p, record, 1, map[string]any{"name": "changed", "updatedAt": "old-token"})
 	if err != nil || input["updatedAt"] != "old-token" {
 		t.Fatalf("client token lost: %#v, %v", input, err)
 	}
