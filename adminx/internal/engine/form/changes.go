@@ -34,23 +34,7 @@ func ChangedColumns(data gdb.Map, record gdb.Record, fields []*pageconfig.FormFi
 	return changes
 }
 
-var decimalColumnPattern = regexp.MustCompile(`^[+-]?[0-9]+(\.[0-9]+)?package form
-
-import (
-	"bytes"
-	"encoding/json"
-	"math/big"
-	"reflect"
-	"regexp"
-
-	"github.com/gogf/gf/v2/database/gdb"
-	"github.com/gogf/gf/v2/util/gconv"
-	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
-)
-
-// ChangedColumns retains only writes that differ from the locked database row.
-// Unrecognized representations are conservatively written instead of discarded.
-)
+var decimalColumnPattern = regexp.MustCompile(`^[+-]?[0-9]+(\.[0-9]+)?$`)
 
 func sameNumericColumnValue(value, stored any) bool {
 	parse := func(v any) (*big.Rat, bool) {

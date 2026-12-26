@@ -101,7 +101,7 @@ func SaveHasMany(ctx context.Context, tx gdb.TX, page pageconfig.Page, parentID 
 					return false, err
 				}
 				changed = true
-			if newID, err := result.LastInsertId(); err == nil {
+				if newID, err := result.LastInsertId(); err == nil {
 					keepIDs[int(newID)] = true
 				}
 			}

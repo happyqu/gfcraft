@@ -83,20 +83,20 @@ func TestRelationMissingInputDoesNotTouchDatabase(t *testing.T) {
 	p := &runtimeTestPage{form: relationTestForm()}
 	ctx := context.Background()
 	// This page has no DAO. An attempted database operation would fail/panic.
-	if err := saveHasOne(ctx, nil, p, 1, map[string]any{}); err != nil {
+	if _, err := saveHasOne(ctx, nil, p, 1, map[string]any{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := saveHasMany(ctx, nil, p, 1, map[string]any{}); err != nil {
+	if _, err := saveHasMany(ctx, nil, p, 1, map[string]any{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := saveHasOne(ctx, nil, p, 1, map[string]any{"profile": "invalid"}); err == nil {
+	if _, err := saveHasOne(ctx, nil, p, 1, map[string]any{"profile": "invalid"}); err == nil {
 		t.Fatal("malformed HasOne must not be treated as deletion")
 	}
-	if err := saveHasMany(ctx, nil, p, 1, map[string]any{"items": []any{"invalid"}}); err == nil {
+	if _, err := saveHasMany(ctx, nil, p, 1, map[string]any{"items": []any{"invalid"}}); err == nil {
 		t.Fatal("malformed HasMany items must not be ignored")
 	}
 	p.form.Fields[0].Disabled = true
-	if err := saveHasOne(ctx, nil, p, 1, map[string]any{"profile": nil}); err != nil {
+	if _, err := saveHasOne(ctx, nil, p, 1, map[string]any{"profile": nil}); err != nil {
 		t.Fatal("a disabled relation must not be cleared by client input")
 	}
 	p.form.Fields[1].Props["parentKey"] = "id"
