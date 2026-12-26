@@ -660,3 +660,74 @@ func TestMySQLQueryUsingComplexReadPaths(t *testing.T) {
 		checkPage(t, 2, "3", "1")
 	})
 }
+
+func TestMySQLDirtyUpdateWritesOnlyChangedColumnsAndChildren(t *testing.T) {
+	db, _ := integrationDatabases(t)
+	p := fixturePage(db)
+	ctx := context.Background()
+	mustExec(t, db, "INSERT INTO parents(id,name,category_id) VALUES(1,'current',7)")
+	mustExec(t, db, "INSERT INTO profiles(id,name,parent_id) VALUES(1,'profile',1)")
+	mustExec(t, db, "INSERT INTO items(id,name,parent_id) VALUES(1,'item',1),(2,'old',1)")
+	mustExec(t, db, "CREATE TABLE update_audit (table_name VARCHAR(32))")
+	for _, table := range []string{"parents", "profiles", "items"} {
+		mustExec(t, db, "CREATE TRIGGER audit_"+table+" BEFORE UPDATE ON "+table+" FOR EACH ROW INSERT INTO update_audit(table_name) VALUES ('"+table+"')")
+	}
+	update := func(input UpdateInput) {
+		t.Helper()
+		if _, err := Update(ctx, p, &input, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertWrites := func(table string, want int) {
+		t.Helper()
+		count, err := db.Model("update_audit").Where("table_name", table).Count()
+		if err != nil || count != want {
+			t.Fatalf("%s writes = %d, want %d, err = %v", table, count, want, err)
+		}
+	}
+	// The omitted required name comes from the current locked row, not the client.
+	update(UpdateInput{"category_id": 8})
+	if got := dbNameValue(t, db, "parents", 1); got != "current" {
+		t.Fatalf("untouched name overwritten: %s", got)
+	}
+	assertWrites("parents", 1)
+	assertWrites("profiles", 0)
+	assertWrites("items", 0)
+	update(UpdateInput{"name": "current", "categoryId": 8})
+	assertWrites("parents", 1)
+	update(UpdateInput{"items": []any{
+		map[string]any{"id": 1, "name": "item"},
+		map[string]any{"id": 2, "name": "changed"},
+	}})
+	assertWrites("parents", 1)
+	assertWrites("items", 1)
+	if got := dbNameValue(t, db, "items", 2); got != "changed" {
+		t.Fatalf("changed child not saved: %s", got)
+	}
+	update(UpdateInput{"profile": map[string]any{"id": 1, "name": "profile"}})
+	assertWrites("profiles", 0)
+	update(UpdateInput{"profile": map[string]any{"id": 1, "name": "changed profile"}})
+	assertWrites("profiles", 1)
+	update(UpdateInput{"profile": nil, "items": []any{}})
+	for _, table := range []string{"profiles", "items"} {
+		count, err := db.Model(table).Where("parent_id", 1).Count()
+		if err != nil || count != 0 {
+			t.Fatalf("%s not explicitly cleared: %d, %v", table, count, err)
+		}
+	}
+	assertWrites("parents", 1)
+
+	p.hooks = pageconfig.NewHooks().Saving(func(_ context.Context, _ gdb.TX, data pageconfig.FormData) (*pageconfig.FormResult, error) {
+		if data.Int("category_id") != 8 {
+			t.Fatalf("hook did not receive current omitted value: %#v", data)
+		}
+		data.Set("category_id", 9)
+		return nil, nil
+	})
+	update(UpdateInput{"name": "hooked"})
+	value, err := db.Model("parents").WherePri(1).Value("category_id")
+	if err != nil || value.Int() != 9 {
+		t.Fatalf("hook alias change lost: %v, %v", value, err)
+	}
+	assertWrites("parents", 2)
+}

@@ -656,10 +656,11 @@ test('late edit details cannot overwrite a newer row or its save payload', async
   await b
   first.resolve({ name: 'row A' })
   await a
-  await form.handleSubmit()
   assert.equal(fixture.formModel.name, 'row B')
+  fixture.formModel.name = 'edited B'
+  await form.handleSubmit()
   assert.equal(saved[0].id, 2)
-  assert.equal(saved[0].payload.name, 'row B')
+  assert.equal(saved[0].payload.name, 'edited B')
 })
 
 test('late edit option initialization uses an isolated model', async () => {
@@ -1096,4 +1097,68 @@ test('AdminX iframe actions require the currently displayed frame and matching o
   fixture.externalFrameVisible.value = false
   actions.handleExternalFrameMessage(base)
   assert.equal(refreshes, 1)
+})
+
+test('CRUD edit submits only normalized changed values and original optimistic lock', async () => {
+  const calls = []
+  const { useAdminResourceForm } = await loadComposable('useAdminResourceForm.js', {
+    getAdminxDetail: async () => ({
+      name: 'saved', status: 1, updatedAt: 'token', quota: 5,
+      cover: { ref: 'local://a.png', url: '/a.png' },
+      items: [{ id: 1, title: 'child' }], metadata: { a: 1, b: 2 },
+      startAt: '2026-12-01', endAt: '2026-12-03'
+    }),
+    updateAdminxRecord: async (_url, id, payload) => {
+      calls.push({ id, payload: JSON.parse(JSON.stringify(payload)) })
+      return { closeModal: false, refreshGrid: false }
+    },
+    createAdminxRecord() {}, runAdminxAction() {}
+  })
+  const fixture = formFixture()
+  fixture.formFields.value = [
+    { field: 'name', type: 'text' },
+    { field: 'status', type: 'switch' },
+    { field: 'updatedAt', type: 'hidden', optimisticLock: true, readonly: true },
+    { field: 'quota', type: 'number', writeDenied: true },
+    { field: 'cover', type: 'image' },
+    { field: 'items', type: 'has_many' },
+    { field: 'metadata', type: 'key_value' },
+    { field: 'period', type: 'date_range', props: { rangeFields: ['startAt', 'endAt'] } }
+  ]
+  const form = useAdminResourceForm(fixture)
+  await form.handleEdit({ id: 1 })
+  // New signed URL and different key order are not changes to stored values.
+  fixture.formModel.cover = { ref: 'local://a.png', url: '/new-url.png' }
+  fixture.formModel.metadata = { b: 2, a: 1 }
+  fixture.formModel.quota = 999
+  await form.handleSubmit()
+  assert.equal(calls.length, 0)
+  assert.equal(fixture.dialogVisible.value, false)
+
+  await form.handleEdit({ id: 1 })
+  fixture.formModel.name = 'changed'
+  fixture.formModel.status = 0
+  fixture.formModel.items[0].title = ''
+  fixture.formModel.endAt = ''
+  await form.handleSubmit()
+  assert.deepEqual(calls, [{
+    id: 1, payload: { name: 'changed', status: 0, items: [{ id: 1, title: '' }], endAt: '', updatedAt: 'token' }
+  }])
+  await form.handleSubmit()
+  assert.equal(calls.length, 1)
+})
+
+test('CRUD create still sends the complete form', async () => {
+  const calls = []
+  const { useAdminResourceForm } = await loadComposable('useAdminResourceForm.js', {
+    getAdminxDetail() {}, updateAdminxRecord() {}, runAdminxAction() {},
+    createAdminxRecord: async (_url, payload) => { calls.push(JSON.parse(JSON.stringify(payload))); return {} }
+  })
+  const fixture = formFixture()
+  fixture.formFields.value = [{ field: 'name', type: 'text' }, { field: 'status', type: 'switch', default: 0 }]
+  const form = useAdminResourceForm(fixture)
+  await form.handleCreate()
+  fixture.formModel.name = 'new'
+  await form.handleSubmit()
+  assert.deepEqual(calls, [{ name: 'new', status: 0 }])
 })

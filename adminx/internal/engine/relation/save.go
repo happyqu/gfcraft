@@ -58,7 +58,7 @@ func SaveHasMany(ctx context.Context, tx gdb.TX, page pageconfig.Page, parentID 
 			return err
 		}
 
-		existing, err := childModel.Clone().Where(foreignKey, foreignValue).All()
+		existing, err := childModel.Clone().Where(foreignKey, foreignValue).LockUpdate().All()
 		if err != nil {
 			return err
 		}
@@ -81,8 +81,11 @@ func SaveHasMany(ctx context.Context, tx gdb.TX, page pageconfig.Page, parentID 
 			key := mapKeyValue(child, childKeys)
 			if existingRow, exists := existingByKey[key]; exists {
 				id := existingRow["id"].Int()
-				if _, err := childModel.Clone().WherePri(id).Data(clean).Update(); err != nil {
-					return err
+				changes := form.ChangedColumns(clean, existingRow)
+				if len(changes) > 0 {
+					if _, err := childModel.Clone().WherePri(id).Data(changes).Update(); err != nil {
+						return err
+					}
 				}
 				keepIDs[id] = true
 			} else {
@@ -220,21 +223,18 @@ func SaveHasOne(ctx context.Context, tx gdb.TX, page pageconfig.Page, parentID i
 
 		id := getInt(childData, "id")
 		if id > 0 {
-			result, err := childModel.Clone().WherePri(id).Where(foreignKey, foreignValue).Data(clean).Update()
+			child := childModel.Clone().WherePri(id).Where(foreignKey, foreignValue)
+			existing, err := child.Clone().LockUpdate().One()
 			if err != nil {
 				return err
 			}
-			affected, err := result.RowsAffected()
-			if err != nil {
-				return err
+			if len(existing) == 0 {
+				return exception.Error("关联数据不存在或不属于当前记录")
 			}
-			if affected == 0 {
-				count, err := childModel.Clone().WherePri(id).Where(foreignKey, foreignValue).Count()
-				if err != nil {
+			changes := form.ChangedColumns(clean, existing)
+			if len(changes) > 0 {
+				if _, err := child.Data(changes).Update(); err != nil {
 					return err
-				}
-				if count == 0 {
-					return exception.Error("关联数据不存在或不属于当前记录")
 				}
 			}
 		} else {

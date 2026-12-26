@@ -10,7 +10,7 @@ import (
 
 // Serialize before hooks run so in-place changes to nested maps/slices are
 // detected without sharing pointers with the validation snapshot.
-func snapshotInlineData(data pageconfig.FormData) (map[string]json.RawMessage, error) {
+func snapshotUpdateData(data pageconfig.FormData) (map[string]json.RawMessage, error) {
 	snapshot := make(map[string]json.RawMessage, len(data))
 	for key, value := range data {
 		encoded, err := json.Marshal(value)
@@ -26,7 +26,7 @@ func snapshotInlineData(data pageconfig.FormData) (map[string]json.RawMessage, e
 // Carry forward explicit writes and add only fields changed by business hooks.
 // Synchronize aliases so a hook using a SQL column name updates the same value
 // as one using the client field name.
-func inlineWriteData(configured *pageconfig.Form, baseline map[string]json.RawMessage, data pageconfig.FormData, pending map[string]any) (map[string]any, error) {
+func updateWriteData(configured *pageconfig.Form, baseline map[string]json.RawMessage, data pageconfig.FormData, pending map[string]any) (map[string]any, error) {
 	writes := map[string]any{}
 	for _, field := range pageconfig.FormDataFields(configured) {
 		_, selected := form.InputFieldValue(field, pending)

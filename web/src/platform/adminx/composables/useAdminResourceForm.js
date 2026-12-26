@@ -12,6 +12,10 @@ import { initialFilterValue, FILTER_SEARCH_PARAM, FILTER_SCOPE_PARAM } from '../
 import { isGenericCascader } from '../utils/cascader-utils'
 import {
   buildSubmitPayload,
+  buildEditPayload,
+  buildEditPatch,
+  snapshotEditPayload,
+  projectStorageSubmitValue,
   getEmptyFormValue,
   getRuleTrigger,
   initAreaModel,
@@ -60,14 +64,17 @@ export function useAdminResourceForm({
   let formGeneration = 0
   let detailGeneration = 0
   let formReady = false
+  let editBaseline = {}
   const invalidateFormRequests = () => {
     formGeneration++
     formReady = false
+    editBaseline = {}
     formLoading.value = false
   }
   const beginFormRequest = () => {
     const generation = ++formGeneration
     formReady = false
+    editBaseline = {}
     const url = baseUrl.value, pageSchema = schema.value
     formLoading.value = true
     return () => generation === formGeneration && baseUrl.value === url && schema.value === pageSchema
@@ -183,6 +190,7 @@ export function useAdminResourceForm({
       await loadSelectOptionFields(formFields.value, nextModel, 'form', { preserveValue: true, isCurrent })
       if (!isCurrent()) return
       Object.assign(formModel, nextModel)
+      editBaseline = snapshotEditPayload(buildEditPayload(formFields.value, formModel))
       formReady = true
       dialogVisible.value = true
     } catch (error) {
@@ -332,16 +340,27 @@ export function useAdminResourceForm({
 
     submitting.value = true
     try {
-      const resolvedModel = await resolveBase64Images(formModel, `${url}/upload`)
-      if (generation !== formGeneration) return
-      const payload = buildSubmitPayload(formFields.value, resolvedModel)
       let response
       let successMessage
       if (mode === 'create') {
-        response = await createAdminxRecord(url, payload)
+        const resolvedModel = await resolveBase64Images(formModel, `${url}/upload`)
+        if (generation !== formGeneration) return
+        response = await createAdminxRecord(url, buildSubmitPayload(formFields.value, resolvedModel))
         successMessage = '创建成功'
       } else {
-        response = await updateAdminxRecord(url, id, payload)
+        const payload = buildEditPayload(formFields.value, formModel)
+        const patch = buildEditPatch(formFields.value, payload, editBaseline)
+        if (!Object.keys(patch).length) {
+          ElMessage.success('没有需要更新的内容')
+          dialogVisible.value = false
+          return
+        }
+        const nextBaseline = snapshotEditPayload(payload)
+        const resolved = await resolveBase64Images(patch, `${url}/upload`)
+        if (generation !== formGeneration) return
+        response = await updateAdminxRecord(url, id, projectStorageSubmitValue(resolved))
+        if (generation !== formGeneration) return
+        editBaseline = nextBaseline
         successMessage = '更新成功'
       }
       if (generation !== formGeneration) return

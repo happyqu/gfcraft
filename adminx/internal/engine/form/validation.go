@@ -133,7 +133,7 @@ func validateFormFields(ctx context.Context, tx gdb.TX, page pageconfig.Page, co
 		if err := validateFieldRules(field, value); err != nil {
 			return err
 		}
-		if field.UniqueValueValue && page != nil {
+		if field.UniqueValueValue && page != nil && validateNested {
 			if err := validateUniqueFieldValue(ctx, tx, page, field, value, id); err != nil {
 				return err
 			}

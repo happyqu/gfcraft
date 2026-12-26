@@ -144,7 +144,35 @@ export function buildSubmitPayload(fields, model) {
   }, {})
 }
 
-function projectStorageSubmitValue(value) {
+// Compare the same values that are sent over the wire, not component state.
+export function buildEditPayload(fields, model) {
+  return buildSubmitPayload(fields.filter(field => field.optimisticLock || (!field.disabled && !field.readonly)), model)
+}
+
+export function snapshotEditPayload(payload) {
+  return Object.fromEntries(Object.entries(payload).map(([key, value]) => [
+    key, JSON.stringify(value, (_key, item) =>
+      item && typeof item === 'object' && !Array.isArray(item)
+        ? Object.fromEntries(Object.keys(item).sort().map(name => [name, item[name]]))
+        : item)
+  ]))
+}
+
+export function buildEditPatch(fields, payload, baseline) {
+  const locks = new Set(fields.filter(field => field.optimisticLock).map(field => field.field))
+  const current = snapshotEditPayload(payload)
+  const patch = Object.fromEntries(Object.entries(payload).filter(([key, value]) =>
+    !locks.has(key) && value !== undefined && current[key] !== baseline[key]
+  ))
+  if (Object.keys(patch).length) {
+    for (const key of locks) {
+      if (baseline[key] !== undefined) patch[key] = JSON.parse(baseline[key])
+    }
+  }
+  return patch
+}
+
+export function projectStorageSubmitValue(value) {
   if (Array.isArray(value)) return value.map(projectStorageSubmitValue)
   if (!value || typeof value !== 'object') return value
   if (Object.hasOwn(value, 'ref')) return value.ref || ''

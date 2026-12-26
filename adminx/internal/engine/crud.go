@@ -306,94 +306,89 @@ func updateRecord(ctx context.Context, page pageconfig.Page, req *UpdateInput, i
 	var savedResult *pageconfig.FormResult
 	var committedData pageconfig.ModelData
 	err = model.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
-		if err := source.RequireWritableRecords(ctx, tx, model, []int{id}); err != nil {
+		if id <= 0 {
+			return exception.Error("缺少有效记录ID")
+		}
+		item, err := model.Clone().TX(tx).WherePri(id).LockUpdate().One()
+		if err != nil {
 			return err
 		}
-		input := map[string]any(*req)
-		if inline {
-			item, err := model.Clone().TX(tx).WherePri(id).One()
-			if err != nil {
-				return err
-			}
-			input, err = inlineFormInput(ctx, tx, page, item, id, input)
-			if err != nil {
-				return err
-			}
+		if len(item) == 0 {
+			return exception.Error("记录不存在或无权操作")
 		}
-		submittedData := form.ClientFormData(page.Form(), input)
+		configured := page.Form()
+		patch := form.ClientFormData(configured, map[string]any(*req))
+		form.NormalizeSubmittedData(ctx, page, patch)
+		input, err := updateFormInput(ctx, tx, page, item, id, patch)
+		if err != nil {
+			return err
+		}
+		submittedData := form.ClientFormData(configured, input)
 		submittedData.Set("id", id)
 		form.NormalizeSubmittedData(ctx, page, submittedData)
-		var baseline map[string]json.RawMessage
-		writeInput := map[string]any(submittedData)
-		if inline {
-			writeInput = map[string]any(*req)
-			baseline, err = snapshotInlineData(submittedData)
-			if err != nil {
-				return err
-			}
+		baseline, err := snapshotUpdateData(submittedData)
+		if err != nil {
+			return err
 		}
 		if err := form.RunSubmittedHook(ctx, tx, page, submittedData); err != nil {
 			return err
 		}
-		if inline {
-			writeInput, err = inlineWriteData(page.Form(), baseline, submittedData, writeInput)
-			if err != nil {
-				return err
-			}
-			baseline, err = snapshotInlineData(submittedData)
-			if err != nil {
-				return err
-			}
+		writeInput, err := updateWriteData(configured, baseline, submittedData, patch)
+		if err != nil {
+			return err
 		}
-		var nestedWrites []map[string]any
-		if inline {
-			nestedWrites = append(nestedWrites, writeInput)
+		baseline, err = snapshotUpdateData(submittedData)
+		if err != nil {
+			return err
 		}
-		if err := form.ValidateFormDataTx(ctx, tx, page, page.Form(), map[string]any(submittedData), id, nestedWrites...); err != nil {
+		if err := form.ValidateFormDataTx(ctx, tx, page, configured, submittedData, id, writeInput); err != nil {
 			return err
 		}
 		savingResult, err = form.RunSavingHook(ctx, tx, page, submittedData)
 		if err != nil {
 			return err
 		}
-		if inline {
-			writeInput, err = inlineWriteData(page.Form(), baseline, submittedData, writeInput)
-			if err != nil {
-				return err
-			}
+		writeInput, err = updateWriteData(configured, baseline, submittedData, writeInput)
+		if err != nil {
+			return err
 		}
 		data, err := form.AllowedFormData(ctx, page, writeInput)
 		if err != nil {
 			return err
 		}
-		updateModel, err := form.ApplyOptimisticLocks(ctx, page, model.TX(tx).WherePri(id), map[string]any(submittedData))
+		data = form.ChangedColumns(data, item)
+		updateModel, err := form.ApplyOptimisticLocks(ctx, page, model.TX(tx).WherePri(id), submittedData)
 		if err != nil {
 			return err
 		}
-		result, err := updateModel.Data(data).Update()
-		if err != nil {
-			return err
-		}
-		if form.HasOptimisticLockField(page.Form()) {
-			affected, err := result.RowsAffected()
+		hasLock := form.HasOptimisticLockField(configured)
+		var affected int64
+		if len(data) > 0 {
+			result, err := updateModel.Data(data).Update()
 			if err != nil {
 				return err
 			}
-			if affected == 0 {
-				matched, err := form.OptimisticLockStillMatches(ctx, tx, page, id, map[string]any(submittedData))
+			if hasLock {
+				affected, err = result.RowsAffected()
 				if err != nil {
 					return err
 				}
-				if !matched {
-					return exception.Error("数据已被其他人修改，请刷新后重试")
-				}
+			}
+		}
+		if hasLock && affected == 0 {
+			matched, err := form.OptimisticLockStillMatches(ctx, tx, page, id, submittedData)
+			if err != nil {
+				return err
+			}
+			if !matched {
+				return exception.Error("数据已被其他人修改，请刷新后重试")
 			}
 		}
 		if !inline {
-			if err := relation.SaveHasMany(ctx, tx, page, id, map[string]any(submittedData)); err != nil {
+			if err := relation.SaveHasMany(ctx, tx, page, id, writeInput); err != nil {
 				return err
 			}
-			if err := relation.SaveHasOne(ctx, tx, page, id, map[string]any(submittedData)); err != nil {
+			if err := relation.SaveHasOne(ctx, tx, page, id, writeInput); err != nil {
 				return err
 			}
 		}
@@ -452,27 +447,54 @@ func InlineUpdate(ctx context.Context, page pageconfig.Page, req *InlineUpdateIn
 	return &InlineUpdateOutput{FormResult: result.FormResult}, nil
 }
 
-func inlineFormInput(ctx context.Context, tx gdb.TX, page pageconfig.Page, item gdb.Record, id int, patch map[string]any) (map[string]any, error) {
-	input := record.NormalizeRecord(page, item)
-	if err := relation.LoadValuesTx(ctx, tx, page, item, input, id, nil); err != nil {
-		return nil, err
-	}
-	for _, field := range page.Form().Fields {
-		// 不在并发令牌缺失时用数据库当前值代替客户端提交值。
-		if field.OptimisticLockValue {
-			delete(input, field.Name)
-			delete(input, pageconfig.ClientFieldName(field.Name))
-			delete(input, pageconfig.FieldColumn(field.Field))
+// updateFormInput supplies current values for validation and hooks, not for writing.
+func updateFormInput(ctx context.Context, tx gdb.TX, page pageconfig.Page, item gdb.Record, id int, patch map[string]any) (map[string]any, error) {
+	input := map[string]any{}
+	configured := page.Form()
+	if configured != nil {
+		needsContext := len(configured.Validators) > 0
+		if hookPage, ok := page.(pageconfig.HookPage); ok {
+			if hooks := hookPage.Hooks(); hooks != nil {
+				needsContext = needsContext || hooks.SubmittedHook != nil || hooks.SavingHook != nil
+			}
 		}
-		// SQL JSON 列以文本返回，常规表单由客户端解码。
-		if field.Type == pageconfig.FormFieldEmbeds || field.Type == pageconfig.FormFieldTable ||
-			field.Type == pageconfig.FormFieldHasOne || field.Type == pageconfig.FormFieldHasMany {
+		ignored := pageconfig.IgnoredFormFields(configured)
+		relations := map[string]bool{}
+		for _, field := range pageconfig.FormDataFields(configured) {
 			name := pageconfig.ClientFieldName(field.Name)
-			if text, ok := input[name].(string); ok && strings.TrimSpace(text) != "" {
-				var value any
-				if err := json.Unmarshal([]byte(text), &value); err == nil {
-					input[name] = value
+			column := pageconfig.FieldColumn(field.Field)
+			if field.OptimisticLockValue || field.Disabled || field.Readonly || pageconfig.IsDisplayOnlyField(field.Field) ||
+				ignored[name] || ignored[field.Name] || ignored[column] || !access.CanWrite(ctx, field.Field) {
+				continue
+			}
+			if _, submitted := form.InputFieldValue(field, patch); submitted {
+				continue
+			}
+			if pageconfig.IsRelationalField(field.Field) {
+				if field.Required || needsContext {
+					relations[name] = true
 				}
+				continue
+			}
+			if value, ok := item[column]; ok {
+				input[name] = value.Val()
+			}
+			// Decode database JSON for the same nested validation/hook representation as the form.
+			switch field.Type {
+			case pageconfig.FormFieldEmbeds, pageconfig.FormFieldTable, pageconfig.FormFieldHasOne,
+				pageconfig.FormFieldHasMany, pageconfig.FormFieldKeyValue, pageconfig.FormFieldList,
+				pageconfig.FormFieldFiles, pageconfig.FormFieldImages, pageconfig.FormFieldTransfer:
+				if text, ok := input[name].(string); ok && strings.TrimSpace(text) != "" {
+					var value any
+					if err := json.Unmarshal([]byte(text), &value); err == nil {
+						input[name] = value
+					}
+				}
+			}
+		}
+		if len(relations) > 0 {
+			if err := relation.LoadValuesTx(ctx, tx, page, item, input, id, relations); err != nil {
+				return nil, err
 			}
 		}
 	}
