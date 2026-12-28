@@ -113,6 +113,47 @@ try {
   await pagination.locator('.btn-prev').click()
   await pagination.getByText('1 / 124').waitFor()
   assert.ok(await pagination.locator('.btn-prev').isDisabled())
+
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({width, height:800})
+    await page.goto(server.resolvedUrls.local[0] + 'tests/fixtures/row-actions.html?trash')
+    const trash = page.locator('.admin-resource-operation-cell .trash-line').first()
+    await trash.waitFor()
+    const deleted = page.locator('tr.is-deleted')
+    const checkColor = color => page.waitForFunction(expected => {
+      const cells = document.querySelectorAll('tr.is-deleted > td')
+      return cells.length > 1 && [...cells].every(cell => getComputedStyle(cell).backgroundColor === expected)
+    }, color, {timeout: 2000})
+    await page.mouse.move(0, 0)
+    await checkColor('rgb(254, 242, 242)')
+    await deleted.locator('.admin-resource-operation-cell').hover()
+    await checkColor('rgb(254, 226, 226)')
+    if (width === 1280) {
+      assert.equal(await rows.first().locator('.operation-line').first().locator('button').count(), 3)
+      assert.equal((await rows.first().locator('button').first().boundingBox()).width,
+        (await trash.locator('button').first().boundingBox()).width)
+    }
+    assert.ok(await trash.evaluate(line => {
+      const items = [...line.children].map(item => item.getBoundingClientRect())
+      const bounds = line.getBoundingClientRect()
+      return items.length === 2 && Math.abs(items[0].left - bounds.left) < 1 &&
+        line.scrollWidth <= line.clientWidth &&
+        items.every(item => item.width === items[0].width && item.height === items[0].height && item.y === items[0].y)
+    }))
+    await page.mouse.move(0, 0)
+    await page.evaluate(() => window.showDeletedOnly(true))
+    await checkColor('rgb(254, 242, 242)')
+    const clean = await page.evaluate(async () => {
+      const previous = document.querySelector('tr.is-deleted')
+      window.showDeletedOnly(false)
+      await new Promise(requestAnimationFrame)
+      const first = document.querySelector('.el-table__body tbody tr')
+      return previous !== first && !first.classList.contains('is-deleted') &&
+        [...first.cells].every(cell => ['rgba(0, 0, 0, 0)', 'rgb(255, 255, 255)'].includes(getComputedStyle(cell).backgroundColor))
+    })
+    assert.equal(clean, true, 'A normal record inherited the deleted row element')
+    await checkColor('rgb(254, 242, 242)')
+  }
 } finally {
   await browser?.close()
   await server.close()

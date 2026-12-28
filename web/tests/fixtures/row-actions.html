@@ -28,5 +28,15 @@ const props = {
   handleEdit: row => result.value = 'edit-' + row.id,
   handleRowAction: (action,row) => result.value = action.name + '-' + row.id
 }
+if (location.search === '?trash') {
+  props.schema.grid.trash = {enabled:true, restore:true, forceDelete:true}
+  props.searchForm.trashMode = 'all'
+  rows[1]._deleted = true
+  const allRows = rows.slice()
+  window.showDeletedOnly = only => {
+    props.searchForm.trashMode = only ? 'deleted' : 'all'
+    rows.splice(0, rows.length, ...(only ? [allRows[1]] : allRows))
+  }
+}
 createApp(() => [h(Panel, {...props,isSearchExpanded:expanded.value}), h('output', result.value)]).use(ElementPlus).mount('#app')
 </script></html>

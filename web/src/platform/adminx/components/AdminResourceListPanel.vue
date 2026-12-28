@@ -171,12 +171,11 @@
 
     <div v-if="operationVisible || showTrash" class="operation-measure" aria-hidden="true" inert>
       <div ref="measureRef" class="operation-actions">
-        <span v-for="item in catalog" :key="item.name" :data-action="item.name" class="el-button el-button--small">{{ item.label }}</span>
+        <span v-for="item in catalog" :key="item.name" :data-action="item.name" :class="{ 'standard-action': showTrash && !item.action }" class="el-button el-button--small">{{ item.label }}</span>
         <span data-action="more" class="el-button el-button--small row-more">更多<el-icon><ArrowDown /></el-icon></span>
-        <span data-action="trash" class="operation-line">
-          <el-tag type="danger" size="small">已删除</el-tag>
-          <span v-if="schema?.grid?.trash?.restore" class="el-button el-button--primary is-link">恢复</span>
-          <span v-if="schema?.grid?.trash?.forceDelete" class="el-button el-button--danger is-link">彻底删除</span>
+        <span data-action="trash" class="operation-line trash-line">
+          <el-button v-if="schema?.grid?.trash?.restore" plain size="small" type="primary">恢复</el-button>
+          <el-button v-if="schema?.grid?.trash?.forceDelete" plain size="small" type="danger">彻底删除</el-button>
         </span>
       </div>
     </div>
@@ -189,6 +188,8 @@
       :class="{ 'admin-resource-table--refreshing': loading }"
       :aria-busy="loading"
       :data="tableData"
+      :row-key="row => JSON.stringify([row.id, !!row._deleted])"
+      :row-class-name="({ row }) => row._deleted ? 'is-deleted' : ''"
       border
       style="width: 100%"
       :table-layout="visibleGridColumns.some(column => column.autoWidth) ? 'auto' : 'fixed'"
@@ -210,7 +211,7 @@
         :key="column.field"
         :prop="column.field"
         :label="column.label"
-        :min-width="column.width || column.minWidth || (column.editable ? 112 : 80)"
+        :min-width="column.width || column.minWidth || (column.editable ? 112 : 96)"
         :class-name="column.autoWidth ? 'admin-resource-auto-width' : undefined"
         :fixed="column.fixed || undefined"
         :sortable="column.sortable ? 'custom' : false"
@@ -417,17 +418,16 @@
         class-name="admin-resource-operation-cell"
       >
         <template #default="{ row }">
-          <div v-if="row._deleted" class="operation-actions">
-            <el-tag type="danger" size="small">已删除</el-tag>
+          <div v-if="row._deleted" class="operation-actions operation-line trash-line">
             <el-button
               v-if="schema?.grid?.trash?.restore"
-              link type="primary"
+              plain size="small" type="primary"
               :loading="isActionLoading('restore', null, row)"
               @click.stop="handleRestore(row)"
             >恢复</el-button>
             <el-button
               v-if="schema?.grid?.trash?.forceDelete"
-              link type="danger"
+              plain size="small" type="danger"
               :loading="isActionLoading('forceDelete', null, row)"
               @click.stop="handleForceDelete(row)"
             >彻底删除</el-button>
@@ -438,7 +438,7 @@
                 <a
                   v-if="item.action && !item.action.confirm && isBlankLinkAction(item.action)"
                   class="el-button el-button--small is-plain"
-                  :class="item.kind === 'detail' ? undefined : `el-button--${item.type}`"
+                  :class="[item.kind === 'detail' ? undefined : `el-button--${item.type}`, { 'standard-action': showTrash && !item.action }]"
                   :title="item.label"
                   :href="buildExternalLinkUrl(item.action, row)"
                   target="_blank"
@@ -448,7 +448,7 @@
                   v-else
                   type="button"
                   class="el-button el-button--small is-plain"
-                  :class="item.kind === 'detail' ? undefined : `el-button--${item.type}`"
+                  :class="[item.kind === 'detail' ? undefined : `el-button--${item.type}`, { 'standard-action': showTrash && !item.action }]"
                   :title="item.label"
                   :disabled="rowBusy(item, row)"
                   :aria-busy="rowBusy(item, row)"
@@ -1475,6 +1475,49 @@ const tableRef = ref(null)
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+}
+
+.operation-actions .standard-action,
+.trash-line :deep(.el-button) {
+  flex: none;
+  box-sizing: border-box;
+  width: calc(4em + 12px);
+  height: 26px;
+  padding: 0 5px;
+  font-size: 12px;
+  border-radius: 4px;
+  white-space: nowrap;
+
+  @media (max-width: 767px) {
+    font-size: 13px;
+    height: 40px;
+  }
+}
+
+.admin-resource-table :deep(.el-table__body tr.is-deleted > td.el-table__cell) {
+  background-color: #fef2f2;
+}
+
+.admin-resource-table :deep(tr.is-deleted) {
+  --admin-hover-bg: #fee2e2;
+}
+
+.admin-resource-table :deep(.el-table__body tr.is-deleted.hover-row > td.el-table__cell) {
+  background-color: var(--admin-hover-bg);
+}
+
+.trash-line {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+
+  :deep(.el-button) {
+    position: relative;
+
+    &.is-loading {
+      .el-icon { position: absolute; }
+      > span { margin-left: 0; visibility: hidden; }
+    }
   }
 }
 
