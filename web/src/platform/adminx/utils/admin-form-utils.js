@@ -8,19 +8,17 @@ export function isDateRangeField(field) {
     Array.isArray(field?.props?.rangeFields) && field.props.rangeFields.length === 2
 }
 
-/**
- * 初始化日期或时间范围的两个目标字段。
- */
+// 仅缺少字段时才回退到下一来源或默认值，保留显式清空的值。
+export function mappedFieldValue(sources, key, defaults, index) {
+  const source = sources.find(item => item?.[key] !== undefined)
+  if (source) return source[key] ?? ''
+  return Array.isArray(defaults) ? defaults[index] ?? '' : ''
+}
+
 export function initDateRangeModel(field, model, ...sources) {
   const [startField, endField] = field.props.rangeFields
-  const startVal = sources
-    .map(source => source?.[startField])
-    .find(value => value !== undefined && value !== null && value !== '')
-  const endVal = sources
-    .map(source => source?.[endField])
-    .find(value => value !== undefined && value !== null && value !== '')
-  model[startField] = startVal ?? (Array.isArray(field.default) ? field.default[0] : '') ?? ''
-  model[endField] = endVal ?? (Array.isArray(field.default) ? field.default[1] : '') ?? ''
+  model[startField] = mappedFieldValue(sources, startField, field.default, 0)
+  model[endField] = mappedFieldValue(sources, endField, field.default, 1)
   model[field.field] = model[startField] && model[endField] ? [model[startField], model[endField]] : []
 }
 

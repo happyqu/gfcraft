@@ -14,6 +14,7 @@ export function useAdminResourceInlineEdit({
   loadSelectOptionFields
 }) {
   let onLeaveEditor
+  let generation = 0
 
   const startInlineEdit = async (row, column, onLeave) => {
     if (!column.editable || !row?.id || inlineEdit.saving || isInlineEditing(row, column)) {
@@ -34,6 +35,12 @@ export function useAdminResourceInlineEdit({
   }
 
   const cancelInlineEdit = () => {
+    generation++
+    inlineEdit.saving = false
+    resetEditor()
+  }
+
+  const resetEditor = () => {
     onLeaveEditor = undefined
     inlineEdit.rowId = null
     inlineEdit.field = ''
@@ -80,6 +87,7 @@ export function useAdminResourceInlineEdit({
     if (!isInlineEditing(row, column) || inlineEdit.saving) {
       return
     }
+    const request = generation
     inlineEdit.saving = true
     inlineEdit.error = ''
     try {
@@ -92,17 +100,21 @@ export function useAdminResourceInlineEdit({
         value,
         locks
       })
+      if (request !== generation) return
       row[column.field] = value
+      for (const key of Object.keys(locks)) {
+        if (response?.locks?.[key] != null) row[key] = response.locks[key]
+      }
       ElMessage.success(response?.message || '保存成功')
-      cancelInlineEdit()
+      resetEditor()
       if (response?.redirect) {
         window.location.href = response.redirect
         return
       }
       if (response?.refreshGrid !== false) await loadList()
-      return true
+      return request === generation
     } catch (error) {
-      if (isInlineEditing(row, column)) {
+      if (request === generation && isInlineEditing(row, column)) {
         inlineEdit.error = error?.response?.data?.message ||
           (!error?.isAxiosError && error?.message) || '保存失败，请重试'
         if (immediate) {
@@ -111,7 +123,7 @@ export function useAdminResourceInlineEdit({
         }
       }
     } finally {
-      inlineEdit.saving = false
+      if (request === generation) inlineEdit.saving = false
     }
   }
 

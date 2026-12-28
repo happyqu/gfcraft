@@ -11,7 +11,7 @@ import { useResponsive } from '@/common/composables/useResponsive'
 import { isAuthExpiredError } from '@/common/http/request'
 import { hasPerm } from '@/platform/auth/permission'
 import { isDateRangeField, initDateRangeModel, resolveBase64Images } from '../utils/admin-form-utils'
-import { getTimePickerProps } from '../utils/admin-resource-utils'
+import { getTimePickerProps, initAreaModel } from '../utils/admin-resource-utils'
 import { isGenericCascader, normalizeCascaderValue } from '../utils/cascader-utils'
 import { normalizeAreaValues } from '../utils/area-utils'
 
@@ -339,7 +339,7 @@ function getEmptyFormValue(field) {
   if (['multi_select', 'checkbox', 'tag', 'transfer', 'date_range', 'datetime_range', 'time_range', 'cascader'].includes(field.type)) {
     return []
   }
-  if (['has_many'].includes(field.type)) {
+  if (['has_many', 'list', 'table'].includes(field.type)) {
     return []
   }
   if (['has_one', 'key_value', 'embeds'].includes(field.type)) {
@@ -384,6 +384,17 @@ function normalizeFormFieldValue(field, value) {
       .split(tagSeparator(field))
       .map(item => item.trim())
       .filter(Boolean)
+  }
+  const isList = ['list', 'table', 'has_many'].includes(field.type)
+  if (isList || ['key_value', 'embeds', 'has_one'].includes(field.type)) {
+    if (value == null || value === '') return getEmptyFormValue(field)
+    // 独立表单会全量提交，解析失败时不能用空数组覆盖原数据。
+    const parsed = typeof value === 'string' ? JSON.parse(value) : value
+    if (parsed === null) return getEmptyFormValue(field)
+    if (typeof parsed !== 'object' || Array.isArray(parsed) !== isList) {
+      throw new TypeError(`${field.label || field.field}必须是${isList ? '数组' : '对象'}`)
+    }
+    return parsed
   }
   if (field.type === 'time_range') {
     if (Array.isArray(value)) return value
@@ -682,6 +693,9 @@ function getFieldProps(field) {
 
 function getFormFieldProps(field) {
   const props = getFieldProps(field)
+  if (field.type === 'select' && props.valueOnClear === undefined) {
+    props.valueOnClear = getEmptyFormValue(field)
+  }
   if (field.type === 'textarea') {
     props.type = 'textarea'
     props.rows = field.props?.rows || 3
@@ -704,17 +718,4 @@ function isAreaField(field) {
 
 function getAreaTargetFields(field) {
   return field?.props?.targetFields || [field.field]
-}
-
-function initAreaModel(field, model, ...sources) {
-  const targetFields = getAreaTargetFields(field)
-  targetFields.forEach((targetField, index) => {
-    const sourceValue = sources
-      .map(source => source?.[targetField])
-      .find(value => value !== undefined && value !== null && value !== '')
-    const defaultValue = Array.isArray(field.default) ? field.default[index] : ''
-    model[targetField] = sourceValue ?? defaultValue ?? ''
-  })
-  const values = normalizeAreaValues(targetFields.map(targetField => model[targetField]))
-  targetFields.forEach((targetField, index) => { model[targetField] = values[index] })
 }

@@ -39,6 +39,7 @@ func (d *inlineTxDriver) TableFields(ctx context.Context, table string, schema .
 	columns, err := d.runtimeTestDriver.TableFields(ctx, table, schema...)
 	if err == nil {
 		columns["metadata"] = &gdb.TableField{Name: "metadata", Type: "json", Index: 3}
+		columns["updated_at"] = &gdb.TableField{Name: "updated_at", Type: "datetime", Index: 4}
 	}
 	return columns, err
 }
@@ -95,6 +96,7 @@ func TestInlineTransactionalPipeline(t *testing.T) {
 			t.Cleanup(func() { _ = db.Close(context.Background()) })
 			var events []string
 			writes := 0
+			var writtenToken string
 			model := db.Model("fixture").Safe().Hook(gdb.HookHandler{
 				Select: func(ctx context.Context, in *gdb.HookSelectInput) (gdb.Result, error) {
 					if !in.IsTransaction() {
@@ -113,7 +115,7 @@ func TestInlineTransactionalPipeline(t *testing.T) {
 					if scenario == "invalid embeds" {
 						metadata = "{malformed"
 					}
-					return gdb.Result{{"id": gvar.New(1), "name": gvar.New("saved"), "status": gvar.New(1), "metadata": gvar.New(metadata)}}, nil
+					return gdb.Result{{"id": gvar.New(1), "name": gvar.New("saved"), "status": gvar.New(1), "metadata": gvar.New(metadata), "updated_at": gvar.New("2025-01-01 00:00:00")}}, nil
 				},
 				Update: func(ctx context.Context, in *gdb.HookUpdateInput) (sql.Result, error) {
 					if !in.IsTransaction() {
@@ -121,6 +123,7 @@ func TestInlineTransactionalPipeline(t *testing.T) {
 					}
 					writes++
 					data := gconv.Map(in.Data)
+					writtenToken = gconv.String(data["updated_at"])
 					if gconv.String(data["name"]) != "CHANGED" {
 						t.Fatalf("saving hook transformation lost: %#v", in.Data)
 					}
@@ -140,6 +143,9 @@ func TestInlineTransactionalPipeline(t *testing.T) {
 			form := pageconfig.NewForm()
 			form.Text("name", "Name").Required().Regex(`^[a-z]+$`, "invalid name")
 			form.Hidden("status").OptimisticLock()
+			if scenario == "success" {
+				form.Hidden("updated_at").OptimisticLock()
+			}
 			form.Embeds("metadata").Fields(func(f *fields.EmbeddedFields) {
 				f.Text("title").Required()
 			})
@@ -178,6 +184,9 @@ func TestInlineTransactionalPipeline(t *testing.T) {
 				return &pageconfig.FormResult{Message: "hook saved"}, nil
 			})
 			req := &InlineUpdateInput{ID: 1, Field: "name", Value: "changed", Locks: map[string]any{"status": 1}}
+			if scenario == "success" {
+				req.Locks["updatedAt"] = "2025-01-01 00:00:00"
+			}
 			if scenario == "required" {
 				req.Value = ""
 			}
@@ -203,6 +212,9 @@ func TestInlineTransactionalPipeline(t *testing.T) {
 				}
 				if result.Message != "hook saved" || result.RefreshGrid == nil || *result.RefreshGrid {
 					t.Fatalf("hook response lost: %#v", result)
+				}
+				if scenario == "success" && (writtenToken == "" || result.Locks["updatedAt"] != writtenToken || len(result.Locks) != 1) {
+					t.Fatalf("written token %q, returned locks %v", writtenToken, result.Locks)
 				}
 			} else {
 				if err == nil || state.commits != 0 || state.rollbacks != 1 {

@@ -111,6 +111,8 @@ func CleanNestedObject(ctx context.Context, field *pageconfig.FormField, data ma
 // CleanNestedValue 处理 JSON 对象、表格和关联集合的嵌套白名单。
 func CleanNestedValue(ctx context.Context, field *pageconfig.FormField, value any) (any, error) {
 	switch field.Type {
+	case pageconfig.FormFieldList:
+		return value, validateNestedFormValue(ctx, nil, field, value)
 	case pageconfig.FormFieldHasOne, pageconfig.FormFieldEmbeds:
 		if value == nil {
 			return nil, nil
@@ -131,11 +133,8 @@ func CleanNestedValue(ctx context.Context, field *pageconfig.FormField, value an
 		if err != nil {
 			return nil, err
 		}
-		if min := gconv.Int(field.Props["min"]); min > 0 && len(items) < min {
-			return nil, exception.Errorf("%s至少需要 %d 条记录", field.Label, min)
-		}
-		if max := gconv.Int(field.Props["max"]); max > 0 && len(items) > max {
-			return nil, exception.Errorf("%s最多允许 %d 条记录", field.Label, max)
+		if err := validateItemCount(field, len(items)); err != nil {
+			return nil, err
 		}
 		clean := make([]any, 0, len(items))
 		for _, item := range items {

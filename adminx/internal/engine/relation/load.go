@@ -34,11 +34,21 @@ func LoadValuesTx(ctx context.Context, tx gdb.TX, page pageconfig.Page, record g
 		parentKey, _ := field.Props["parentKey"].(string)
 		var foreignValue any = parentID
 		if parentKey != "" {
-			if value, ok := record[parentKey]; ok {
-				foreignValue = value.Val()
-			} else {
+			value, ok := record[parentKey]
+			if !ok {
 				return exception.Errorf("关联字段 %s 的主表字段 %s 未加载", field.Label, parentKey)
 			}
+			// NULL 不表示关联到所有外键为空的子记录。
+			if value == nil || value.IsNil() {
+				name := pageconfig.ClientFieldName(field.Name)
+				if field.Type == pageconfig.FormFieldHasOne {
+					row[name] = nil
+				} else {
+					row[name] = []map[string]any{}
+				}
+				continue
+			}
+			foreignValue = value.Val()
 		}
 
 		model, err := source.RelationTableModel(ctx, tx, page, childTable, pageconfig.ModelRead)

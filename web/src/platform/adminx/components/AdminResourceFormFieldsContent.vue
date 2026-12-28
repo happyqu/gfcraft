@@ -74,6 +74,7 @@
               class="admin-checkbox-toolbar"
             >
               <el-checkbox
+                :disabled="getFormFieldProps(field).disabled || !getEnabledCheckboxOptions(field).length"
                 :model-value="isCheckboxAllChecked(field)"
                 :indeterminate="isCheckboxIndeterminate(field)"
                 @change="checked => handleCheckboxCheckAll(field, checked)"

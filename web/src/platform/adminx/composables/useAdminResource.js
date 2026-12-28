@@ -409,6 +409,7 @@ export function useAdminResource(props) {
   }
 
   watch([() => route.value.fullPath, () => props.embeddedPath, () => JSON.stringify(props.embeddedQuery)], async () => {
+    cancelInlineEdit()
     invalidateActions()
     invalidateFormRequests()
     invalidateDetailRequests()
@@ -482,6 +483,7 @@ export function useAdminResource(props) {
     externalFrameVisible.value = false
   })
   onBeforeUnmount(() => {
+    cancelInlineEdit()
     invalidateActions()
     invalidateFormRequests()
     invalidateDetailRequests()

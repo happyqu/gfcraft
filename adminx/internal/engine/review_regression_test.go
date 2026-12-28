@@ -2,13 +2,90 @@ package engine
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
-	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
+	"errors"
 	"testing"
 
 	"github.com/gogf/gf/v2/container/gvar"
 	"github.com/gogf/gf/v2/database/gdb"
+	"github.com/happyqu/gfcraft/adminx/internal/engine/relation"
+	"github.com/happyqu/gfcraft/adminx/internal/fields"
+	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
 )
+
+type childLookupTx struct {
+	gdb.TX
+	model *gdb.Model
+}
+
+func (tx childLookupTx) Model(...any) *gdb.Model { return tx.model }
+
+func TestNullParentKeyLoadsEmptyRelations(t *testing.T) {
+	form := pageconfig.NewForm()
+	form.HasOne("profile").Table("fixture").ForeignKey("status").ParentKey("code")
+	form.HasMany("line_items").Table("fixture").ForeignKey("status").ParentKey("code")
+	page := &runtimeTestPage{form: form}
+	model := runtimeTestModel(t, func(_ context.Context, in *gdb.HookSelectInput) (gdb.Result, error) {
+		t.Fatalf("unexpected lookup for NULL parent key: %s", in.Sql)
+		return nil, nil
+	})
+	row := map[string]any{}
+	err := relation.LoadValuesTx(context.Background(), childLookupTx{model: model}, page, gdb.Record{"code": gvar.New(nil)}, row, 1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, ok := row["lineItems"].([]map[string]any)
+	if profile, found := row["profile"]; !found || profile != nil || !ok || items == nil || len(items) != 0 {
+		t.Fatalf("unexpected empty relations: %#v", row)
+	}
+	model = runtimeTestModel(t, func(_ context.Context, in *gdb.HookSelectInput) (gdb.Result, error) {
+		if len(in.Args) != 1 || in.Args[0] != 0 {
+			t.Fatalf("expected zero key, got %v", in.Args)
+		}
+		return gdb.Result{{"id": gvar.New(7)}}, nil
+	})
+	err = relation.LoadValuesTx(context.Background(), childLookupTx{model: model}, page, gdb.Record{"code": gvar.New(0)}, row, 1, nil)
+	if err != nil || row["profile"] == nil || len(row["lineItems"].([]map[string]any)) != 1 {
+		t.Fatalf("zero key relations: %#v, err=%v", row, err)
+	}
+}
+
+func TestHasManyRejectsMissingExistingID(t *testing.T) {
+	form := pageconfig.NewForm()
+	items := form.HasMany("items").Table("fixture").ForeignKey("parent_id")
+	items.Fields(func(f *fields.EmbeddedFields) {
+		f.Text("name")
+	})
+	page := &runtimeTestPage{form: form}
+	insert := errors.New("insert reached")
+	model := runtimeTestModel(t, nil).Hook(gdb.HookHandler{
+		Select: func(context.Context, *gdb.HookSelectInput) (gdb.Result, error) {
+			return gdb.Result{}, nil
+		},
+		Insert: func(context.Context, *gdb.HookInsertInput) (sql.Result, error) {
+			return nil, insert
+		},
+	})
+	save := func(child map[string]any) error {
+		input := map[string]any{"items": []any{child}}
+		_, err := relation.SaveHasMany(context.Background(), childLookupTx{model: model}, page, 1, input)
+		return err
+	}
+	err := save(map[string]any{"id": 7, "name": "stale"})
+	if err == nil || err.Error() != "关联数据不存在或不属于当前记录" {
+		t.Fatalf("missing child ID: %v", err)
+	}
+	for _, child := range []map[string]any{{"name": "new"}, {"id": 0, "name": "new"}} {
+		if err := save(child); !errors.Is(err, insert) {
+			t.Fatalf("new child: %v", err)
+		}
+	}
+	items.ChildKey("name")
+	if err := save(map[string]any{"id": 7, "name": "new"}); !errors.Is(err, insert) {
+		t.Fatalf("custom key: %v", err)
+	}
+}
 
 func TestFormResultExplicitFalseSurvivesJSONAndMerge(t *testing.T) {
 	result := mergeFormResults(
@@ -29,6 +106,25 @@ func TestFormResultExplicitFalseSurvivesJSONAndMerge(t *testing.T) {
 	}
 	if _, ok := decoded["refreshRow"]; ok {
 		t.Fatalf("unspecified option should be omitted: %s", data)
+	}
+}
+
+func TestUpdateHookDeleteRemovesAllAliases(t *testing.T) {
+	form := pageconfig.NewForm()
+	form.Text("display_name")
+	form.Fields[0].Column = "nickname"
+	form.Text("note")
+	for _, key := range []string{"displayName", "display_name", "nickname"} {
+		data := pageconfig.FormData{"displayName": "edited", "display_name": "edited", "nickname": "edited", "note": "keep"}
+		baseline, err := snapshotUpdateData(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data.Delete(key)
+		writes, err := updateWriteData(form, baseline, data, map[string]any{"displayName": "edited", "note": "keep"})
+		if err != nil || len(writes) != 1 || writes["note"] != "keep" || len(data) != 1 || data["note"] != "keep" {
+			t.Fatalf("Delete(%q): writes=%v data=%v err=%v", key, writes, data, err)
+		}
 	}
 }
 

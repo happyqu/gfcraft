@@ -161,7 +161,7 @@
         />
       </div>
       <div class="admin-table-input__cell admin-table-input__action">
-        <el-button :disabled="disabled" link type="danger" @click="removeRow(rowIndex)">
+        <el-button :disabled="disabled || rows.length <= min" link type="danger" @click="removeRow(rowIndex)">
           <el-icon><Delete /></el-icon>
         </el-button>
       </div>

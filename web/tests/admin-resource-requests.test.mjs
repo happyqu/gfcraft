@@ -69,6 +69,11 @@ test('clearing a single select includes the empty value in the edit patch', asyn
   const baseline = utils.snapshotEditPayload({ category: 'books' })
   const payload = utils.buildEditPayload([field], { category: utils.getFormFieldProps(field).valueOnClear })
   assert.equal(utils.buildEditPatch([field], payload, baseline).category, '')
+  for (const valueOnClear of [0, false, null]) {
+    const configured = { ...field, props: { valueOnClear } }
+    const cleared = utils.getFormFieldProps(configured).valueOnClear
+    assert.equal(utils.buildEditPatch([configured], { category: cleared }, baseline).category, valueOnClear)
+  }
 })
 
 test('cascader forms round-trip single IDs and comma-separated multiple IDs', async () => {
@@ -258,6 +263,59 @@ test('inline saves carry client lock tokens and refresh hook-transformed values'
   await editor.submitInlineEdit({ id: 1, name: 'old', updatedAt: 'client-token' }, { field: 'name' })
   assert.equal(submitted.input.locks.updatedAt, 'client-token')
   assert.equal(submitted.input.value, 'changed')
+  assert.equal(reloads, 1)
+  assert.equal(inlineEdit.saving, false)
+})
+
+test('consecutive inline saves use the returned lock without reloading the grid', async () => {
+  const tokens = []
+  const module = await loadComposable('useAdminResourceInlineEdit.js', {
+    updateAdminxInlineCell: async (_url, _id, input) => {
+      tokens.push(input.locks.updatedAt)
+      return { refreshGrid: false, locks: { updatedAt: 'next' } }
+    }
+  })
+  let reloads = 0
+  const editor = module.useAdminResourceInlineEdit({
+    baseUrl: ref('/test'), formFields: ref([{ field: 'updatedAt', optimisticLock: true }]),
+    inlineEdit: {}, loadSelectOptionFields: async () => {}, loadList: () => { reloads++ }
+  })
+  const row = { id: 1, name: 'old', updatedAt: 'initial' }
+  const column = { field: 'name', editable: true }
+  for (const value of ['first', 'second']) {
+    await editor.startInlineEdit(row, column)
+    await editor.handleInlineValueChange(row, column, value, true)
+  }
+  assert.deepEqual(tokens, ['initial', 'next'])
+  assert.equal(reloads, 0)
+})
+
+test('a late inline save cannot refresh or unlock a new edit of the same cell', async () => {
+  const first = deferred(), second = deferred()
+  const requests = [first, second]
+  const { useAdminResourceInlineEdit } = await loadComposable('useAdminResourceInlineEdit.js', {
+    updateAdminxInlineCell: () => requests.shift().promise
+  })
+  let reloads = 0
+  const inlineEdit = {}
+  const editor = useAdminResourceInlineEdit({
+    baseUrl: ref('/test'), formFields: ref([]), inlineEdit,
+    loadSelectOptionFields: async () => {}, loadList: async () => { reloads++ }
+  })
+  const column = { field: 'name', editable: true }
+  const oldRow = { id: 1, name: 'old' }, newRow = { id: 1, name: 'new' }
+  await editor.startInlineEdit(oldRow, column)
+  const old = editor.handleInlineValueChange(oldRow, column, 'changed', true)
+  editor.cancelInlineEdit()
+  await editor.startInlineEdit(newRow, column)
+  const current = editor.handleInlineValueChange(newRow, column, 'changed', true)
+  first.resolve({})
+  await old
+  assert.equal(reloads, 0)
+  assert.equal(inlineEdit.saving, true)
+  assert.equal(inlineEdit.rowId, 1)
+  second.resolve({})
+  await current
   assert.equal(reloads, 1)
   assert.equal(inlineEdit.saving, false)
 })
@@ -692,6 +750,31 @@ test('late edit option initialization uses an isolated model', async () => {
   assert.equal(form.formLoading.value, false)
 })
 
+test('detail respects explicit nulls and displays mapped ranges from their endpoints', async () => {
+  const record = { name: null, startAt: '09:00', endAt: '18:00' }
+  const { useAdminResourceForm } = await loadComposable('useAdminResourceForm.js', {
+    ...actionApi,
+    getAdminxDetail: async () => ({ record })
+  })
+  const fixture = Object.assign(formFixture(), {
+    detailFields: ref([
+      { field: 'name', type: 'text' }, { field: 'note', type: 'text' },
+      { field: 'hours', type: 'time_range', props: { rangeFields: ['startAt', 'endAt'] } }
+    ]),
+    detailModel: {}, detailVisible: ref(false)
+  })
+  const form = useAdminResourceForm(fixture)
+  await form.handleDetail({ id: 1, name: 'old', note: 'list only' })
+  assert.deepEqual(fixture.detailModel, { name: '', note: 'list only', hours: '09:00 至 18:00' })
+  for (const [startAt, endAt, expected] of [
+    ['09:00', null, '09:00 起'], ['', '09:00', '截至 09:00'], [null, '', '']
+  ]) {
+    Object.assign(record, { startAt, endAt })
+    await form.handleDetail({ id: 1 })
+    assert.equal(fixture.detailModel.hours, expected)
+  }
+})
+
 test('late detail responses cannot replace a newer detail or reopen an invalidated dialog', async () => {
   const first = deferred(), invalidated = deferred()
   const module = await loadComposable('useAdminResourceForm.js', {
@@ -1046,16 +1129,24 @@ test('checkbox editors normalize stored values and CSV retains negative numbers'
 
 test('standalone form cannot save defaults after a failed value load and submits only once after retry', async () => {
   const writes = []
+  const category = { field: 'category', type: 'select' }
+  const values = { quota: 42, category: 'books', tags: '["a","b"]', children: [{ id: 7, name: 'child' }] }
   const validation = deferred()
   const route = { path: '/adminx-form/settings', meta: {}, query: {} }
   let fetchFails = true
   let onMount
   const module = await loadComposable('useAdminFormResource.js', {
-    getAdminxSchema: async () => ({ form: { fields: [{ field: 'quota', type: 'number', default: 0 }] } }),
+    getAdminxSchema: async () => ({ form: { fields: [
+      { field: 'quota', type: 'number', default: 0 }, category,
+      { field: 'tags', type: 'list', props: { max: 3 } },
+      { field: 'aliases', type: 'list', props: { max: 3 } },
+      { field: 'rows', type: 'table' }, { field: 'children', type: 'has_many' },
+      { field: 'attrs', type: 'key_value' }, { field: 'settings', type: 'embeds' }, { field: 'profile', type: 'has_one' }
+    ] } }),
     getAdminxOptions: async () => ({ options: [] }),
     getAdminxFormValue: async () => {
       if (fetchFails) throw new Error('fixture load failed')
-      return { value: { quota: 42 } }
+      return { value: values }
     },
     submitAdminxForm: async (url, model) => { writes.push([url, model]); return {} }
   }, {}, {
@@ -1075,13 +1166,39 @@ test('standalone form cannot save defaults after a failed value load and submits
   assert.equal(writes.length, 0)
 
   fetchFails = false
+  for (const invalid of ['["broken"', '{"wrong":"shape"}']) {
+    values.tags = invalid
+    await form.handleReset()
+    assert.equal(form.canSubmit.value, false)
+    assert.equal(form.loadError.value.length > 0, true)
+  }
+  values.tags = '["a","b"]'
+  values.attrs = '[]'
+  await form.handleReset()
+  assert.equal(form.canSubmit.value, false)
+  values.attrs = '{"color":"blue"}'
+  values.settings = { title: 'sample' }
+  values.profile = '{"id":7}'
   await form.handleReset()
   assert.equal(form.canSubmit.value, true)
+  assert.equal(form.formModel.category, 'books')
+  assert.equal(form.getFormFieldProps({ ...category, props: { valueOnClear: 0 } }).valueOnClear, 0)
+  assert.deepEqual(JSON.parse(JSON.stringify(form.formModel.tags)), ['a', 'b'])
+  form.formModel.category = form.getFormFieldProps(category).valueOnClear
   const first = form.handleSubmit(), duplicate = form.handleSubmit()
   validation.resolve()
   await Promise.all([first, duplicate])
   assert.equal(writes.length, 1)
   assert.equal(writes[0][1].quota, 42)
+  assert.equal(JSON.parse(JSON.stringify(writes[0][1])).category, '')
+  assert.deepEqual(JSON.parse(JSON.stringify(writes[0][1].tags)), ['a', 'b'])
+  assert.deepEqual(JSON.parse(JSON.stringify(writes[0][1].aliases)), [])
+  assert.deepEqual(JSON.parse(JSON.stringify(writes[0][1].rows)), [])
+  assert.deepEqual(JSON.parse(JSON.stringify(writes[0][1].children)), values.children)
+  const saved = JSON.parse(JSON.stringify(writes[0][1]))
+  assert.deepEqual(saved.attrs, { color: 'blue' })
+  assert.deepEqual(saved.settings, values.settings)
+  assert.deepEqual(saved.profile, { id: 7 })
 })
 
 test('AdminX iframe actions require the currently displayed frame and matching origin', async () => {
@@ -1105,6 +1222,52 @@ test('AdminX iframe actions require the currently displayed frame and matching o
   fixture.externalFrameVisible.value = false
   actions.handleExternalFrameMessage(base)
   assert.equal(refreshes, 1)
+})
+
+test('CRUD edit loads form-only fields and respects cleared values without field permissions', async () => {
+  const { useAdminResourceForm } = await loadComposable('useAdminResourceForm.js', {
+    getAdminxDetail: async (_url, _id, edit) => edit
+      ? { record: { name: null, note: 'saved note' } }
+      : { record: { name: 'summary' } },
+    createAdminxRecord() {}, updateAdminxRecord() {}, runAdminxAction() {}
+  })
+  const fixture = formFixture()
+  fixture.formFields.value.push({ field: 'note', type: 'text' })
+  await useAdminResourceForm(fixture).handleEdit({ id: 1, name: 'old list value' })
+  assert.equal(fixture.formModel.note, 'saved note')
+  assert.equal(fixture.formModel.name, '')
+})
+
+test('edit keeps cleared range and area values while falling back for missing fields', async () => {
+  const { useAdminResourceForm } = await loadComposable('useAdminResourceForm.js', {
+    getAdminxDetail: async () => ({ record: { startAt: null, endAt: '', city: '', district: null } }),
+    createAdminxRecord() {}, updateAdminxRecord() {}, runAdminxAction() {}
+  })
+  const fixture = formFixture()
+  fixture.formFields.value = [
+    { field: 'period', type: 'date_range', props: { rangeFields: ['startAt', 'endAt'] }, default: ['2025-01-01', '2025-01-02'] },
+    { field: 'area', type: 'cascader', props: { area: true, targetFields: ['province', 'city', 'district'] }, default: ['', '杭州市', '西湖区'] }
+  ]
+  await useAdminResourceForm(fixture).handleEdit({
+    id: 1, startAt: '2026-01-01', endAt: '2026-01-02', province: '浙江省', city: '宁波市', district: '海曙区'
+  })
+  const model = fixture.formModel
+  assert.deepEqual([model.startAt, model.endAt, model.period.length], ['', '', 0])
+  assert.deepEqual([model.province, model.city, model.district], ['浙江省', '', ''])
+})
+
+test('clearing and re-adding a HasOne before saving keeps the original child ID', async () => {
+  const { buildEditPatch, snapshotEditPayload } = await loadComposable('../utils/admin-resource-utils.js', {})
+  const fields = [{ field: 'profile', type: 'has_one', props: { table: 'profiles', foreignKey: 'parent_id' } }]
+  const baseline = snapshotEditPayload({ profile: { id: 7, name: 'old' } })
+  const cleared = buildEditPatch(fields, { profile: {} }, baseline)
+  assert.deepEqual(cleared.profile, {})
+  const replaced = buildEditPatch(fields, { profile: { name: 'new' } }, baseline)
+  assert.deepEqual({ ...replaced.profile }, { id: 7, name: 'new' })
+  const added = buildEditPatch(fields, { profile: { name: 'new' } }, snapshotEditPayload({ profile: {} }))
+  assert.deepEqual(added.profile, { name: 'new' })
+  const embedded = buildEditPatch([{ field: 'profile', type: 'has_one' }], { profile: { name: 'new' } }, baseline)
+  assert.deepEqual(embedded.profile, { name: 'new' })
 })
 
 test('CRUD edit submits only normalized changed values and original optimistic lock', async () => {
@@ -1176,6 +1339,28 @@ test('edit option initialization preserves a saved dependent value', async () =>
   model.parent = 4
   await options.refreshDependentOptions(fields, model, 'form')
   assert.equal(model.child, '')
+})
+
+test('CRUD create ignores a second submit during validation and allows retry after failure', async () => {
+  const calls = []
+  const { useAdminResourceForm } = await loadComposable('useAdminResourceForm.js', {
+    getAdminxDetail() {}, updateAdminxRecord() {}, runAdminxAction() {},
+    createAdminxRecord: async (_url, payload) => { calls.push(payload); return {} }
+  })
+  const fixture = formFixture()
+  const form = useAdminResourceForm(fixture)
+  await form.handleCreate()
+  fixture.formRef.value.validate = async () => { throw new Error('invalid') }
+  await form.handleSubmit()
+  assert.equal(fixture.submitting.value, false)
+  const validation = deferred()
+  fixture.formRef.value.validate = () => validation.promise
+  const first = form.handleSubmit()
+  const second = form.handleSubmit()
+  validation.resolve()
+  await Promise.all([first, second])
+  assert.equal(calls.length, 1)
+  assert.equal(fixture.submitting.value, false)
 })
 
 test('CRUD create still sends the complete form', async () => {

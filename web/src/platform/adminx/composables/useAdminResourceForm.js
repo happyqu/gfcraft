@@ -166,7 +166,7 @@ export function useAdminResourceForm({
     editingId.value = row.id
     resetFormModel()
     try {
-      const response = await getAdminxDetail(baseUrl.value, row.id, schema.value?.fieldPermissions)
+      const response = await getAdminxDetail(baseUrl.value, row.id, true)
       if (!isCurrent()) return
       const detail = unwrapDetail(response)
       const nextModel = { ...formModel }
@@ -182,7 +182,8 @@ export function useAdminResourceForm({
           initDateRangeModel(field, nextModel, detail, row)
           return
         }
-        nextModel[field.field] = normalizeFormFieldValue(field, detail[field.field] ?? row[field.field] ?? getEmptyFormValue(field))
+        const value = Object.hasOwn(detail, field.field) ? detail[field.field] : row[field.field]
+        nextModel[field.field] = normalizeFormFieldValue(field, value ?? getEmptyFormValue(field))
       })
       if (schema.value?.form?.view?.path) {
         openExternalView(schema.value.form.view, { ...row, ...detail, ...nextModel }, `编辑${schema.value?.title || ''}`)
@@ -216,19 +217,25 @@ export function useAdminResourceForm({
     try {
       const response = await getAdminxDetail(baseUrl.value, row.id)
       if (generation !== detailGeneration) return
-      const detail = unwrapDetail(response)
+      const detail = { ...row, ...unwrapDetail(response) }
       detailFields.value.forEach(field => {
         if (isDisplayOnlyField(field)) {
           return
         }
         if (isAreaField(field)) {
-          initAreaModel(field, detailModel, detail, row)
+          initAreaModel(field, detailModel, detail)
           return
         }
-        detailModel[field.field] = detail[field.field] ?? row[field.field] ?? ''
+        if (isDateRangeField(field)) {
+          const [start, end] = field.props.rangeFields.map(key => detail[key] ?? '')
+          if (start === '') detailModel[field.field] = end === '' ? '' : `截至 ${end}`
+          else detailModel[field.field] = end === '' ? `${start} 起` : `${start} 至 ${end}`
+          return
+        }
+        detailModel[field.field] = detail[field.field] ?? ''
       })
       if (schema.value?.detail?.view?.path) {
-        openExternalView(schema.value.detail.view, { ...row, ...detail, ...detailModel }, `查看${schema.value?.title || ''}`)
+        openExternalView(schema.value.detail.view, { ...detail, ...detailModel }, `查看${schema.value?.title || ''}`)
         return
       }
       detailVisible.value = true
@@ -335,16 +342,15 @@ export function useAdminResourceForm({
       return
     }
 
-    try {
-      await formRef.value.validate()
-    } catch {
-      return
-    }
-
-    if (generation !== formGeneration) return
-
     submitting.value = true
     try {
+      try {
+        await formRef.value.validate()
+      } catch {
+        return
+      }
+      if (generation !== formGeneration) return
+
       let response
       let successMessage
       if (mode === 'create') {

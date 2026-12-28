@@ -29,9 +29,18 @@ func snapshotUpdateData(data pageconfig.FormData) (map[string]json.RawMessage, e
 func updateWriteData(configured *pageconfig.Form, baseline map[string]json.RawMessage, data pageconfig.FormData, pending map[string]any) (map[string]any, error) {
 	writes := map[string]any{}
 	for _, field := range pageconfig.FormDataFields(configured) {
+		keys := []string{pageconfig.ClientFieldName(field.Name), field.Name, pageconfig.FieldColumn(field.Field)}
+		// A hook deleting any normalized alias removes the field from this update.
+		for _, key := range keys {
+			if _, present := data[key]; !present && baseline[key] != nil {
+				for _, alias := range keys {
+					delete(data, alias)
+				}
+				break
+			}
+		}
 		_, selected := form.InputFieldValue(field, pending)
 		value, present := form.InputFieldValue(field, map[string]any(data))
-		keys := []string{pageconfig.ClientFieldName(field.Name), field.Name, pageconfig.FieldColumn(field.Field)}
 		for _, key := range keys {
 			current, ok := data[key]
 			if !ok {

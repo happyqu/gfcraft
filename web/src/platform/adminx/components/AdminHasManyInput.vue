@@ -8,6 +8,7 @@
       <div v-if="!disabled" class="admin-has-many-input__item-header">
         <el-button
           class="admin-has-many-input__item-delete"
+          :disabled="items.length <= min"
           link
           type="danger"
           size="small"
@@ -34,6 +35,7 @@
               :disabled="disabled"
               :multiple="subField.type === 'multi_select'"
               :clearable="true"
+              value-on-clear=""
               :placeholder="'请选择' + subField.label"
               @update:model-value="updateField(index, subField.name, $event)"
             >

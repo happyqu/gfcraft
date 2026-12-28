@@ -181,11 +181,7 @@ watch(
     const obj = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
     props.fields.forEach(subField => {
       const key = subField.name
-      if (key in obj) {
-        localModel[key] = normalizeSubFieldValue(subField, obj[key])
-      } else if (!(key in localModel) || localModel[key] === getSubFieldDefault(subField)) {
-        localModel[key] = getSubFieldDefault(subField)
-      }
+      localModel[key] = normalizeSubFieldValue(subField, obj[key])
     })
   },
   { immediate: true }

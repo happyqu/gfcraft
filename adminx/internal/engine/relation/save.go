@@ -96,6 +96,9 @@ func SaveHasMany(ctx context.Context, tx gdb.TX, page pageconfig.Page, parentID 
 				}
 				keepIDs[id] = true
 			} else {
+				if len(childKeys) == 1 && childKeys[0] == "id" && getInt(child, "id") > 0 {
+					return false, exception.Error("关联数据不存在或不属于当前记录")
+				}
 				result, err := childModel.Clone().Data(clean).Insert()
 				if err != nil {
 					return false, err

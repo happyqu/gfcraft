@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"reflect"
 	"regexp"
 	"strconv"
 
@@ -142,8 +143,30 @@ func validateFormFields(ctx context.Context, tx gdb.TX, page pageconfig.Page, co
 	return nil
 }
 
+func validateItemCount(field *pageconfig.FormField, count int) error {
+	if min := gconv.Int(field.Props["min"]); min > 0 && count < min {
+		return exception.Errorf("%s至少需要 %d 条记录", field.Label, min)
+	}
+	if max := gconv.Int(field.Props["max"]); max > 0 && count > max {
+		return exception.Errorf("%s最多允许 %d 条记录", field.Label, max)
+	}
+	return nil
+}
+
 func validateNestedFormValue(ctx context.Context, tx gdb.TX, field *pageconfig.FormField, value any) error {
 	switch field.Type {
+	case pageconfig.FormFieldList:
+		if field.Props["min"] == nil && field.Props["max"] == nil {
+			return nil
+		}
+		if value == nil {
+			return validateItemCount(field, 0)
+		}
+		items := reflect.ValueOf(value)
+		if items.Kind() != reflect.Slice && items.Kind() != reflect.Array {
+			return exception.Errorf("%s必须是数组", field.Label)
+		}
+		return validateItemCount(field, items.Len())
 	case pageconfig.FormFieldEmbeds, pageconfig.FormFieldHasOne:
 		if value == nil {
 			return nil
@@ -164,11 +187,8 @@ func validateNestedFormValue(ctx context.Context, tx gdb.TX, field *pageconfig.F
 		if err != nil {
 			return err
 		}
-		if min := gconv.Int(field.Props["min"]); min > 0 && len(items) < min {
-			return exception.Errorf("%s至少需要 %d 条记录", field.Label, min)
-		}
-		if max := gconv.Int(field.Props["max"]); max > 0 && len(items) > max {
-			return exception.Errorf("%s最多允许 %d 条记录", field.Label, max)
+		if err := validateItemCount(field, len(items)); err != nil {
+			return err
 		}
 		for _, item := range items {
 			if err := validateFormFields(ctx, tx, nil, &pageconfig.Form{Fields: SchemaFormFields(field.Props)}, item, 0); err != nil {

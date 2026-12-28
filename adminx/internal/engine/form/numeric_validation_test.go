@@ -8,6 +8,30 @@ import (
 	"testing"
 )
 
+func TestListItemLimits(t *testing.T) {
+	form := pageconfig.NewForm()
+	form.List("tags", "标签").Min(1).Max(2)
+	if err := ValidateFormData(context.Background(), nil, form, map[string]any{"tags": []any{}}, 1, map[string]any{}); err != nil {
+		t.Fatalf("omitted list blocked partial update: %v", err)
+	}
+	for _, tc := range []struct {
+		value any
+		valid bool
+	}{
+		{nil, false}, {"invalid", false}, {[]any{}, false}, {[]any{"a"}, true},
+		{[]string{"a", "b"}, true}, {[]any{"a", "b", "c"}, false},
+	} {
+		err := ValidateFormData(context.Background(), nil, form, map[string]any{"tags": tc.value}, 0)
+		if (err == nil) != tc.valid {
+			t.Errorf("tags=%#v: validation error=%v", tc.value, err)
+		}
+		_, err = CleanNestedValue(context.Background(), form.Fields[0], tc.value)
+		if (err == nil) != tc.valid {
+			t.Errorf("tags=%#v: clean error=%v", tc.value, err)
+		}
+	}
+}
+
 func TestFormNumericMinimum(t *testing.T) {
 	for _, tc := range []struct {
 		name  string

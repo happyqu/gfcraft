@@ -17,6 +17,7 @@
             :disabled="disabled"
             :multiple="subField.type === 'multi_select'"
             clearable
+            value-on-clear=""
             :placeholder="'请选择' + subField.label"
             @update:model-value="updateField(subField.name, $event)"
           >
@@ -159,7 +160,7 @@ const hasData = computed(() => Object.keys(item.value).length > 0)
 watch(
   () => props.modelValue,
   value => {
-    if (value && typeof value === 'object' && !Array.isArray(value)) {
+    if (value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length) {
       item.value = { ...buildEmptyItem(), ...value }
     } else {
       item.value = {}

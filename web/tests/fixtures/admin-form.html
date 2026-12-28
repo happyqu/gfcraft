@@ -8,21 +8,27 @@ import {useResponsive} from '/src/common/composables/useResponsive.js'
 import * as utils from '/src/platform/adminx/utils/admin-resource-utils.js'
 import {initDateRangeModel} from '/src/platform/adminx/utils/admin-form-utils.js'
 const image={name:'cover',label:'图片',type:'image',props:{removable:true}}
+const category={name:'category',label:'分类',type:'select',options:[{label:'图书',value:'books'}]}
 const fields=[
  {field:'code',label:'配置编码',type:'text',required:true,help:'示例 upload_images'},
  {field:'fileTypes',label:'允许文件类型',type:'checkbox',required:true,options:[{label:'图片',value:'image'}]},
  {field:'activeTime',label:'生效时间',type:'date_range',required:true,props:{rangeFields:['startAt','endAt']}},
  {field:'remindAt',label:'提醒时刻',type:'time',props:{valueFormat:'HH:mm'}},
  {field:'businessHours',label:'营业时段',type:'time_range',props:{valueFormat:'HH:mm',rangeFields:['openAt','closeAt']}},
- {field:'settings',label:'配置',type:'embeds',props:{fields:[image]}},
- {field:'rows',label:'表格',type:'table',props:{columns:[image]}},
- {field:'children',label:'子记录',type:'has_many',props:{fields:[image,{name:'photos',label:'嵌套表格',type:'table',props:{columns:[image]}}]}},
- {field:'profile',label:'资料',type:'has_one',props:{fields:[image]}}
+ {field:'settings',label:'配置',type:'embeds',props:{fields:[image,{name:'title',label:'标题',type:'text'}]}},
+ {field:'rows',label:'表格',type:'table',props:{min:1,columns:[image]}},
+ {field:'children',label:'子记录',type:'has_many',props:{min:1,fields:[image,category,{name:'photos',label:'嵌套表格',type:'table',props:{columns:[image]}}]}},
+ {field:'profile',label:'资料',type:'has_one',props:{fields:[image,category]}},
+ {field:'formats',label:'格式',type:'checkbox',disabled:true,props:{checkAll:true},options:[{label:'文本',value:'text'},{label:'音频',value:'audio'}]},
+ {field:'colors',label:'颜色',type:'checkbox',props:{checkAll:true},options:[{label:'蓝',value:'blue'},{label:'绿',value:'green'}]}
 ]
 const file=name=>({ref:`local://upload/resources/test/media/images/20261209/${name}.png`,url:`/upload/images/${name}.png`})
 const model=reactive({code:'',fileTypes:[],remindAt:'08:30:00',settings:{cover:file('embeds')},rows:[{cover:file('table')}],children:[{cover:file('many'),photos:[{cover:file('nested')}]}],profile:{cover:file('one')}})
 initDateRangeModel(fields.find(field=>field.field==='activeTime'),model,{startAt:'2026-11-01',endAt:'2026-11-03'})
 initDateRangeModel(fields.find(field=>field.field==='businessHours'),model,{openAt:'09:00',closeAt:'18:00'})
+model.children[0].category=model.profile.category='books'
+model.formats=['text']
+model.colors=[]
 const formRef=ref(null)
 window.model=model
 window.validate=()=>formRef.value.validate()

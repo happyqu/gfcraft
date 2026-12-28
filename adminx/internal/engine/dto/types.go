@@ -53,6 +53,7 @@ type UpdateInput map[string]any
 // UpdateOutput 是配置型更新响应。
 type UpdateOutput struct {
 	*pageconfig.FormResult
+	Locks map[string]any `json:"locks,omitempty"`
 }
 
 // InlineUpdateInput 是配置型列表行内编辑请求。
@@ -64,9 +65,7 @@ type InlineUpdateInput struct {
 }
 
 // InlineUpdateOutput 是配置型列表行内编辑响应。
-type InlineUpdateOutput struct {
-	*pageconfig.FormResult
-}
+type InlineUpdateOutput = UpdateOutput
 
 // DeleteInput 是配置型删除请求。
 type DeleteInput struct {

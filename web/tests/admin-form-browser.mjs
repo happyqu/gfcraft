@@ -32,6 +32,10 @@ try{
   return route.fulfill({json:{code:0,message:'OK',data:{}}})
  })
  await page.goto(`${baseUrl}/tests/fixtures/admin-form.html`)
+ const checkboxGroup=label=>page.locator('.admin-checkbox-field').filter({hasText:label})
+ assert.equal(await checkboxGroup('文本').getByRole('checkbox',{name:'全选',exact:true}).isDisabled(),true)
+ await checkboxGroup('蓝').getByText('全选',{exact:true}).click()
+ assert.deepEqual(await page.evaluate(()=>window.model.colors),['blue','green'])
  const code=page.getByPlaceholder('请输入配置编码',{exact:true})
  const fileType=page.locator('label.el-checkbox').filter({has:page.getByRole('checkbox',{name:'图片',exact:true})})
  const invalidItems=page.locator('.el-form-item.is-error')
@@ -94,6 +98,14 @@ try{
  await hours.hover()
  await hours.locator('.el-range__close-icon').click()
  assert.deepEqual(await page.evaluate(()=>[window.payload().openAt,window.payload().closeAt]),['',''])
+ for(const relation of ['one','many']){
+  const select=page.locator(`.admin-has-${relation}-input .el-select`)
+  await select.hover()
+  await select.locator('.el-select__clear').click()
+ }
+ const payload=await page.evaluate(()=>JSON.parse(JSON.stringify(window.payload())))
+ assert.equal(payload.profile.category,'')
+ assert.equal(payload.children[0].category,'')
  const remove=async locator=>{
   await locator.locator('.el-upload-list__item').hover()
   await locator.locator('.el-upload-list__item-delete').click()
@@ -101,10 +113,21 @@ try{
  }
  await remove(page.locator('.admin-embeds-input'))
  await page.waitForFunction(()=>window.model.settings.cover==='')
+ const title=page.locator('.admin-embeds-input input.el-input__inner')
+ await title.fill('旧标题')
+ await page.evaluate(()=>{window.model.settings={}})
+ assert.equal(await title.inputValue(),'')
  await remove(page.locator('.admin-has-many-input .admin-has-many-input__field').first())
  await page.waitForFunction(()=>window.model.children[0].cover==='')
  await remove(page.locator('.admin-has-one-input'))
  await page.waitForFunction(()=>window.model.profile.cover==='')
+ const profile=page.locator('.admin-has-one-input')
+ await profile.getByText('清除',{exact:true}).click()
+ assert.deepEqual(await page.evaluate(()=>window.payload().profile),{})
+ const addProfile=profile.getByText('添加',{exact:true})
+ assert.equal(await addProfile.isVisible(),true)
+ await addProfile.click()
+ assert.equal(await profile.locator('.el-select').isVisible(),true)
  const tables=page.locator('.admin-table-input')
  for(const index of [0,1]){
   await tables.nth(index).locator('.admin-table-input__image-btn').click()
@@ -114,6 +137,16 @@ try{
   await page.waitForFunction(tableIndex=>tableIndex===0?window.model.rows[0].cover==='':window.model.children[0].photos[0].cover==='',index)
  }
  assert.deepEqual(deleteRequests,[])
+ for(const [add,removeButtons] of [
+  [tables.first().getByText('添加行'),tables.first().locator('.admin-table-input__action button')],
+  [page.locator('.admin-has-many-input__add'),page.locator('.admin-has-many-input__item-delete')]
+ ]){
+  assert.equal(await removeButtons.first().isDisabled(),true)
+  await add.click()
+  await removeButtons.nth(1).click()
+  assert.equal(await removeButtons.count(),1)
+  assert.equal(await removeButtons.first().isDisabled(),true)
+ }
  const date=page.locator('.admin-date-range-input').filter({has:page.getByPlaceholder('开始日期',{exact:true})})
  await date.hover()
  await date.locator('.el-range__close-icon').click()

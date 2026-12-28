@@ -1,4 +1,4 @@
-import { isDateRangeField } from './admin-form-utils'
+import { isDateRangeField, mappedFieldValue } from './admin-form-utils'
 import { isGenericCascader, normalizeCascaderValue } from './cascader-utils'
 import { normalizeAreaValues } from './area-utils'
 
@@ -165,6 +165,14 @@ export function buildEditPatch(fields, payload, baseline) {
     !locks.has(key) && value !== undefined && current[key] !== baseline[key]
   ))
   if (Object.keys(patch).length) {
+    // 清除后在同一次编辑中重新添加时，原关联记录仍在数据库中。
+    for (const { field, type, props } of fields) {
+      if (type !== 'has_one' || !props?.table || !props.foreignKey) continue
+      const child = patch[field]
+      if (!child || child.id != null || !Object.keys(child).length || !baseline[field]) continue
+      const id = JSON.parse(baseline[field])?.id
+      if (id != null) patch[field] = { ...child, id }
+    }
     for (const key of locks) {
       if (baseline[key] !== undefined) patch[key] = JSON.parse(baseline[key])
     }
@@ -470,11 +478,7 @@ export function getAreaTargetFields(field) {
 export function initAreaModel(field, model, ...sources) {
   const targetFields = getAreaTargetFields(field)
   targetFields.forEach((targetField, index) => {
-    const sourceValue = sources
-      .map(source => source?.[targetField])
-      .find(value => value !== undefined && value !== null && value !== '')
-    const defaultValue = Array.isArray(field.default) ? field.default[index] : ''
-    model[targetField] = sourceValue ?? defaultValue ?? ''
+    model[targetField] = mappedFieldValue(sources, targetField, field.default, index)
   })
   const values = normalizeAreaValues(targetFields.map(targetField => model[targetField]))
   targetFields.forEach((targetField, index) => { model[targetField] = values[index] })
@@ -482,7 +486,7 @@ export function initAreaModel(field, model, ...sources) {
 
 export function getFormFieldProps(field) {
   const props = getFieldProps(field)
-  if (field.type === 'select') {
+  if (field.type === 'select' && props.valueOnClear === undefined) {
     props.valueOnClear = getEmptyFormValue(field)
   }
   if (field.type === 'password') {

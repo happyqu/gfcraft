@@ -290,6 +290,7 @@ func Update(ctx context.Context, page pageconfig.Page, req *UpdateInput, id int)
 }
 
 func updateRecord(ctx context.Context, page pageconfig.Page, req *UpdateInput, id int, inline bool) (*UpdateOutput, error) {
+	var locks map[string]any
 	ctx = upload.WithUploadResource(ctx, page.Key())
 	if err := requirePageCapability(page, "Update"); err != nil {
 		return nil, err
@@ -402,6 +403,14 @@ func updateRecord(ctx context.Context, page pageconfig.Page, req *UpdateInput, i
 				return exception.Error("数据已被其他人修改，请刷新后重试")
 			}
 		}
+		if inline && hasLock {
+			locks = make(map[string]any)
+			for _, field := range configured.Fields {
+				if token, ok := data[pageconfig.FieldColumn(field.Field)]; ok && field.OptimisticLockValue {
+					locks[pageconfig.ClientFieldName(field.Name)] = token
+				}
+			}
+		}
 		if !inline {
 			manyChanged, err := relation.SaveHasMany(ctx, tx, page, id, writeInput)
 			if err != nil {
@@ -447,7 +456,7 @@ func updateRecord(ctx context.Context, page pageconfig.Page, req *UpdateInput, i
 		g.Log().Errorf(ctx, "adminx committed hook failed: resource=%s error=%v", page.Key(), err)
 		committedResult = &pageconfig.FormResult{Message: "数据已保存，后续处理异常，请联系管理员"}
 	}
-	return &UpdateOutput{FormResult: form.MergeFormResults(savingResult, savedResult, committedResult)}, nil
+	return &UpdateOutput{FormResult: form.MergeFormResults(savingResult, savedResult, committedResult), Locks: locks}, nil
 }
 
 // InlineUpdate 使用常规事务更新流程，并保持与完整表单相同的校验策略。
@@ -480,11 +489,7 @@ func InlineUpdate(ctx context.Context, page pageconfig.Page, req *InlineUpdateIn
 			input[pageconfig.ClientFieldName(lock.Name)] = value
 		}
 	}
-	result, err := updateRecord(ctx, page, &input, req.ID, true)
-	if err != nil {
-		return nil, err
-	}
-	return &InlineUpdateOutput{FormResult: result.FormResult}, nil
+	return updateRecord(ctx, page, &input, req.ID, true)
 }
 
 // updateFormInput supplies current values for validation and hooks, not for writing.
