@@ -25,7 +25,6 @@
         <div
           v-for="tab in visitedTabs"
           :key="tab.path"
-          :ref="(el) => { if (isActive(tab)) activeTabRef = el }"
           :class="['tab-item', { 'is-active': isActive(tab) }]"
           :title="`${tab.title}（双击刷新）`"
           @click="handleTabClick(tab)"
@@ -106,7 +105,7 @@ const emit = defineEmits(['refresh'])
 
 const scrollbarRef = ref(null)
 const tabsWrapperRef = ref(null)
-const activeTabRef = ref(null)
+let resizeObserver
 const contextMenuVisible = ref(false)
 const contextMenuStyle = ref({})
 const selectedTab = ref({})
@@ -136,13 +135,19 @@ const scrollRight = () => {
 }
 
 // 将激活的 tab 滚动到可视区域
-const scrollActiveTabIntoView = () => {
-  nextTick(() => {
-    if (activeTabRef.value) {
-      activeTabRef.value.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
-    }
-    updateScrollState()
-  })
+const scrollActiveTabIntoView = (behavior = 'smooth') => {
+  const wrap = scrollbarRef.value?.wrapRef
+  const active = tabsWrapperRef.value?.querySelector('.tab-item.is-active')
+  if (!wrap || !wrap.clientWidth) return
+  if (active) {
+    const viewport = wrap.getBoundingClientRect()
+    const tab = active.getBoundingClientRect()
+    const offset = tab.left < viewport.left
+      ? tab.left - viewport.left
+      : Math.max(0, tab.right - viewport.right)
+    if (offset) wrap.scrollBy({ left: offset, behavior })
+  }
+  updateScrollState()
 }
 
 const visitedTabs = computed(() => tabsStore.visitedTabs)
@@ -153,7 +158,7 @@ const isActive = (tab) => tab.path === route.path
 // 点击tab：只负责切换，刷新交给双击/右键/更多菜单
 const handleTabClick = async (tab) => {
   if (!isActive(tab)) {
-    await router.push(tab.path)
+    return router.push(tab.path)
   }
   scrollActiveTabIntoView()
 }
@@ -238,10 +243,11 @@ watch(
       title: route.meta.title || route.name,
       affix: route.meta.affix || false
     })
-    scrollActiveTabIntoView()
   },
   { immediate: true }
 )
+
+watch(() => route.path, () => scrollActiveTabIntoView(), { flush: 'post' })
 
 // 点击其他地方隐藏右键菜单
 const handleClickOutside = (event) => {
@@ -252,13 +258,14 @@ const handleClickOutside = (event) => {
 
 onMounted(() => {
   document.addEventListener('click', handleClickOutside)
-  nextTick(() => updateScrollState())
-  window.addEventListener('resize', updateScrollState)
+  // 首次布局和右侧工具栏宽度变化后，重新定位恢复的标签。
+  resizeObserver = new ResizeObserver(() => scrollActiveTabIntoView('instant'))
+  resizeObserver.observe(scrollbarRef.value.wrapRef)
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('click', handleClickOutside)
-  window.removeEventListener('resize', updateScrollState)
+  resizeObserver?.disconnect()
 })
 </script>
 
