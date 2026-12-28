@@ -79,9 +79,19 @@ func ParseConfig(dsn string) (gdb.ConfigNode, error) {
 // New 要求显式提供不带库名的 DSN，每次创建随机测试库，结束时只删除该库。
 func New(t *testing.T) *sql.DB {
 	t.Helper()
-	dsn := os.Getenv("GFCRAFT_BOOTSTRAP_TEST_DSN")
+	pool, err := NewDB(t, "GFCRAFT_BOOTSTRAP_TEST_DSN").Master()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pool
+}
+
+// NewDB 使用指定测试环境变量连接 MySQL，并返回独立测试库的 GoFrame 句柄。
+func NewDB(t *testing.T, env string) gdb.DB {
+	t.Helper()
+	dsn := os.Getenv(env)
 	if dsn == "" {
-		t.Skip("设置 GFCRAFT_BOOTSTRAP_TEST_DSN（不带库名）以启用隔离 MySQL 测试")
+		t.Skipf("设置 %s（不带库名）以启用隔离 MySQL 测试", env)
 	}
 	cfg, err := ParseConfig(dsn)
 	if err != nil {
@@ -114,9 +124,5 @@ func New(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close(context.Background()) })
-	pool, err := db.Master()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return pool
+	return db
 }

@@ -28,9 +28,11 @@ jobs:
       - run: go test ./...
         env:
           GFCRAFT_BOOTSTRAP_TEST_DSN: root:ci@tcp(127.0.0.1:3306)/
-          ADMINX_MYSQL_TEST_DSN: root:ci@tcp(127.0.0.1:3306)/
           GFCRAFT_SCHEDULE_TEST_DSN: mysql:root:ci@tcp(127.0.0.1:3306)/schedule_test
           CACHE_TEST_REDIS_ADDR: 127.0.0.1:6379
+      - run: go test -tags=integration -count=1 ./adminx/internal/engine ./adminx/internal/access -run '^TestMySQL'
+        env:
+          ADMINX_MYSQL_TEST_DSN: root:ci@tcp(127.0.0.1:3306)/
   web:
     runs-on: ubuntu-latest
     defaults:

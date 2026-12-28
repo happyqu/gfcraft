@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"math"
 	"strings"
 
 	"github.com/gogf/gf/v2/database/gdb"
@@ -40,11 +41,6 @@ func GetList(ctx context.Context, page pageconfig.Page, req *ListInput) (*ListOu
 	if err != nil {
 		return nil, err
 	}
-	total, err := model.Clone().Count()
-	if err != nil {
-		return nil, err
-	}
-
 	pageNum := req.Page
 	if pageNum <= 0 {
 		pageNum = 1
@@ -57,15 +53,30 @@ func GetList(ctx context.Context, page pageconfig.Page, req *ListInput) (*ListOu
 	}
 	pageSize = source.BoundedLimit(pageSize, 20, source.ConfiguredLimit(ctx, "adminx.list.maxPageSize", source.DefaultMaxPageSize))
 
+	countModel := model.Clone()
 	model = query.ApplySelect(model, page)
 	includeTrash := deleteField.Name != ""
 	deletedKey := deleteField.Name
-	if q := pageconfig.ConfiguredQuery(page); includeTrash && q != nil && len(q.SelectValues) > 0 {
+	q := pageconfig.ConfiguredQuery(page)
+	if includeTrash && q != nil && len(q.SelectValues) > 0 {
 		deletedKey = query.DeleteAlias
 		model = model.Fields(pageconfig.QueryMainColumnName(page, deleteField.Name) + " AS " + deletedKey)
 	}
 	model = query.ApplySort(model, page, sortReq)
-	records, err := readListPage(model, page, sortReq, pageNum, pageSize, total)
+	var records gdb.Result
+	var total int
+	if q != nil && q.UsingValue != nil {
+		// Using 可直接指定聚合列。计数时清除投影，避免生成 COUNT(id, COUNT(...))。
+		if pageNum-1 > math.MaxInt/pageSize {
+			return nil, exception.Error("页码超出范围")
+		}
+		records, total, err = model.Page(pageNum, pageSize).AllAndCount(false)
+	} else {
+		total, err = countModel.Count()
+		if err == nil {
+			records, err = readListPage(model, page, sortReq, pageNum, pageSize, total)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
