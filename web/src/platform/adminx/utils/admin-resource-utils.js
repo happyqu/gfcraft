@@ -482,6 +482,9 @@ export function initAreaModel(field, model, ...sources) {
 
 export function getFormFieldProps(field) {
   const props = getFieldProps(field)
+  if (field.type === 'select') {
+    props.valueOnClear = getEmptyFormValue(field)
+  }
   if (field.type === 'password') {
     props.type = 'password'
     props.showPassword = true

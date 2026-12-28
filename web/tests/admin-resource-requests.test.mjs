@@ -63,6 +63,14 @@ test('cascader filters use typed node IDs and serialize multiple values without 
   assert.deepEqual(normalizeCascaderValue(multiple, '0,2'), [0, 2])
 })
 
+test('clearing a single select includes the empty value in the edit patch', async () => {
+  const utils = await loadComposable('../utils/admin-resource-utils.js', {})
+  const field = { field: 'category', type: 'select' }
+  const baseline = utils.snapshotEditPayload({ category: 'books' })
+  const payload = utils.buildEditPayload([field], { category: utils.getFormFieldProps(field).valueOnClear })
+  assert.equal(utils.buildEditPatch([field], payload, baseline).category, '')
+})
+
 test('cascader forms round-trip single IDs and comma-separated multiple IDs', async () => {
   const utils = await loadComposable('../utils/admin-resource-utils.js', {})
   const options = [{ value: 10, children: [{ value: 0 }, { value: 2 }] }]
