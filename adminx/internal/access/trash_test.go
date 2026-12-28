@@ -57,7 +57,25 @@ func TestTrashPermissions(t *testing.T) {
 		}
 	}
 	check(false, false)
+	p.grid.WithForceDelete()
+	grants["item:delete"] = true
+	if access.CanForceDelete(ctx, p) {
+		t.Fatal("未开启回收站")
+	}
+	delete(grants, "item:delete")
 	p.grid.WithTrashed()
+	if _, err := engine.ForceDeleteRecord(ctx, p, 7); err == nil || !strings.Contains(err.Error(), "无权") {
+		t.Fatal(err)
+	}
+	grants["item:delete"] = true
+	if !schema.BuildRequestSchema(ctx, p).Grid.Trash.ForceDelete {
+		t.Fatal("缺少彻底删除权限")
+	}
+	p.grid.WithForceDelete(pageconfig.Roles("other"))
+	if access.CanForceDelete(ctx, p) {
+		t.Fatal("绕过角色限制")
+	}
+	delete(grants, "item:delete")
 	check(true, false)
 	p.grid.WithRestore()
 	check(true, false)
@@ -253,9 +271,55 @@ func TestTrashListAndRestore(t *testing.T) {
 	if _, err := engine.RestoreRecord(ctx, p, 7); err == nil {
 		t.Fatal("stale restore succeeded")
 	}
+	newTrashFixture := func() (*trashPage, *trashDAO) {
+		d := &trashDAO{db: db}
+		return &trashPage{
+			BasePage: pageconfig.NewBasePage("item").WithDao(d),
+			grid:     pageconfig.NewGrid().WithTrashed().WithRestore(),
+			query:    pageconfig.NewQuery(d).Alias("i").LeftJoin("owners o", "o.id=i.owner_id").Select("i.id"),
+		}, d
+	}
+	t.Run("仅对锁定的已删除记录执行物理删除", func(t *testing.T) {
+		p, dao := newTrashFixture()
+		if _, err := engine.ForceDeleteRecord(ctx, p, 7); err == nil || !strings.Contains(err.Error(), "无权") {
+			t.Fatal("默认不应允许物理删除")
+		}
+		p.grid.WithForceDelete()
+		lockHeld := false
+		dao.hooks.Select = func(_ context.Context, in *gdb.HookSelectInput) (gdb.Result, error) {
+			if !in.IsTransaction() || !strings.Contains(in.Sql, "FOR UPDATE") {
+				t.Fatalf("未锁定记录: %s", in.Sql)
+			}
+			stamp := gvar.New("2026-05-01 00:00:00")
+			if !strings.Contains(in.Sql, "JOIN") {
+				lockHeld = true
+				return gdb.Result{{"deleted_at": stamp}}, nil
+			}
+			if !lockHeld {
+				t.Fatal("应先锁定写表再检查读取范围")
+			}
+			return gdb.Result{{query.DeleteAlias: stamp}}, nil
+		}
+		calls := 0
+		dao.hooks.Delete = func(_ context.Context, in *gdb.HookDeleteInput) (sql.Result, error) {
+			calls++
+			s := strings.ReplaceAll(in.Condition, "`", "")
+			if !lockHeld || !in.IsTransaction() || !strings.Contains(s, "tenant_id") || !strings.Contains(s, "deleted_at=") || !strings.Contains(s, "id=") {
+				t.Fatal(s)
+			}
+			lockHeld = false
+			return driver.RowsAffected(2 - calls), nil
+		}
+		if _, err := engine.ForceDeleteRecord(ctx, p, 7); err != nil || calls != 1 {
+			t.Fatalf("物理删除失败: %v", err)
+		}
+		if _, err := engine.ForceDeleteRecord(ctx, p, 7); err == nil {
+			t.Fatal("删除零行不应成功")
+		}
+	})
 	t.Run("写库已恢复时中止", func(t *testing.T) {
-		old := dao.hooks
-		defer func() { dao.hooks = old }()
+		p, dao := newTrashFixture()
+		p.grid.WithForceDelete()
 		dao.hooks.Select = func(_ context.Context, in *gdb.HookSelectInput) (gdb.Result, error) {
 			if !in.IsTransaction() || !strings.Contains(in.Sql, "FOR UPDATE") || strings.Contains(in.Sql, "JOIN") {
 				t.Fatalf("未先锁定写表: %s", in.Sql)
@@ -265,6 +329,13 @@ func TestTrashListAndRestore(t *testing.T) {
 		dao.hooks.Update = func(context.Context, *gdb.HookUpdateInput) (sql.Result, error) {
 			t.Fatal("已恢复记录不应写入")
 			return nil, nil
+		}
+		dao.hooks.Delete = func(context.Context, *gdb.HookDeleteInput) (sql.Result, error) {
+			t.Fatal("不允许删除正常记录")
+			return nil, nil
+		}
+		if _, err := engine.ForceDeleteRecord(ctx, p, 7); err == nil || !strings.Contains(err.Error(), "已恢复") {
+			t.Fatalf("应拒绝删除正常记录: %v", err)
 		}
 		if _, err := engine.RestoreRecord(ctx, p, 7); err == nil || !strings.Contains(err.Error(), "已恢复") {
 			t.Fatalf("错误: %v", err)

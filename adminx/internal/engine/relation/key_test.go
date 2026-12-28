@@ -51,7 +51,7 @@ func TestDuplicateChildKeysFailBeforeDatabaseAccess(t *testing.T) {
 		if key == "id" {
 			value = 7
 		}
-		err := SaveHasMany(context.Background(), nil, p, 1, map[string]any{"items": []any{map[string]any{key: value}, map[string]any{key: value}}})
+		_, err := SaveHasMany(context.Background(), nil, p, 1, map[string]any{"items": []any{map[string]any{key: value}, map[string]any{key: value}}})
 		if err == nil || !reflect.DeepEqual(err.Error(), "关联数据不能包含重复标识") {
 			t.Fatalf("duplicate %s reached persistence: %v", key, err)
 		}

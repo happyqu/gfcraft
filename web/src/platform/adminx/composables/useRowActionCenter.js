@@ -35,7 +35,7 @@ export function useRowActionCenter(props) {
   // 每种按钮只测量一次。字体、标签或主题尺寸变化后重新计算，无需逐行测量。
   const measureRef = shallowRef(null)
   const sizes = shallowRef(null)
-  watch([measureRef, catalog, () => props.schema?.grid?.trash?.restore], ([element], _, onCleanup) => {
+  watch([measureRef, catalog, () => props.schema?.grid?.trash?.restore, () => props.schema?.grid?.trash?.forceDelete], ([element], _, onCleanup) => {
     if (!element) return
     const measure = () => {
       if (!element.offsetWidth) return

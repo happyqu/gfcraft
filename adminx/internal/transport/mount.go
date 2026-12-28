@@ -86,6 +86,11 @@ func Mount(group *ghttp.RouterGroup, page pageconfig.Page) {
 			}
 			handler.Success("OK", res, request)
 		})
+		if grid := page.Grid(); grid != nil && grid.TrashEnabled && grid.ForceDeleteEnabled {
+			r.DELETE("/{id}/force-delete", rbac.ActionDelete, handler.Wrap(func(ctx context.Context, req *engine.DeleteInput) (*engine.DeleteOutput, error) {
+				return engine.ForceDeleteRecord(ctx, page, req.ID)
+			}))
+		}
 		if grid := page.Grid(); grid != nil && grid.TrashEnabled && grid.RestoreEnabled {
 			// 恢复可配置独立角色，具体规则由 RestoreRecord 和 Schema 共用。
 			group.Group("/", func(routes *ghttp.RouterGroup) {

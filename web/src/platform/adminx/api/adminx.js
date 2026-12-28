@@ -76,6 +76,10 @@ export function updateAdminxInlineCell(baseUrl, id, data) {
   })
 }
 
+export function forceDeleteAdminxRecord(baseUrl, id) {
+  return request({ url: `${baseUrl}/${id}/force-delete`, method: 'delete' })
+}
+
 export function restoreAdminxRecord(baseUrl, id) {
   return request({ url: `${baseUrl}/${id}/restore`, method: 'put' })
 }

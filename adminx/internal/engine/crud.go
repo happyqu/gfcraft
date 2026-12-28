@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"strings"
 
@@ -549,30 +550,56 @@ func RestoreRecord(ctx context.Context, page pageconfig.Page, id int) (*UpdateOu
 	if !access.CanRestore(ctx, page) {
 		return nil, exception.Error("无权恢复该记录", 403)
 	}
+	err := mutateDeletedRecord(ctx, page, id, func(target *gdb.Model, field query.DeleteField) (sql.Result, error) {
+		return target.Data(gdb.Map{field.Name: field.ActiveValue}).Update()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &UpdateOutput{}, nil
+}
+
+// ForceDeleteRecord 物理删除已进入回收站的单条记录。
+func ForceDeleteRecord(ctx context.Context, page pageconfig.Page, id int) (*DeleteOutput, error) {
+	ctx = access.WithFieldAuthorization(ctx)
+	if !access.CanForceDelete(ctx, page) {
+		return nil, exception.Error("无权彻底删除该记录", 403)
+	}
+	err := mutateDeletedRecord(ctx, page, id, func(target *gdb.Model, _ query.DeleteField) (sql.Result, error) {
+		return target.Delete()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &DeleteOutput{}, nil
+}
+
+// 恢复和彻底删除共用主表锁、读写范围和删除标记校验。
+func mutateDeletedRecord(ctx context.Context, page pageconfig.Page, id int, apply func(*gdb.Model, query.DeleteField) (sql.Result, error)) error {
 	if id <= 0 {
-		return nil, exception.Error("记录 ID 无效")
+		return exception.Error("记录 ID 无效")
 	}
 	read, readField, err := query.NewListModel(ctx, page, "deleted")
 	if err != nil {
-		return nil, err
+		return err
 	}
 	write, err := source.PageModel(ctx, page)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	dao := source.PageDAO(page)
 	writeSource := pageconfig.QuerySource{DAO: dao}
 	writeDB, err := source.TrashDatabase(page, writeSource)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	writeTable := writeSource.TableName(page)
 	field, err := query.ResolveDeleteField(ctx, writeDB, write, writeTable)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	sameDB := readField.SameDatabase(field)
-	err = write.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+	return write.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		// 先锁写 DAO 的实际记录，不能依赖读模型中的视图、关联或派生表加锁。
 		locked, err := write.Clone().TX(tx).Unscoped().WherePri(id).Fields(field.Name).LockUpdate().One()
 		if err != nil {
@@ -595,7 +622,8 @@ func RestoreRecord(ctx context.Context, page pageconfig.Page, id int) (*UpdateOu
 			return exception.Error("记录不存在或已恢复")
 		}
 		// 条件更新同时校验写范围和原删除值，删除值已变化时不再恢复。
-		result, err := write.TX(tx).Unscoped().WherePri(id).Where(field.Name, stamp.Val()).Data(gdb.Map{field.Name: field.ActiveValue}).Update()
+		targetWrite := write.TX(tx).Unscoped().WherePri(id).Where(field.Name, stamp.Val())
+		result, err := apply(targetWrite, field)
 		if err != nil {
 			return err
 		}
@@ -608,10 +636,6 @@ func RestoreRecord(ctx context.Context, page pageconfig.Page, id int) (*UpdateOu
 		}
 		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	return &UpdateOutput{}, nil
 }
 
 // DeleteRecord 删除配置型记录。

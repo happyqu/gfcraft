@@ -460,6 +460,12 @@ grid.WithTrashed(adminx.Permission("sys:user:delete")).
 
 - 软删除查询和恢复需要明确数据库来源。自定义 DAO 除 `Ctx` 外应提供 `DB()` 或 `Group()`，也可在页面或查询上显式配置数据库组。无法确认时返回错误，普通查询不受影响。
 
+### 彻底删除
+
+`grid.WithTrashed().WithRestore().WithForceDelete()` 同时开启查看、恢复和彻底删除。恢复可独立省略。彻底删除默认关闭，要求有权查看已删除记录并具备页面删除权限。`WithForceDelete(adminx.Roles("admin:administrator"))` 可在此基础上进一步限制角色。
+
+只有已逻辑删除的记录才显示「彻底删除」。确认后调用 `DELETE /{id}/force-delete`，在事务中锁定写库记录并核对读写范围及删除标记。仅物理删除单条主记录，不重复执行逻辑删除时的页面钩子。数据库外键和级联规则仍然生效。操作不可恢复。
+
 ## 数据源与权限
 
 - **默认 CRUD**：使用页面的 DAO/表；写入字段来自 `Form()`，忽略字段见 `Ignore`。

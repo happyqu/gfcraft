@@ -16,23 +16,25 @@ const (
 
 // Grid 描述表格列、行操作、批量操作和列表工具。
 type Grid struct {
-	TrashEnabled      bool
-	TrashRules        []FieldAccess
-	RestoreEnabled    bool
-	RestoreRules      []FieldAccess
-	Columns           []*GridColumn
-	RowActions        []*Action
-	BatchActions      []*Action
-	Resolvers         []BatchResolver
-	HeaderValue       *GridSection
-	FooterValue       *GridSection
-	QuickSearch       []string
-	DefaultSortBy     string
-	DefaultSortDir    string
-	PageSize          int
-	PageSizes         []int
-	DeferredPageValue bool
-	operationFixed    bool // 操作栏是否冻结在右侧，默认 true（冻结）
+	ForceDeleteEnabled bool
+	ForceDeleteRules   []FieldAccess
+	TrashEnabled       bool
+	TrashRules         []FieldAccess
+	RestoreEnabled     bool
+	RestoreRules       []FieldAccess
+	Columns            []*GridColumn
+	RowActions         []*Action
+	BatchActions       []*Action
+	Resolvers          []BatchResolver
+	HeaderValue        *GridSection
+	FooterValue        *GridSection
+	QuickSearch        []string
+	DefaultSortBy      string
+	DefaultSortDir     string
+	PageSize           int
+	PageSizes          []int
+	DeferredPageValue  bool
+	operationFixed     bool // 操作栏是否冻结在右侧，默认 true（冻结）
 }
 
 // WithTrashed 开启逻辑删除查询。可选权限规则满足任意一个即可。
@@ -44,6 +46,12 @@ func (g *Grid) WithTrashed(rules ...FieldAccess) *Grid {
 // WithRestore 要求可查看已删除数据。未指定规则时使用页面修改权限。
 func (g *Grid) WithRestore(rules ...FieldAccess) *Grid {
 	g.RestoreEnabled, g.RestoreRules = true, rules
+	return g
+}
+
+// WithForceDelete 允许彻底删除已逻辑删除的记录。额外规则在删除权限基础上生效。
+func (g *Grid) WithForceDelete(rules ...FieldAccess) *Grid {
+	g.ForceDeleteEnabled, g.ForceDeleteRules = true, rules
 	return g
 }
 

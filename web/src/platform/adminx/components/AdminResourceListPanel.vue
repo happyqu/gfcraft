@@ -176,6 +176,7 @@
         <span data-action="trash" class="operation-line">
           <el-tag type="danger" size="small">已删除</el-tag>
           <span v-if="schema?.grid?.trash?.restore" class="el-button el-button--primary is-link">恢复</span>
+          <span v-if="schema?.grid?.trash?.forceDelete" class="el-button el-button--danger is-link">彻底删除</span>
         </span>
       </div>
     </div>
@@ -424,6 +425,12 @@
               :loading="isActionLoading('restore', null, row)"
               @click.stop="handleRestore(row)"
             >恢复</el-button>
+            <el-button
+              v-if="schema?.grid?.trash?.forceDelete"
+              link type="danger"
+              :loading="isActionLoading('forceDelete', null, row)"
+              @click.stop="handleForceDelete(row)"
+            >彻底删除</el-button>
           </div>
           <div v-else class="operation-actions">
             <div v-for="(line, index) in rowLayouts.get(row)" :key="index" class="operation-line">
@@ -620,6 +627,7 @@ const props = defineProps({
   handleEdit: Function,
   handleDelete: Function,
   handleRestore: Function,
+  handleForceDelete: Function,
   getVisibleRowActions: Function,
   isBlankLinkAction: Function,
   handleRowAction: Function,

@@ -29,8 +29,9 @@ type ActionsSchema struct {
 }
 
 type TrashSchema struct {
-	Enabled bool `json:"enabled"`
-	Restore bool `json:"restore,omitempty"`
+	ForceDelete bool `json:"forceDelete,omitempty"`
+	Enabled     bool `json:"enabled"`
+	Restore     bool `json:"restore,omitempty"`
 }
 
 type GridSchema struct {

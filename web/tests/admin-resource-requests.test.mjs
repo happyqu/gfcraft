@@ -174,7 +174,7 @@ async function loadComposable(filename, api, globals = {}, overrides = {}) {
   })
   const cache = new Map()
   const mocks = {
-    '@/platform/adminx/api/adminx': { batchDeleteAdminxRecords: assert.fail, deleteAdminxRecord: assert.fail, restoreAdminxRecord: assert.fail, ...api },
+    '@/platform/adminx/api/adminx': { batchDeleteAdminxRecords: assert.fail, deleteAdminxRecord: assert.fail, restoreAdminxRecord: assert.fail, forceDeleteAdminxRecord: assert.fail, ...api },
     '@/common/http/request': { isAuthExpiredError: () => false, default() {} },
     'element-plus': { ElMessage: { success() {}, error() {} }, ElMessageBox: {} },
     'vue': { ref, nextTick: async () => {}, computed: getter => ({ get value() { return getter() } }) },
@@ -338,7 +338,7 @@ test('deleted list returns to the last available page and excludes deleted selec
   assert.deepEqual(fixture.selectedRows.value, [{ id: 8 }])
 })
 
-for (const operation of ['restore', 'delete', 'batchDelete']) {
+for (const operation of ['forceDelete', 'restore', 'delete', 'batchDelete']) {
   const batch = operation === 'batchDelete'
   test(`${operation} binds its original target and ignores stale confirmations and responses`, async () => {
     for (const stage of ['confirm', 'response', 'success']) {
@@ -351,9 +351,9 @@ for (const operation of ['restore', 'delete', 'batchDelete']) {
       const fixture = actionFixture()
       fixture.loadList = () => { loads++ }
       const actions = module.useAdminResourceActions(fixture)
-      const row = { id: 7 }
+      const row = { id: 7, _deleted: operation === 'forceDelete' }
       fixture.selectedRows.value = [row]
-      const pending = batch ? actions.handleBatchDelete() : operation === 'restore' ? actions.handleRestore(row) : actions.handleDelete(row)
+      const pending = batch ? actions.handleBatchDelete() : operation === 'forceDelete' ? actions.handleForceDelete(row) : operation === 'restore' ? actions.handleRestore(row) : actions.handleDelete(row)
       row.id = 8
       fixture.selectedRows.value = [{ id: 9 }]
       if (stage === 'confirm') actions.invalidateActions()

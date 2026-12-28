@@ -1,5 +1,5 @@
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { batchDeleteAdminxRecords, deleteAdminxRecord, restoreAdminxRecord, runAdminxAction } from '@/platform/adminx/api/adminx'
+import { batchDeleteAdminxRecords, deleteAdminxRecord, forceDeleteAdminxRecord, restoreAdminxRecord, runAdminxAction } from '@/platform/adminx/api/adminx'
 
 export function useAdminResourceActions({
   actionContext,
@@ -126,6 +126,28 @@ export function useAdminResourceActions({
       if (error !== 'cancel') {
         console.error('删除失败:', error)
       }
+    }
+  }
+
+  const handleForceDelete = async row => {
+    if (!row?._deleted) return
+    const { id } = row
+    const context = beginAction()
+    try {
+      await ElMessageBox.confirm(`确定彻底删除记录 #${id} 吗？删除后无法恢复。`, '彻底删除', {
+        type: 'warning',
+        confirmButtonText: '彻底删除',
+        confirmButtonClass: 'el-button--danger',
+        cancelButtonText: '取消',
+        autofocus: false
+      })
+      if (!context.isCurrent()) return
+      await forceDeleteAdminxRecord(context.url, id)
+      if (!context.isCurrent()) return
+      ElMessage.success('已彻底删除')
+      await loadList()
+    } catch (error) {
+      if (error !== 'cancel' && error !== 'close') console.error('彻底删除失败:', error)
     }
   }
 
@@ -277,6 +299,7 @@ export function useAdminResourceActions({
     handleBatchAction,
     handleBatchDelete,
     handleDelete,
+    handleForceDelete,
     handleRestore,
     handleExternalFrameMessage,
     handleHeaderAction,
