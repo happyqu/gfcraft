@@ -1,6 +1,19 @@
 const header = /^\[?(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)\]?[ \t]+(?:([\w-]+)\.)?\[?(DEBU(?:G)?|INFO|NOTI(?:CE)?|WARN(?:ING)?|ERRO(?:R)?|CRIT(?:ICAL)?|PANI(?:C)?|FATA(?:L)?|TRAC(?:E)?)\]?[: \t]*/im
 const names = { DEBU: 'DEBUG', TRAC: 'TRACE', NOTI: 'NOTICE', ERRO: 'ERROR', CRIT: 'CRITICAL', PANI: 'PANIC', FATA: 'FATAL' }
 
+export const errorLevels = ['ERROR', 'CRITICAL', 'PANIC', 'FATAL']
+
+export function filterByLevel(entries, filter) {
+  if (filter === 'all') return entries
+  if (filter === 'errors') return entries.filter(entry => errorLevels.includes(entry.level))
+  return entries.filter(({ level }) => level === filter || (filter === 'WARN' && level === 'WARNING'))
+}
+
+export function searchEntries(entries, keyword) {
+  const query = keyword.trim().toLowerCase()
+  return query ? entries.filter(entry => entry.raw.toLowerCase().includes(query)) : entries
+}
+
 function parseEntry(raw) {
   const match = header.exec(raw)
   const [, time, env, level] = match || []

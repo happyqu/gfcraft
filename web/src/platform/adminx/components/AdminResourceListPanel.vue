@@ -241,7 +241,8 @@
                 v-if="isInlineEditing(row, column)"
                 v-focus-inline-editor
                 class="inline-cell-control"
-                :class="{ 'has-error': inlineEdit.error || invalidInlineNumber }"
+                :class="{ 'inline-cell-control--text': usesInlineInput(column), 'has-error': inlineEdit.error || invalidInlineNumber }"
+                :data-sizing-text="needsTextMeasure && usesInlineInput(column) && column.type !== 'password' ? (inlineCellValue(row, column) ?? '') : undefined"
                 :aria-busy="inlineEdit.saving"
                 :title="inlineEdit.error || (invalidInlineNumber ? '请输入有效数字' : undefined)"
                 @keydown.esc.capture="handleInlineEscape($event, column)"
@@ -267,10 +268,11 @@
                 </span>
               </div>
               <button
-                v-else
+                v-if="usesInlineInput(column) || !isInlineEditing(row, column)"
                 type="button"
                 class="inline-cell-trigger"
                 :class="{
+                  'inline-cell-trigger--hidden': isInlineEditing(row, column),
                   'inline-cell-trigger--text': usesInlineInput(column),
                   'inline-cell-trigger--date': isInlineDate(column)
                 }"
@@ -622,6 +624,7 @@ const inlineInputTypes = ['text', 'number', 'money', 'percent', 'password', 'ema
 const inlinePopoverOptions = {
   modifiers: [{ name: 'preventOverflow', options: { padding: 12, tether: false } }]
 }
+const needsTextMeasure = !globalThis.CSS?.supports?.('field-sizing', 'content')
 const vFocusInlineEditor = {
   async mounted(editor) {
     await nextTick()
@@ -1236,12 +1239,49 @@ const tableRef = ref(null)
   text-underline-offset: 3px;
 }
 
+/* Preserve the original text's intrinsic width in auto-layout tables. */
+.inline-cell:has(.inline-cell-control--text) {
+  position: relative;
+}
+
+.inline-cell-trigger--hidden {
+  visibility: hidden;
+}
+
+.inline-cell-control--text {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: fit-content;
+  max-width: 100%;
+}
+
 .inline-cell-control {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 3px;
   min-height: 26px;
+
+  &[data-sizing-text] {
+    &::before,
+    .inline-cell-input {
+      grid-area: 1 / 1;
+    }
+
+    &::before {
+      content: attr(data-sizing-text);
+      visibility: hidden;
+      white-space: pre;
+      padding-inline: 1em;
+    }
+
+    .inline-cell-input.el-input {
+      width: 0;
+      min-width: 100%;
+    }
+  }
 
   :deep(.el-input),
   :deep(.el-input-number),
@@ -1252,11 +1292,21 @@ const tableRef = ref(null)
   }
 
   .inline-cell-input :deep(.el-input__wrapper) {
+    min-width: 0;
     padding-inline: 4px;
   }
 
   .inline-cell-input :deep(.el-input__inner) {
     text-align: start;
+  }
+
+  @supports (field-sizing: content) {
+    .inline-cell-input.el-input :deep(.el-input__inner) {
+      field-sizing: content;
+      width: auto;
+      min-width: 0;
+      padding-inline-end: 1em;
+    }
   }
 
   &.has-error :deep(.el-input__wrapper),

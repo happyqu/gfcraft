@@ -1,6 +1,25 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { pageEntries, completeEntry, prettyMessage } from '../src/modules/system/views/logEntries.js'
+import { pageEntries, completeEntry, filterByLevel, prettyMessage, searchEntries } from '../src/modules/system/views/logEntries.js'
+
+test('关键词与级别组合搜索，覆盖请求 ID、中文和堆栈', () => {
+  const content = '2026-12-29 17:20:35 [ERROR] {ABC} 失败\nStack: a.go\n2026-12-29 17:20:36 [INFO] {ABC} ok'
+  const errors = filterByLevel(pageEntries({ content }, []), 'ERROR')
+  for (const query of [' abc ', '失败', 'stack:', '  ']) {
+    assert.equal(searchEntries(errors, query).length, 1)
+  }
+  assert.equal(searchEntries(errors, 'ok').length, 0)
+})
+
+test('级别筛选保留堆栈，兼容缩写并区分单级和错误组', () => {
+  const content = '续行\n' + ['WARN', 'WARNING', 'ERRO', 'CRIT', 'PANI', 'FATA', 'INFO']
+    .map(level => `2026-12-29 17:20:35 [${level}] message\nstack\n`).join('')
+  const entries = pageEntries({ content, start: 100 }, [])
+  assert.deepEqual(filterByLevel(entries, 'ERROR').map(e => e.message), ['message\nstack'])
+  assert.deepEqual(filterByLevel(entries, 'errors').map(e => e.level), ['FATAL', 'PANIC', 'CRITICAL', 'ERROR'])
+  assert.equal(filterByLevel(entries, 'WARN').length, 2)
+  assert.equal(filterByLevel(entries, 'all').at(-1).older, true)
+})
 
 const prefix = '2026-12-14T10:00:00.123+08:00 [INFO] '
 

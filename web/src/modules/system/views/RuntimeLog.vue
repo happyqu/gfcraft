@@ -7,16 +7,20 @@
           <el-button type="danger" :disabled="busy || !selected" @click="confirmDelete(false)">删除此文件</el-button>
           <el-button type="danger" :disabled="busy || !files.length" @click="confirmDelete(true)">删除所有日志文件</el-button>
         </template>
-        <el-button :icon="live ? VideoPause : VideoPlay" :disabled="!selected || (!live && busy)" @click="toggleLive">
-          {{ live ? '停止实时日志' : '实时日志' }}
-        </el-button>
+        <el-select v-model="levelFilter" aria-label="当前页日志级别" style="width: 190px" @change="resetEntry()">
+          <el-option label="当前页 · 全部级别" value="all" />
+          <el-option label="当前页 · 错误及以上" value="errors" />
+          <el-option v-for="level in levels" :key="level" :label="'当前页 · ' + level" :value="level" />
+        </el-select>
+        <el-input v-model="keyword" clearable placeholder="搜索当前页内容或请求 ID"
+          aria-label="搜索当前页日志" style="flex: 1 1 230px; max-width: 340px" @input="resetEntry()" />
         <el-button-group>
           <el-button :icon="ArrowLeft" aria-label="较新" :disabled="busy || !history.length" @click="readNewer" />
           <el-button :icon="ArrowRight" aria-label="更早" :disabled="busy || !page?.start" @click="readOlder" />
         </el-button-group>
       </div>
       <el-alert v-if="failure" :title="failure" type="error" :closable="false" show-icon />
-      <div ref="viewport" v-loading="busy && !live" class="viewport" tabindex="0" aria-label="日志内容">
+      <div ref="viewport" v-loading="busy" class="viewport" tabindex="0" aria-label="日志内容">
         <table v-if="entries.length">
           <colgroup><col class="level"><col class="env"><col class="time"><col></colgroup>
           <thead><tr><th>级别</th><th>环境</th><th>时间</th><th>内容</th></tr></thead>
@@ -44,7 +48,8 @@
             </tr>
           </tbody>
         </table>
-        <el-empty v-else-if="!busy && !failure" :description="selected ? '该日志文件为空' : emptyMessage" />
+        <el-empty v-else-if="!busy && !failure" :description="!selected ? emptyMessage :
+          allEntries.length ? '当前页无匹配日志，可调整筛选条件或翻页查看' : '该日志文件为空'" />
       </div>
     </section>
     <aside class="panel files">
@@ -85,8 +90,8 @@
 
 <script setup>
 import { computed, onDeactivated, onMounted, onUnmounted, ref, shallowRef } from 'vue'
-import { assertSameLog, completeEntry, pageEntries, prettyMessage } from './logEntries.js'
-import { ArrowLeft, ArrowRight, Delete, Document, Refresh, VideoPause, VideoPlay } from '@element-plus/icons-vue'
+import { assertSameLog, completeEntry, errorLevels, filterByLevel, pageEntries, prettyMessage, searchEntries } from './logEntries.js'
+import { ArrowLeft, ArrowRight, Delete, Document, Refresh } from '@element-plus/icons-vue'
 import { getAdminConfig } from '@/platform/config/api/config'
 import { hasPerm } from '@/platform/auth/permission'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -98,19 +103,23 @@ const selected = ref('')
 const page = ref(null)
 const environment = ref('')
 const filter = ref('')
-const live = ref(false)
 const visibleFiles = computed(() => files.value.filter(file =>
   file.name.toLowerCase().includes(filter.value.trim().toLowerCase())
 ))
 
 function levelType(level) {
-  if (/^(ERRO|FATA|CRIT|PANI)/.test(level)) return 'danger'
+  if (errorLevels.includes(level)) return 'danger'
   if (level.startsWith('WARN')) return 'warning'
   if (level.startsWith('NOTI')) return 'success'
   return level === 'INFO' ? 'primary' : 'info'
 }
 
-const entries = computed(() => pageEntries(page.value, history.value))
+const levels = [...errorLevels, 'WARN', 'NOTICE', 'INFO', 'DEBUG', 'TRACE']
+const levelFilter = ref('all')
+const keyword = ref('')
+const allEntries = computed(() => pageEntries(page.value, history.value))
+const levelEntries = computed(() => filterByLevel(allEntries.value, levelFilter.value))
+const entries = computed(() => searchEntries(levelEntries.value, keyword.value))
 const expanded = shallowRef(null)
 const fullEntry = shallowRef(null)
 const pending = shallowRef(null)
@@ -198,19 +207,6 @@ async function copyMessage() {
   }
 }
 
-let timer
-function stopLive() {
-  clearInterval(timer)
-  live.value = false
-}
-
-function toggleLive() {
-  if (live.value) return stopLive()
-  live.value = true
-  timer = setInterval(() => {
-    if (!busy.value && !document.hidden && !dialog.value && !pending.value && !expanded.value) readPage(null, [], true)
-  }, 3000)
-}
 const history = ref([])
 const busy = ref(false)
 const failure = ref('')
@@ -233,7 +229,6 @@ async function confirmDelete(all, name = selected.value) {
   }
   if (controller.signal.aborted) return
   const keepCurrent = !all && name !== selected.value
-  if (!keepCurrent) stopLive()
   busy.value = true
   try {
     const { deleted, failed } = await request({
@@ -276,7 +271,6 @@ async function refresh() {
     const current = files.value.find(file => file.name === selected.value)
     await selectFile(current?.name ?? files.value[0]?.name ?? '')
   } catch (error) {
-    stopLive()
     if (!controller.signal.aborted) failure.value = error.message
   } finally {
     busy.value = false
@@ -284,7 +278,6 @@ async function refresh() {
 }
 
 async function selectFile(name) {
-  stopLive()
   selected.value = name
   page.value = null
   history.value = []
@@ -293,10 +286,9 @@ async function selectFile(name) {
 }
 
 function readOlder() {
-  stopLive()
   const cursor = {
     end: page.value.end,
-    continuation: entries.value.at(-1)?.older,
+    continuation: allEntries.value.at(-1)?.older,
     prefix: page.value.content.slice(0, 256)
   }
   return readPage(page.value.start, [...history.value, cursor])
@@ -306,10 +298,15 @@ function readNewer() {
   return readPage(history.value.at(-1).end, history.value.slice(0, -1))
 }
 
-async function readPage(offset, nextHistory, silent = false) {
+function resetEntry(resetScroll = true) {
+  if (resetScroll && viewport.value) viewport.value.scrollTop = 0
   cancelDetail()
   expanded.value = null
   fullEntry.value = null
+}
+
+async function readPage(offset, nextHistory) {
+  resetEntry(false)
   busy.value = true
   failure.value = ''
   try {
@@ -321,9 +318,8 @@ async function readPage(offset, nextHistory, silent = false) {
     if (offset != null) assertSameLog(page.value, result)
     page.value = result
     history.value = nextHistory
-    if (!silent && viewport.value) viewport.value.scrollTop = 0
+    if (viewport.value) viewport.value.scrollTop = 0
   } catch (error) {
-    stopLive()
     if (!controller.signal.aborted) failure.value = error.message
   } finally {
     busy.value = false
@@ -336,14 +332,12 @@ onMounted(() => {
   refresh()
 })
 onDeactivated(() => {
-  stopLive()
   dialog.value = false
   cancelDetail()
 })
 onUnmounted(() => {
   observer.disconnect()
   cancelDetail()
-  stopLive()
   controller.abort()
 })
 </script>

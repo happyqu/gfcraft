@@ -4,6 +4,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/gogf/gf/v2/errors/gerror"
+	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/util/gvalid"
 )
@@ -80,5 +82,8 @@ func FailByError(err error, defaultMsg string, r *ghttp.Request) *resultData {
 		return Fail(50000, validationErr.Error(), nil, r)
 	}
 
+	if r != nil {
+		g.Log().Errorf(r.Context(), "请求处理失败: %q", gerror.Cause(err))
+	}
 	return Fail(50000, defaultMsg, nil, r)
 }
