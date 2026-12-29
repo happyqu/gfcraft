@@ -5,7 +5,36 @@
   </div>
   <el-card v-else class="admin-resource-list-card">
     <div ref="pageHeader" class="page-header">
-      <div class="page-header-left">
+      <div class="page-header-left" :class="{ 'has-batch-actions': batchMenuAvailable }">
+        <el-dropdown v-if="batchMenuAvailable && selectedRows.length" trigger="click" popper-class="gf-action-menu">
+          <el-button class="batch-trigger">
+            已选择 {{ selectedRows.length }} 项
+            <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+          </el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item v-if="exportSelectedRowsVisible" :icon="Download" @click="handleExportSelectedRows()">
+                导出选中
+              </el-dropdown-item>
+              <el-dropdown-item
+                v-for="action in batchActions"
+                :key="action.name"
+                :disabled="isActionLoading('batch', action)"
+                @click="handleBatchAction(action)"
+              >
+                <el-icon v-if="isActionLoading('batch', action)" class="is-loading"><Loading /></el-icon>
+                <span :class="{ 'batch-danger': action.type === 'danger' }">{{ action.label }}</span>
+              </el-dropdown-item>
+              <el-dropdown-item
+                v-if="batchDeleteVisible"
+                :divided="exportSelectedRowsVisible || batchActions.length > 0"
+                @click="handleBatchDelete()"
+              >
+                <span class="batch-danger"><el-icon><Delete /></el-icon>批量删除</span>
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
         <el-button
           v-if="searchVisible"
           size="default"
@@ -132,41 +161,6 @@
     <div v-if="gridHeader?.content && !loadError" class="grid-section grid-section--header">
       <div v-if="gridHeader.html" class="grid-section-content" v-html="gridHeader.content" />
       <div v-else class="grid-section-content">{{ gridHeader.content }}</div>
-    </div>
-
-    <div v-if="!loadError && selectedRows.length > 0 && selectionActionsVisible" class="batch-actions">
-      <span class="batch-actions-count">已选择 {{ selectedRows.length }} 项</span>
-      <el-button
-        v-if="exportSelectedRowsVisible"
-        type="success"
-        size="small"
-        :disabled="!selectedRows.length"
-        @click="handleExportSelectedRows"
-      >
-        <el-icon><Download /></el-icon>
-        <span>导出选中</span>
-      </el-button>
-      <el-button
-        v-if="batchDeleteVisible"
-        type="danger"
-        size="small"
-        :disabled="!selectedRows.length"
-        @click="handleBatchDelete"
-      >
-        <el-icon><Delete /></el-icon>
-        <span>批量删除</span>
-      </el-button>
-      <el-button
-        v-for="action in batchActions"
-        :key="action.name"
-        size="small"
-        :type="action.type || 'primary'"
-        :disabled="!selectedRows.length"
-        :loading="isActionLoading('batch', action)"
-        @click="handleBatchAction(action)"
-      >
-        {{ action.label }}
-      </el-button>
     </div>
 
     <div v-if="showTrash" class="operation-measure" aria-hidden="true" inert>
@@ -881,6 +875,7 @@ const isWideGrid = computed(() => props.gridColumns.length >= WIDE_GRID_COLUMN_T
 const exportSelectedRowsVisible = computed(() => Boolean(props.schema?.export?.enabled && props.schema?.export?.selectedRows))
 const selectionActionsVisible = computed(() => Boolean(exportSelectedRowsVisible.value || props.batchDeleteVisible || props.batchActions.length))
 const selectionColumnVisible = computed(() => Boolean(exportSelectedRowsVisible.value || props.schema?.actions?.batchDelete || props.batchActions.length))
+const batchMenuAvailable = computed(() => !props.loadError && !deletedOnly.value && selectionColumnVisible.value && selectionActionsVisible.value)
 const selectionColumnFixed = computed(() => (isWideGrid.value ? false : 'left'))
 const effectiveOperationFixed = computed(() => props.operationFixed)
 const plainTextFields = computed(() => new Set(props.gridColumns
@@ -929,9 +924,13 @@ const tableRef = ref(null)
 }
 
 .page-header-right { flex-wrap: wrap; max-width: 100%; margin-left: auto; }
-.page-header-left:empty { display: none; }
+.page-header-left:not(.has-batch-actions):empty { display: none; }
 .page-header-left:has(.quick-search) { flex: 1 1 200px; min-width: 0; }
-.quick-search { max-width: 280px; min-width: 140px; }
+/* Keep the header wrap point stable when the selection menu appears. */
+.page-header-left.has-batch-actions { flex: 1 1 240px; min-width: 0; }
+.page-header-left.has-batch-actions:has(.quick-search) { flex-basis: 340px; }
+.quick-search { max-width: 280px; min-width: 0; }
+.batch-danger { display: inline-flex; align-items: center; color: var(--el-color-danger); }
 .filter-scopes { margin-bottom: 16px; display: flex; flex-wrap: wrap; gap: 6px; }
 .filter-help { width: 100%; color: @text-label; font-size: 12px; line-height: 1.5; }
 
@@ -969,20 +968,6 @@ const tableRef = ref(null)
   border-radius: @radius;
 }
 
-.batch-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 32px;
-  margin-bottom: 12px;
-  padding: 10px 12px;
-  color: @text-label;
-  font-size: 13px;
-  background: @primary-light;
-  border: 1px solid #91caff;
-  border-radius: @radius-sm;
-}
-
 .grid-section {
   margin-bottom: 12px;
   padding: 10px 12px;
@@ -1002,11 +987,6 @@ const tableRef = ref(null)
 .grid-section-content {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.batch-actions-count {
-  flex: none;
-  padding-left: 8px;
 }
 
 .search-form {
@@ -1566,6 +1546,10 @@ const tableRef = ref(null)
   .page-header {
     gap: 8px;
     margin-bottom: 12px;
+  }
+
+  .batch-trigger {
+    padding-inline: 10px;
   }
 
   .filter-btn {
