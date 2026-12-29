@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/gogf/gf/v2/database/gdb"
-	"github.com/gogf/gf/v2/frame/g"
+	"github.com/happyqu/gfcraft/logservice"
 
 	"github.com/happyqu/gfcraft/adminx/internal/access"
 	"github.com/happyqu/gfcraft/adminx/internal/engine/export"
@@ -289,7 +289,7 @@ func Create(ctx context.Context, page pageconfig.Page, req *CreateInput) (*Creat
 	committedResult, err := form.RunCommittedHook(ctx, page, committedData)
 	if err != nil {
 		// 主事务已提交，不能再以保存失败响应引导重复提交。
-		g.Log().Errorf(ctx, "adminx committed hook failed: resource=%s error=%v", page.Key(), err)
+		logservice.Default().Errorf(ctx, "adminx committed hook failed: resource=%s error=%v", page.Key(), err)
 		committedResult = &pageconfig.FormResult{Message: "数据已保存，后续处理异常，请联系管理员"}
 	}
 	return &CreateOutput{ID: int(id), FormResult: form.MergeFormResults(savingResult, savedResult, committedResult)}, nil
@@ -464,7 +464,7 @@ func updateRecord(ctx context.Context, page pageconfig.Page, req *UpdateInput, i
 	committedResult, err := form.RunCommittedHook(ctx, page, committedData)
 	if err != nil {
 		// 主事务已提交，不能再以保存失败响应引导重复提交。
-		g.Log().Errorf(ctx, "adminx committed hook failed: resource=%s error=%v", page.Key(), err)
+		logservice.Default().Errorf(ctx, "adminx committed hook failed: resource=%s error=%v", page.Key(), err)
 		committedResult = &pageconfig.FormResult{Message: "数据已保存，后续处理异常，请联系管理员"}
 	}
 	return &UpdateOutput{FormResult: form.MergeFormResults(savingResult, savedResult, committedResult), Locks: locks}, nil

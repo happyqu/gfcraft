@@ -95,3 +95,31 @@ func TestFieldsIndependentOfRoute(t *testing.T) {
 		}
 	}
 }
+
+func TestRequestBodyOverride(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		r := &ghttp.Request{Request: httptest.NewRequest("POST", "/orders?id=3", strings.NewReader(`{"item":42}`))}
+		r.Header.Set("Content-Type", "application/json")
+		cache := &requestFields{request: r, bodyLimit: 16384}
+		if enabled {
+			cache.limit = cache.bodyLimit
+		}
+		ctx := context.WithValue(r.Context(), LogKey{}, cache)
+		other := WithRequestBody(ctx, !enabled)
+		back := WithRequestBody(other, enabled)
+		if back.Value(LogKey{}) != cache || WithRequestBody(ctx, !enabled).Value(LogKey{}) != other.Value(LogKey{}) {
+			t.Fatal("request snapshots not reused")
+		}
+		check := func(c context.Context, want bool) {
+			got := Fields(c, false, false)
+			if strings.Contains(got, "query=id=3") != want || strings.Contains(got, "body=") != want {
+				t.Fatal(got)
+			}
+		}
+		check(ctx, enabled)
+		check(other, !enabled)
+		cache.release()
+		check(back, enabled)
+		check(other, !enabled)
+	}
+}

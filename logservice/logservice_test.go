@@ -69,6 +69,33 @@ func TestNativeRotation(t *testing.T) {
 	}
 }
 
+func TestDefaultLogConfigAndContext(t *testing.T) {
+	base := glog.New()
+	base.SetFile("custom.log")
+	base.SetLevel(glog.LEVEL_ERRO)
+	var output bytes.Buffer
+	base.SetWriter(&output)
+	base.SetStdoutPrint(false)
+	logger := withRequestContext(base)
+	if logger.GetConfig().File != "custom.log" || logger.GetLevel() != base.GetLevel() {
+		t.Fatal("default log configuration changed")
+	}
+	r := &ghttp.Request{Request: httptest.NewRequest("PUT", "/items/3/inline", nil)}
+	logger.Error(r.Context(), "failed")
+	msg, details, found := strings.Cut(output.String(), "\nRequest:\n  method=PUT path=/items/3/inline\n  ip=")
+	if !found || !strings.HasSuffix(strings.TrimSpace(msg), "failed") || !strings.Contains(details, "Stack:") {
+		t.Fatal(output.String())
+	}
+}
+
+func BenchmarkFormatRequest(b *testing.B) {
+	fields := "method=PUT path=/admin/banner/type/3/inline\tip=localhost host=localhost:8000\troute=/admin/banner/type/{id}/inline\treferer=http://localhost:5173/banner/type\tuser_agent=" + strings.Repeat("a", 150)
+	b.ReportAllocs()
+	for b.Loop() {
+		formatRequest(fields)
+	}
+}
+
 func TestBusinessLog(t *testing.T) {
 	cfg := g.Cfg()
 	previous := cfg.GetAdapter()
@@ -97,7 +124,9 @@ func TestBusinessLog(t *testing.T) {
 	r.Header.Set("Referer", "https://user:secret@example.org/cart?key=secret#secret")
 	r.Header.Set("Authorization", "Bearer secret")
 	r.Header.Set("Cookie", "session=secret")
+	info.Info(WithRequestBody(r.Context(), false), "before")
 	info.Info(r.Context(), "paid")
+	info.Info(WithRequestBody(r.Context(), false), "after")
 	warn.Warning(t.Context(), "retry")
 
 	path := filepath.Join(dir, "payment-"+time.Now().Format(time.DateOnly)+".log")
@@ -120,6 +149,9 @@ func TestBusinessLog(t *testing.T) {
 	}
 	if strings.Contains(string(data), "secret") || strings.Contains(string(data), "filtered") {
 		t.Fatalf("unexpected content: %s", data)
+	}
+	if bytes.Count(data, []byte("body=")) != 1 || bytes.Count(data, []byte("query=")) != 1 {
+		t.Fatalf("request data must only appear on the opted-in log: %s", data)
 	}
 	if base.GetConfig().File != original.File || base.GetLevel() != original.Level || len(base.GetConfig().Handlers) != 0 {
 		t.Fatal("base logger changed")

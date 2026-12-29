@@ -5,9 +5,9 @@ import (
 	"time"
 
 	"github.com/gogf/gf/v2/errors/gerror"
-	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/util/gvalid"
+	"github.com/happyqu/gfcraft/logservice"
 )
 
 type resultData struct {
@@ -83,7 +83,7 @@ func FailByError(err error, defaultMsg string, r *ghttp.Request) *resultData {
 	}
 
 	if r != nil {
-		g.Log().Errorf(r.Context(), "请求处理失败: %q", gerror.Cause(err))
+		logservice.Default().Errorf(r.Context(), "请求处理失败: %q", gerror.Cause(err))
 	}
 	return Fail(50000, defaultMsg, nil, r)
 }

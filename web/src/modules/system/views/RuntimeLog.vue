@@ -2,21 +2,27 @@
   <div class="runtime-log">
     <section class="panel logs">
       <div class="toolbar">
-        <el-button type="primary" :icon="Refresh" :disabled="busy" @click="refresh">刷新</el-button>
-        <template v-if="canDelete">
-          <el-button type="danger" :disabled="busy || !selected" @click="confirmDelete(false)">删除此文件</el-button>
-          <el-button type="danger" :disabled="busy || !files.length" @click="confirmDelete(true)">删除所有日志文件</el-button>
-        </template>
-        <el-select v-model="levelFilter" aria-label="当前页日志级别" style="width: 190px" @change="resetEntry()">
-          <el-option label="当前页 · 全部级别" value="all" />
-          <el-option label="当前页 · 错误及以上" value="errors" />
-          <el-option v-for="level in levels" :key="level" :label="'当前页 · ' + level" :value="level" />
-        </el-select>
-        <el-input v-model="keyword" clearable placeholder="搜索当前页内容或请求 ID"
-          aria-label="搜索当前页日志" style="flex: 1 1 230px; max-width: 340px" @input="resetEntry()" />
-        <el-button-group>
-          <el-button :icon="ArrowLeft" aria-label="较新" :disabled="busy || !history.length" @click="readNewer" />
-          <el-button :icon="ArrowRight" aria-label="更早" :disabled="busy || !page?.start" @click="readOlder" />
+        <div class="log-actions">
+          <el-button type="primary" :icon="Refresh" :disabled="busy" @click="refresh">刷新</el-button>
+          <template v-if="canDelete">
+            <el-button type="danger" :disabled="busy || !selected" @click="confirmDelete(false)">删除此文件</el-button>
+            <el-button type="danger" :disabled="busy || !files.length"
+              @click="confirmDelete(true)">删除所有日志文件</el-button>
+          </template>
+        </div>
+        <div class="log-filters">
+          <el-select v-model="levelFilter" :clearable="levelFilter !== 'all'" value-on-clear="all"
+            aria-label="当前页日志级别" @change="resetEntry()">
+            <el-option label="全部级别" value="all" />
+            <el-option label="错误及以上" value="errors" />
+            <el-option v-for="level in levels" :key="level" :label="level" :value="level" />
+          </el-select>
+          <el-input v-model="keyword" :prefix-icon="Search" clearable placeholder="搜索当前页内容或请求 ID"
+            aria-label="搜索当前页日志" @input="resetEntry()" />
+        </div>
+        <el-button-group class="log-pages">
+          <el-button :icon="ArrowLeft" aria-label="较新" title="较新" :disabled="busy || !history.length" @click="readNewer" />
+          <el-button :icon="ArrowRight" aria-label="更早" title="更早" :disabled="busy || !page?.start" @click="readOlder" />
         </el-button-group>
       </div>
       <el-alert v-if="failure" :title="failure" type="error" :closable="false" show-icon />
@@ -91,7 +97,7 @@
 <script setup>
 import { computed, onDeactivated, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { assertSameLog, completeEntry, errorLevels, filterByLevel, pageEntries, prettyMessage, searchEntries } from './logEntries.js'
-import { ArrowLeft, ArrowRight, Delete, Document, Refresh } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight, Delete, Document, Refresh, Search } from '@element-plus/icons-vue'
 import { getAdminConfig } from '@/platform/config/api/config'
 import { hasPerm } from '@/platform/auth/permission'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -370,19 +376,49 @@ onUnmounted(() => {
 
 .toolbar {
   display: flex;
+  --el-component-size: 30px;
+  --el-font-size-base: 12px;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
   padding: 12px;
 }
 
-.toolbar > .el-button {
-  margin: 0;
+.log-filters, .log-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
-.el-button-group {
-  margin-left: auto;
+.log-filters {
+  flex: 1 1 300px;
+  min-width: 0;
+  max-width: 440px;
 }
+
+.log-filters .el-select { flex: 0 0 112px; }
+.log-filters .el-input { min-width: 0; }
+
+.log-actions {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.toolbar .el-button {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.log-actions .el-button { margin: 0; }
+.log-actions :deep(.el-icon + span) { margin-left: 3px; }
+
+.log-filters :deep(.el-input__wrapper),
+.log-filters :deep(.el-select__wrapper) {
+  min-height: 30px;
+  font-size: 12px;
+}
+.log-pages { margin-left: auto; }
 
 .viewport, .file-list {
   flex: 1;

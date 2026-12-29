@@ -161,6 +161,8 @@ logger:
 
 ### 业务日志
 
+请求处理中的未分类错误、后台操作审计写入失败和 AdminX 提交后回调失败使用 `logservice.Default()`，沿用全局日志文件名、等级和滚动配置。有 HTTP 请求时自动附加请求方法、路径等信息。请求参数是否记录由 `logger.requestBody` 控制。
+
 导入 `github.com/happyqu/gfcraft/logservice`。配置上面的 `logger.path` 后，以下调用按天写入 `./logs/payment-YYYY-MM-DD.log`。未配置目录时沿用 GoFrame 的控制台或自定义输出。
 
 ```go
@@ -181,7 +183,16 @@ alerts.Warning(ctx, "支付回调超时", orderID)
 
 将请求的 `ctx` 传给日志器即可自动附带 HTTP 方法、路径、主机和客户端 IP（遵循 `server.trustedProxies`），有值时还会附带路由模板、`X-Request-ID`、来源页面和 User-Agent。所有路由使用相同规则，无需绑定用户或接入认证逻辑。非 HTTP 场景直接记录传入的内容。
 
-默认关闭 `logger.requestBody`，业务可自行选择并处理需要记录的字段。开启后按原文记录 Query、JSON 和 URL 编码表单，不解析 JSON、不自动脱敏，控制字符替换为空格。密码和令牌可能明文写入控制台或文件。请求首次输出业务日志时生成快照，后续日志复用。后台操作审计仍使用独立的脱敏规则。
+`logger.requestBody` 默认关闭。业务可以用 `logservice.WithRequestBody(ctx, enabled)` 覆盖全局默认值。只有使用返回上下文的日志受影响，原始上下文和共享日志器保持不变。
+
+```go
+log := logservice.Default()
+log.Info(ctx, "沿用全局配置")
+log.Error(logservice.WithRequestBody(ctx, true), "导入格式错误")
+log.Warning(logservice.WithRequestBody(ctx, false), "登录失败")
+```
+
+开启后按原文记录 Query、JSON 和 URL 编码表单，不自动脱敏。密码和令牌可能明文写入控制台或文件。敏感接口应保持全局关闭，按需对个别日志开启。各模式在首次输出时生成快照并复用。后台操作审计仍使用独立的脱敏规则。
 
 `requestBodyMaxSize` 分别限制查询参数和正文的输入及输出大小，默认 16384 字节，上限 1 MiB。已知长度超限时直接省略，分块传输最多探测限制值加 1 字节。不支持的正文类型记为 `[omitted]`。日志器不主动解析上传文件，首次输出前业务已解析表单时可记录表单字段、文件名和大小，否则仅标记 `[multipart]`。
 

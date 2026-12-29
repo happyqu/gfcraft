@@ -5,9 +5,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/happyqu/gfcraft/config"
+	"github.com/happyqu/gfcraft/logservice"
 
 	adminOperationLog "github.com/happyqu/gfcraft/internal/module/system/service/admin/operationlog"
 )
@@ -48,7 +48,7 @@ func OperationLog(module, action string) ghttp.HandlerFunc {
 		}
 
 		if logErr := adminOperationLog.Create(r.Context(), input); logErr != nil {
-			g.Log().Error(r.Context(), logErr)
+			logservice.Default().Error(r.Context(), logErr)
 		}
 	}
 }
