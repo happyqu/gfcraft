@@ -41,14 +41,9 @@
               <td>{{ entry.env || environment || '—' }}</td>
               <td class="log-time" :title="entry.time">{{ entry.displayTime || '—' }}</td>
               <td>
-                <div class="message" :class="{ expanded: expanded === entry, partial: entry.older || entry.newer }">
-                  <div class="preview"><code v-measure>{{ expanded === entry ? fullEntry.message : entry.message }}</code></div>
-                  <div class="message-actions">
-                    <button class="expand" @click="showEntry(entry, false)">
-                      {{ pending === entry && !dialog ? '取消加载' : expanded === entry ? '收起' : '展开' }}
-                    </button>
-                    <button @click="showEntry(entry, true)">查看详情</button>
-                  </div>
+                <div class="message">
+                  <div class="preview"><code>{{ entry.message }}</code></div>
+                  <button class="view-detail" @click="showEntry(entry)">查看详情</button>
                 </div>
               </td>
             </tr>
@@ -74,7 +69,7 @@
     </aside>
     <el-dialog v-model="dialog" title="日志详情" width="min(880px, 94vw)" top="8vh" append-to-body
       destroy-on-close @close="cancelDetail">
-      <div v-loading="!!pending" class="detail">
+      <div v-loading="pending" class="detail">
         <template v-if="detail">
           <div class="detail-meta">
             <el-tag v-if="detail.level" size="small" :type="levelType(detail.level)">{{ detail.level }}</el-tag>
@@ -126,68 +121,42 @@ const keyword = ref('')
 const allEntries = computed(() => pageEntries(page.value, history.value))
 const levelEntries = computed(() => filterByLevel(allEntries.value, levelFilter.value))
 const entries = computed(() => searchEntries(levelEntries.value, keyword.value))
-const expanded = shallowRef(null)
-const fullEntry = shallowRef(null)
-const pending = shallowRef(null)
+const pending = ref(false)
 const dialog = ref(false)
 const detail = shallowRef(null)
 const formatted = ref(false)
 const pretty = computed(() => detail.value && prettyMessage(detail.value.message))
 let detailRequest
 
-// 测量未裁剪的内容，窗口宽度变化后同步更新折叠按钮。
-const observer = new ResizeObserver(items => {
-  for (const { target, contentRect } of items) {
-    const lines = contentRect.height / parseFloat(getComputedStyle(target).lineHeight)
-    target.closest('.message')?.classList.toggle('long', lines > 3.05)
-  }
-})
-const vMeasure = {
-  mounted: el => observer.observe(el),
-  unmounted: el => observer.unobserve(el)
-}
-
 function cancelDetail() {
   detailRequest?.abort()
-  pending.value = null
+  pending.value = false
   detail.value = null
 }
 
-async function showEntry(entry, modal) {
-  const cancel = pending.value === entry && !modal
+async function showEntry(entry) {
   cancelDetail()
-  if (cancel) return
-  if (!modal && expanded.value === entry) {
-    expanded.value = null
-    fullEntry.value = null
-    return
-  }
   const operation = new AbortController()
   detailRequest = operation
-  pending.value = entry
-  dialog.value = modal
+  pending.value = true
+  dialog.value = true
   formatted.value = false
   const name = selected.value
   try {
-    const result = expanded.value === entry ? fullEntry.value : await completeEntry(
+    const result = await completeEntry(
       entry, page.value, history.value, offset => request({
         url: '/admin/runtime-log/read', params: { name, before: offset }, signal: operation.signal
       })
     )
     if (operation.signal.aborted) return
-    if (modal) {
-      detail.value = result
-    } else {
-      fullEntry.value = result
-      expanded.value = entry
-    }
+    detail.value = result
   } catch (error) {
     if (!operation.signal.aborted) {
       dialog.value = false
       ElMessage.error(error.message)
     }
   } finally {
-    if (detailRequest === operation) pending.value = null
+    if (detailRequest === operation) pending.value = false
   }
 }
 
@@ -307,8 +276,6 @@ function readNewer() {
 function resetEntry(resetScroll = true) {
   if (resetScroll && viewport.value) viewport.value.scrollTop = 0
   cancelDetail()
-  expanded.value = null
-  fullEntry.value = null
 }
 
 async function readPage(offset, nextHistory) {
@@ -342,7 +309,6 @@ onDeactivated(() => {
   cancelDetail()
 })
 onUnmounted(() => {
-  observer.disconnect()
   cancelDetail()
   controller.abort()
 })
@@ -470,28 +436,19 @@ code, .detail pre {
 
 .preview {
   font-size: 13px;
-}
-
-.message:not(.expanded) .preview {
   max-height: 4.8em;
   overflow: hidden;
 }
 
-.message-actions, .detail-meta {
+.detail-meta {
   display: flex;
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
 }
 
-.message-actions {
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-  padding-top: 2px;
-}
-
-.message-actions button {
+.view-detail {
+  margin-top: 2px;
   background: none;
   border: 0;
   padding: 0;
@@ -505,10 +462,6 @@ code, .detail pre {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
   align-items: start;
-}
-
-.message:not(.long, .partial, .expanded) .expand {
-  display: none;
 }
 
 .detail {
