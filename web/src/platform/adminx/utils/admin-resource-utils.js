@@ -358,7 +358,7 @@ export function getTimePickerProps(field) {
 
 export function getFieldProps(field) {
   const props = {
-    clearable: true,
+    clearable: field.type !== 'textarea',
     placeholder: field.placeholder || `请输入${field.label}`
   }
 
