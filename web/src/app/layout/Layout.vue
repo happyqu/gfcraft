@@ -1043,6 +1043,7 @@ onBeforeUnmount(() => {
   border-right: none !important;
   flex: 1;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   overflow-x: hidden;
   background-color: transparent !important;
   padding: 10px 8px 14px;

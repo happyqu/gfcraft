@@ -31,7 +31,7 @@ try {
     })
   })
 
-  browser = await chromium.launch()
+  browser = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] })
   const page = await browser.newPage({ viewport: { width: 1360, height: 800 } })
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
@@ -141,6 +141,36 @@ try {
   await page.setViewportSize({ width: 1360, height: 800 })
   await page.locator('.header-right [aria-label="固定操作5"]').waitFor()
   assert.equal(await globalMenu.count(), 0)
+  // 展开第二组触发滚动条，第一组的箭头应始终保持在同一列。
+  await page.evaluate(async () => {
+    const { userMenus } = await import('/src/app/router/dynamic.js')
+    userMenus.value = [
+      { id: 1, name: '常用', children: [{ id: 3, name: '概览', path: '/summary' }] },
+      { id: 2, name: '系统', children: Array.from({ length: 24 }, (_, i) => ({
+        id: i + 4, name: '菜单' + i, path: '/item-' + i
+      })) }
+    ]
+  })
+  const menu = page.locator('.sidebar > .menu')
+  if (await menu.isHidden()) await page.locator('.collapse-btn').click()
+  await menu.waitFor()
+  const titles = menu.locator('.el-sub-menu__title')
+  const arrow = titles.first().locator('.el-sub-menu__icon-arrow')
+  const arrowLeft = () => arrow.evaluate(el => el.getBoundingClientRect().left)
+  const overflows = () => menu.evaluate(el => el.scrollHeight > el.clientHeight)
+  assert.equal(await overflows(), false)
+  const left = await arrowLeft()
+  for (const expanded of [true, false]) {
+    await titles.nth(1).click()
+    await menu.evaluate(async el => {
+      await new Promise(requestAnimationFrame)
+      await new Promise(requestAnimationFrame)
+      await Promise.allSettled(el.getAnimations({ subtree: true }).map(animation => animation.finished))
+    })
+    assert.equal(await overflows(), expanded)
+    assert.equal(await arrowLeft(), left, '菜单滚动条显隐时箭头发生横移')
+  }
+
   await page.evaluate(() => window.openSummary())
   const tabs = page.locator('.tab-item')
   const positions = () => tabs.evaluateAll(items => items.map(item => [item.offsetLeft, item.offsetWidth]))
