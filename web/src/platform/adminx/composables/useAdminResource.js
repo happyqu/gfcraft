@@ -126,6 +126,10 @@ export function useAdminResource(props) {
     const visibleFields = new Set(visibleColumnFields.value)
     return allGridColumns.value.filter(column => visibleFields.has(column.field))
   })
+  const onDemandFields = computed(() => allGridColumns.value.filter(column => column.onDemand).map(column => column.field))
+  const listColumns = computed(() => onDemandFields.value.length
+    ? [...new Set(['id', ...visibleColumnFields.value])].join(',')
+    : undefined)
   const schemaFilterFields = computed(() => schema.value?.filter?.fields || [])
   const embeddedQueryFields = computed(() => new Set(props.embedded ? Object.keys(props.embeddedQuery || {}) : []))
   const filterFields = computed(() => {
@@ -237,6 +241,7 @@ export function useAdminResource(props) {
     loadList
   } = useAdminResourceList({
     backgroundRefresh,
+    listColumns,
     filterFields,
     gridFooter,
     gridHeader,
@@ -398,11 +403,20 @@ export function useAdminResource(props) {
     isSearchExpanded.value = !isSearchExpanded.value
   }
 
-  let refreshFrame
+  let refreshTimer
   const cancelPendingRefresh = () => {
-    if (refreshFrame != null) cancelAnimationFrame(refreshFrame)
-    refreshFrame = undefined
+    clearTimeout(refreshTimer)
+    refreshTimer = undefined
   }
+  watch(visibleColumnFields, (fields, previous) => {
+    if (!hasLoadedList.value) return
+    if (!onDemandFields.value.some(field => fields.includes(field) && !previous.includes(field))) return
+    cancelPendingRefresh()
+    loadList({ reuseQuery: true })
+  })
+  watch(listLoading, busy => {
+    if (busy) cancelPendingRefresh()
+  })
   const refreshList = () => {
     cancelPendingRefresh()
     if (schemaLoading.value) return true
@@ -478,13 +492,11 @@ export function useAdminResource(props) {
     bindEvents()
     if (props.embedded || loading.value) return
     if (!schema.value) return loadSchema()
-    // 先绘制缓存页，快速连续切换时跳过中间页的查询。
-    refreshFrame = requestAnimationFrame(() => {
-      refreshFrame = requestAnimationFrame(() => {
-        refreshFrame = undefined
-        if (!loading.value) loadList({ reuseQuery: true, background: true })
-      })
-    })
+    // 标签指示条动画约 160ms，结束后再刷新，避免新日志插入时打断切换。
+    refreshTimer = setTimeout(() => {
+      refreshTimer = undefined
+      if (!loading.value) loadList({ reuseQuery: true, background: true })
+    }, 180)
   })
   onDeactivated(() => {
     cancelPendingRefresh()

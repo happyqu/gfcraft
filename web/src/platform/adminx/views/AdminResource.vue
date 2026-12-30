@@ -2,6 +2,7 @@
   <!-- 保留缓存表格的布局，避免 KeepAlive 移走 DOM 后表格宽度归零。 -->
   <!-- 直接打开列表时，Layout 的目标容器也在本轮挂载。 -->
   <Teleport defer to="#admin-resource-pages" :disabled="embedded || !resourceRoute">
+  <AdminListLoading v-if="waitingForList" class="tab-loading" />
   <div class="resource-surface" :inert="!active">
   <div class="admin-resource" :class="{ 'admin-resource--embedded': embedded, 'admin-resource--loading': initialLoading }">
     <AdminResourceListPanel
@@ -135,7 +136,8 @@
 </template>
 
 <script setup>
-import { defineAsyncComponent, onActivated, onDeactivated, reactive, ref, watch } from 'vue'
+import { defineAsyncComponent, onActivated, onBeforeUnmount, onDeactivated, reactive, ref, watch } from 'vue'
+import AdminListLoading from '../components/AdminListLoading.vue'
 import AdminResourceListPanel from '../components/AdminResourceListPanel.vue'
 import { useAdminResource } from '../composables/useAdminResource'
 
@@ -305,8 +307,31 @@ const pendingListActions = reactive(new Map())
 const listActionKey = (scope, action, row) => JSON.stringify([scope, action?.name, row?.id])
 const isActionLoading = (scope, action, row) => pendingListActions.size > 0 && pendingListActions.has(listActionKey(scope, action, row))
 const active = ref(true)
-onActivated(() => { active.value = true })
+const waitingForList = ref(false)
+let revealFrame
+function cancelReveal() {
+  if (revealFrame != null) cancelAnimationFrame(revealFrame)
+  revealFrame = undefined
+  waitingForList.value = false
+}
+onActivated(() => {
+  // 常规分页直接展示缓存。大列表先让浏览器绘制标签和加载提示。
+  if (props.embedded || tableData.value.length <= 20) {
+    active.value = true
+    return
+  }
+  waitingForList.value = true
+  revealFrame = requestAnimationFrame(() => {
+    revealFrame = requestAnimationFrame(() => {
+      revealFrame = undefined
+      waitingForList.value = false
+      active.value = true
+    })
+  })
+})
+onBeforeUnmount(cancelReveal)
 onDeactivated(() => {
+  cancelReveal()
   active.value = false
   pendingListActions.clear()
 })
@@ -333,10 +358,16 @@ const runListAction = async (scope, handler, action, row) => {
 </script>
 
 <style scoped lang="less">
+.tab-loading {
+  min-height: calc(100vh - 84px);
+  align-content: center;
+  box-sizing: border-box;
+}
+
 .resource-surface[inert] {
   height: 0;
   overflow: clip;
-  visibility: hidden;
+  opacity: 0;
 }
 
 .admin-resource {

@@ -96,6 +96,7 @@ type ColumnSchema struct {
 	Editable   bool   `json:"editable"`
 	Exportable bool   `json:"exportable"`
 	Hidden     bool   `json:"hidden,omitempty"`
+	OnDemand   bool   `json:"onDemand,omitempty"`
 	Width      int    `json:"width,omitempty"`
 	MinWidth   int    `json:"minWidth,omitempty"`
 	AutoWidth  bool   `json:"autoWidth,omitempty"`

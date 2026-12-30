@@ -5,8 +5,8 @@ import (
 	"github.com/gogf/gf/v2/util/gconv"
 	"github.com/happyqu/gfcraft/adminx"
 	"github.com/happyqu/gfcraft/internal/dao"
-	"github.com/happyqu/gfcraft/utils/exception"
 	adminOperationLog "github.com/happyqu/gfcraft/internal/module/system/service/admin/operationlog"
+	"github.com/happyqu/gfcraft/utils/exception"
 )
 
 type OperationLogPage struct{ adminx.BasePage }
@@ -33,10 +33,10 @@ func (p *OperationLogPage) Grid() *adminx.Grid {
 	grid.Column(cols.Status, "状态").Tag(operationLogStatusOptions()).Width(90)
 	grid.Column(cols.Duration, "耗时(ms)").Width(100)
 	grid.Column(cols.CreatedAt, "操作时间").Width(180).Sortable()
-	grid.Column(cols.RequestData, "请求数据").Hide().ExportableColumn(false)
-	grid.Column(cols.ResponseData, "响应数据").Hide().ExportableColumn(false)
-	grid.Column(cols.UserAgent, "用户代理").Hide().ExportableColumn(false)
-	grid.Column(cols.ErrorMsg, "错误信息").Hide()
+	grid.Column(cols.RequestData, "请求数据").OnDemand().ExportableColumn(false)
+	grid.Column(cols.ResponseData, "响应数据").OnDemand().ExportableColumn(false)
+	grid.Column(cols.UserAgent, "用户代理").OnDemand().ExportableColumn(false)
+	grid.Column(cols.ErrorMsg, "错误信息").OnDemand()
 	grid.DefaultSort(cols.Id, "desc")
 	return grid
 }

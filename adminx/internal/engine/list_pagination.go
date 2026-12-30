@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"slices"
+
 	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
 
 	"github.com/gogf/gf/v2/database/gdb"
@@ -20,6 +22,18 @@ func useDeferredPage(page pageconfig.Page, req *ListInput, pageNum, pageSize int
 	if grid == nil || !grid.DeferredPageValue || pageNum-1 < (deferredPageOffset-1)/pageSize+1 {
 		return false
 	}
+	if !simpleListSource(page) {
+		return false
+	}
+	field, direction := req.SortBy, pageconfig.NormalizeSortDir(req.SortDir)
+	if field == "" || direction == "" {
+		field, direction = pageconfig.DefaultSort(page)
+	}
+	column, ok := pageconfig.SortableColumn(page, field)
+	return ok && column == "id" && direction != ""
+}
+
+func simpleListSource(page pageconfig.Page) bool {
 	if pageconfig.ExplicitQuery(page) != nil || pageconfig.DefaultDaoQuery(page) == nil {
 		return false
 	}
@@ -36,18 +50,39 @@ func useDeferredPage(page pageconfig.Page, req *ListInput, pageNum, pageSize int
 			}
 		}
 	}
-	field, direction := req.SortBy, pageconfig.NormalizeSortDir(req.SortDir)
-	if field == "" || direction == "" {
-		field, direction = pageconfig.DefaultSort(page)
+	return true
+}
+
+// 旧客户端未传 columns 时仍返回完整记录。SQL 列名只取自服务端配置。
+func selectListColumns(model *gdb.Model, page pageconfig.Page, columns []string) *gdb.Model {
+	if len(columns) == 0 || len(columns) == 1 && columns[0] == "" {
+		return model
 	}
-	column, ok := pageconfig.SortableColumn(page, field)
-	return ok && column == "id" && direction != ""
+	grid := page.Grid()
+	if grid == nil || !simpleListSource(page) {
+		return model
+	}
+	var excluded []string
+	for _, column := range grid.Columns {
+		if !column.OnDemandValue || slices.Contains(columns, pageconfig.ClientFieldName(column.Name)) {
+			continue
+		}
+		field := pageconfig.FieldColumn(pageconfig.GridColumnField(column))
+		if field != "id" {
+			excluded = append(excluded, field)
+		}
+	}
+	if len(excluded) == 0 {
+		return model
+	}
+	return model.FieldsEx(excluded)
 }
 
 func readListPage(model *gdb.Model, page pageconfig.Page, req *ListInput, pageNum, pageSize, total int) (gdb.Result, error) {
 	if pageOutsideTotal(pageNum, pageSize, total) {
 		return gdb.Result{}, nil
 	}
+	model = selectListColumns(model, page, req.Columns)
 	if !useDeferredPage(page, req, pageNum, pageSize) {
 		return model.Page(pageNum, pageSize).All()
 	}

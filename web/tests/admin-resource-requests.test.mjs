@@ -872,6 +872,57 @@ test('background refresh reuses equal rows, updates metadata and detects nested 
   assert.equal(fixture.selectedRows.value.length, 0)
 })
 
+test('后台刷新插入新日志后，按 ID 复用移位的记录并更新内容有变化的记录', async () => {
+  const fixture = listFixture()
+  let list = [{ id: 3 }, { id: 2, status: 0 }, { id: 1 }]
+  const module = await loadComposable('useAdminResourceList.js', {
+    getAdminxList: async () => ({ list, total: list.length })
+  })
+  const loader = module.useAdminResourceList(fixture)
+  await loader.loadList()
+  const previous = fixture.tableData.value
+  loader.handleSelectionChange(previous)
+  list = [{ id: 4 }, { id: 3 }, { id: 2, status: 1 }]
+  await loader.loadList({ reuseQuery: true, background: true })
+  const current = fixture.tableData.value
+  assert.equal(current[0].id, 4)
+  assert.equal(current[1], previous[0])
+  assert.notEqual(current[2], previous[1])
+  assert.equal(current[2].status, 1)
+  assert.equal(fixture.selectedRows.value.length, 0)
+})
+
+test('显示大字段时替换进行中的查询，沿用已提交的筛选和页码', async () => {
+  const fixture = listFixture()
+  fixture.listColumns = ref('id,name')
+  fixture.pagination.page = 3
+  fixture.filterFields.value = [{ field: 'name', type: 'text' }]
+  fixture.searchForm.name = 'saved'
+  const pending = deferred()
+  const calls = []
+  const module = await loadComposable('useAdminResourceList.js', {
+    getAdminxList: async (_, params, signal) => {
+      calls.push({ params, signal })
+      if (calls.length === 1) return pending.promise
+      return { list: [{ id: 1, requestData: 'payload' }] }
+    }
+  })
+  const loader = module.useAdminResourceList(fixture)
+  const first = loader.loadList()
+  fixture.searchForm.name = 'draft'
+  fixture.listColumns.value = 'id,name,requestData'
+  await loader.loadList({ reuseQuery: true })
+  assert.equal(calls[0].signal.aborted, true)
+  assert.equal(calls[0].params.columns, 'id,name')
+  assert.equal(calls[1].params.name, 'saved')
+  assert.equal(calls[1].params.page, 3)
+  assert.equal(calls[1].params.columns, 'id,name,requestData')
+  pending.resolve({ list: [{ id: 1 }] })
+  await first
+  assert.equal(fixture.tableData.value[0].requestData, 'payload')
+  assert.equal(loader.buildQueryParamsWithoutPage().columns, undefined)
+})
+
 test('superseded and invalidated list requests abort their network signal', async () => {
   const pending = [deferred(), deferred()]
   const signals = []

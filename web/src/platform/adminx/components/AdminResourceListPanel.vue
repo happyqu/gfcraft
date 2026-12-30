@@ -78,6 +78,7 @@
           placement="bottom-end"
           :width="220"
           trigger="click"
+          :persistent="false"
           popper-class="admin-resource-column-popover"
         >
           <template #reference>
@@ -111,7 +112,7 @@
     </div>
 
     <div v-if="searchVisible" v-show="isSearchExpanded" :id="filterPanelId" class="search-bar">
-      <div class="search-form-container">
+      <div v-if="filtersOpened" class="search-form-container">
         <el-radio-group v-if="schema?.filter?.scopes?.length" v-model="searchForm._scope" class="filter-scopes" aria-label="预设筛选" @change="handleSearch">
           <el-radio-button value="">全部</el-radio-button>
           <el-radio-button v-for="scope in schema.filter.scopes" :key="scope.name" :value="scope.name">{{ scope.label }}</el-radio-button>
@@ -177,8 +178,8 @@
       :class="{ 'admin-resource-table--refreshing': loading }"
       :aria-busy="loading"
       :data="tableData"
-      :row-key="row => JSON.stringify([row.id, !!row._deleted])"
-      :row-class-name="({ row }) => row._deleted ? 'is-deleted' : ''"
+      :row-key="rowKey"
+      :row-class-name="rowClassName"
       border
       style="width: 100%"
       :table-layout="visibleGridColumns.some(column => column.autoWidth) ? 'auto' : 'fixed'"
@@ -190,7 +191,7 @@
     >
       <el-table-column
         v-if="selectionColumnVisible && !deletedOnly"
-        :selectable="row => !row._deleted"
+        :selectable="isRowSelectable"
         type="selection"
         :width="SELECTION_COLUMN_WIDTH"
         :fixed="selectionColumnFixed"
@@ -388,6 +389,10 @@
             </el-popover>
           </div>
           <span v-else-if="plainTextFields.has(column.field)" class="admin-resource-cell-text">{{ String(row[column.field] ?? '') }}</span>
+          <el-tag v-else-if="tagOptions.has(column.field)" disable-transitions
+            :type="tagOption(column, row[column.field])?.disabled ? 'info' : 'primary'">
+            {{ String(tagOption(column, row[column.field])?.label ?? column.props?.optionDefault ?? row[column.field] ?? '') }}
+          </el-tag>
           <AdminFieldDisplay
             v-else
             :row="row"
@@ -411,7 +416,7 @@
         :fixed="effectiveOperationFixed"
         class-name="admin-resource-operation-cell"
       >
-        <template #default="{ row }">
+        <template #default="{ row, $index }">
           <div v-if="row._deleted" class="operation-actions operation-line trash-line">
             <el-button
               v-if="schema?.grid?.trash?.restore"
@@ -427,27 +432,52 @@
             >彻底删除</el-button>
           </div>
           <div v-else class="operation-actions">
-            <el-dropdown popper-class="gf-action-menu" :show-arrow="true" v-if="rowActions.get(row)?.length" :key="row.id"
-              trigger="click" placement="bottom-end" :max-height="360">
-              <button type="button" class="el-button el-button--small row-more"
-                :class="{ 'is-mobile': isMobile }" :title="isMobile ? undefined : '更多操作'" aria-label="更多操作" @keydown.esc="closeRowMenu">
-                <el-icon><MoreFilled /></el-icon>
-              </button>
-              <template #dropdown>
-                <el-dropdown-menu class="row-action-menu">
-                  <el-dropdown-item v-for="item in rowActions.get(row)" :key="item.name"
-                    :disabled="rowBusy(item, row)" @click="executeRow(item, row)">
-                    <span :class="{ 'row-danger': item.type === 'danger' }">{{ item.label }}</span>
-                    <el-icon v-if="rowBusy(item, row)" class="list-loading-icon"><Loading /></el-icon>
-                  </el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <button
+              v-if="rowActions.get(row)?.length"
+              :id="`${menuId}-${$index}`"
+              type="button"
+              class="el-button el-button--small row-more"
+              :class="{ 'is-mobile': isMobile }"
+              :title="isMobile ? undefined : '更多操作'"
+              aria-label="更多操作"
+              aria-haspopup="menu"
+              aria-expanded="false"
+              @click="openRowMenu($event, row)"
+              @keydown.down.prevent="openRowMenu($event, row)"
+              @keydown.esc="rowMenu?.handleClose()"
+            >
+              <el-icon><MoreFilled /></el-icon>
+            </button>
             <span v-else>—</span>
           </div>
         </template>
       </el-table-column>
     </el-table>
+
+    <el-dropdown
+      v-if="menuTarget"
+      :id="menuTarget.button.id"
+      :key="menuTarget.button.id"
+      ref="rowMenu"
+      virtual-triggering
+      :virtual-ref="menuTarget.button"
+      class="row-menu-anchor"
+      popper-class="gf-action-menu"
+      trigger="click"
+      placement="bottom-end"
+      :max-height="360"
+      @visible-change="onRowMenuVisibility"
+    >
+      <template #dropdown>
+        <el-dropdown-menu class="row-action-menu">
+          <el-dropdown-item v-for="item in rowActions.get(menuTarget.row)" :key="item.name"
+            :disabled="rowBusy(item, menuTarget.row)" @click="executeRow(item, menuTarget.row)">
+            <span :class="{ 'row-danger': item.type === 'danger' }">{{ item.label }}</span>
+            <el-icon v-if="rowBusy(item, menuTarget.row)" class="list-loading-icon"><Loading /></el-icon>
+          </el-dropdown-item>
+        </el-dropdown-menu>
+      </template>
+    </el-dropdown>
 
     <div v-if="gridFooter?.content && !loadError" class="grid-section grid-section--footer">
       <div v-if="gridFooter.html" class="grid-section-content" v-html="gridFooter.content" />
@@ -476,7 +506,7 @@
 <script setup>
 import { useRowActionCenter } from '../composables/useRowActionCenter'
 import ActionToolbar from '@/platform/admin-action/components/ActionToolbar.vue'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import { ArrowDown, Calendar, Clock, Delete, Download, Edit, Filter, Grid, List, Loading, MoreFilled, Plus } from '@element-plus/icons-vue'
 import AdminListLoading from './AdminListLoading.vue'
 import AdminFieldDisplay from './AdminFieldDisplay.vue'
@@ -606,15 +636,47 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:visibleColumnFields'])
+// 日期、下拉等筛选控件首次展开时创建，收起后保留输入状态。
+const filtersOpened = ref(props.isSearchExpanded)
+watch(() => props.isSearchExpanded, expanded => {
+  if (expanded) filtersOpened.value = true
+})
+
+const rowKey = row => JSON.stringify([row.id, !!row._deleted])
+const rowClassName = ({ row }) => row._deleted ? 'is-deleted' : ''
+const isRowSelectable = row => !row._deleted
 
 const {
   busy: rowBusy, execute: executeRow, measureRef, rowActions, operationColumnWidth, deletedOnly, showTrash
 } = useRowActionCenter(props)
-// Before focus moves into the dropdown, Escape still targets its trigger.
-function closeRowMenu(event) {
-  const trigger = event.currentTarget
-  if (trigger.getAttribute('aria-expanded') === 'true') trigger.click()
+// 所有行只挂载一个菜单，按钮位置和执行对象始终取自同一次点击。
+const menuId = useId()
+const rowMenu = ref(null)
+const menuTarget = shallowRef(null)
+async function openRowMenu(event, row) {
+  const button = event.currentTarget
+  if (menuTarget.value?.button === button) return
+  clearRowMenu()
+  const target = { button, row }
+  menuTarget.value = target
+  await nextTick()
+  if (menuTarget.value === target) rowMenu.value?.handleOpen()
 }
+function clearRowMenu() {
+  if (!menuTarget.value) return
+  const { button } = menuTarget.value
+  button.setAttribute('aria-expanded', 'false')
+  button.removeAttribute('aria-controls')
+  menuTarget.value = null
+}
+function onRowMenuVisibility(visible) {
+  if (!visible) clearRowMenu()
+}
+watch(rowActions, actions => {
+  if (menuTarget.value && !actions.get(menuTarget.value.row)?.length) clearRowMenu()
+})
+watch(() => props.tableData, clearRowMenu)
+onDeactivated(clearRowMenu)
 
 let inlineCell
 const blurSave = shallowRef(null)
@@ -890,6 +952,23 @@ const plainTextFields = computed(() => new Set(props.gridColumns
       !html && !dot && !copyable && !(Number(limit) > 0)
   })
   .map(column => column.field)))
+// 普通标签按列索引选项，带 HTML 或截断提示的列交给完整的字段组件。
+const tagOptions = computed(() => {
+  const fields = new Map()
+  for (const column of props.gridColumns) {
+    if (column.type !== 'tag' || !column.options?.length || column.props?.html || Number(column.props?.limit) > 0) continue
+    const options = new Map()
+    for (const option of column.options || []) {
+      const key = String(option.value)
+      if (!options.has(key)) options.set(key, option)
+    }
+    fields.set(column.field, options)
+  }
+  return fields
+})
+function tagOption(column, value) {
+  return tagOptions.value.get(column.field).get(String(value === undefined ? '' : value))
+}
 const visibleGridColumns = computed(() => (
   isWideGrid.value
     ? props.gridColumns.map(column => ({ ...column, fixed: false }))
@@ -1144,6 +1223,12 @@ const tableRef = ref(null)
 .admin-resource-table {
   box-sizing: border-box;
   border: 1px solid var(--admin-border, var(--el-table-border-color));
+
+  // 首行插入新记录会翻转整页斑马纹，避免每个单元格都启动背景色动画。
+  :deep(.el-table__body .el-table__row),
+  :deep(.el-table__body td.el-table__cell) {
+    transition: none;
+  }
 
   &::before,
   :deep(> .el-table__inner-wrapper::before) {
@@ -1410,6 +1495,10 @@ const tableRef = ref(null)
   }
 
   .operation-line { width: max-content; }
+}
+
+.row-menu-anchor {
+  position: absolute;
 }
 
 .operation-actions {

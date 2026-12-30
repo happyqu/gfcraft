@@ -1,6 +1,36 @@
 package page
 
-import "testing"
+import (
+	"slices"
+	"testing"
+
+	"github.com/happyqu/gfcraft/internal/dao"
+)
+
+func TestOperationLogOnDemandFields(t *testing.T) {
+	page := NewOperationLogPage()
+	cols := dao.SysOperationLog().Columns()
+	want := []string{cols.RequestData, cols.ResponseData, cols.UserAgent, cols.ErrorMsg}
+	var got, detail []string
+	for _, field := range page.Detail().Fields {
+		detail = append(detail, field.Name)
+	}
+	for _, column := range page.Grid().Columns {
+		if !column.OnDemandValue {
+			continue
+		}
+		got = append(got, column.Name)
+		if !column.HiddenValue || !slices.Contains(detail, column.Name) {
+			t.Errorf("按需字段 %s 应默认隐藏且可在详情中查看", column.Name)
+		}
+		if column.ExportableValue != (column.Name == cols.ErrorMsg) {
+			t.Errorf("字段 %s 导出设置错误", column.Name)
+		}
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("按需字段 = %v，期望 %v", got, want)
+	}
+}
 
 func TestOperationLogPage(t *testing.T) {
 	page := NewOperationLogPage()

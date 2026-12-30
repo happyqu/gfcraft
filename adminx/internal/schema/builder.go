@@ -75,6 +75,7 @@ func buildGridSchema(ctx context.Context, page pageconfig.Page, grid *pageconfig
 			Editable:    column.EditableValue,
 			Exportable:  column.ExportableValue,
 			Hidden:      column.HiddenValue,
+			OnDemand:    column.OnDemandValue,
 			Width:       column.WidthValue,
 			MinWidth:    column.MinWidthValue,
 			AutoWidth:   column.AutoWidthValue,

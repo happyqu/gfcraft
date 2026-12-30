@@ -8,12 +8,29 @@ import { serializeFilters } from '../utils/filter-utils'
 
 let latestRefreshMessage
 
+// 最新日志插入首行时，按 ID 复用位置变化但内容相同的行。
+function reconcileRows(previous, rows) {
+  const byId = new Map(previous.map(row => [row.id, row]))
+  let changed = rows.length !== previous.length
+  const next = rows.map((row, index) => {
+    const existing = row.id == null ? previous[index] : byId.get(row.id)
+    if (existing && isEqual(row, toRaw(existing))) {
+      if (existing !== previous[index]) changed = true
+      return existing
+    }
+    changed = true
+    return shallowReactive(row)
+  })
+  return changed ? next : previous
+}
+
 export function useAdminResourceList({
   backgroundRefresh = { value: false },
   filterFields,
   gridFooter,
   gridHeader,
   hasLoadedList,
+  listColumns,
   listUrl,
   loadError,
   loading,
@@ -67,7 +84,8 @@ export function useAdminResourceList({
       return
     }
 
-    if (reuseQuery && loading.value && lastQueryParams) {
+    const columns = listColumns?.value
+    if (reuseQuery && loading.value && lastQueryParams && (!columns || lastQueryParams.columns === columns)) {
       // 从右键菜单切回列表时，手动刷新复用刚开始的列表请求。
       notifyCurrentRequest ||= notifyOnSuccess
       return
@@ -83,7 +101,8 @@ export function useAdminResourceList({
     loadError.value = ''
     try {
       // 切回标签时重新执行已经提交的查询，保留筛选框里未提交的修改。
-      const params = reuseQuery && lastQueryParams ? lastQueryParams : buildQueryParams()
+      const params = reuseQuery && lastQueryParams ? { ...lastQueryParams } : buildQueryParams()
+      if (columns) params.columns = columns
       lastQueryParams = params
       const response = await getAdminxList(url, params, controller.signal)
       if (!isCurrent()) return
@@ -99,10 +118,9 @@ export function useAdminResourceList({
       const footer = response.footer || schema.value?.grid?.footer || null
       // 只在切回标签的后台查询中复用相同结果。主动搜索仍清空选择。
       const reuse = background && hasLoadedList.value
-      if (!reuse || rows.length !== tableData.value.length ||
-          rows.some((row, index) => !isEqual(row, toRaw(tableData.value[index])))) {
-        // 行内编辑会写入字段和乐观锁，嵌套展示数据无需深层代理。
-        tableData.value = rows.map(row => shallowReactive(row))
+      const nextRows = reuse ? reconcileRows(tableData.value, rows) : rows.map(row => shallowReactive(row))
+      if (nextRows !== tableData.value) {
+        tableData.value = nextRows
         selectedRows.value = []
       }
       if (!reuse || !isEqual(header, gridHeader.value)) gridHeader.value = header

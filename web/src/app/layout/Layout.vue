@@ -189,10 +189,9 @@
         <div class="content-container">
           <div id="admin-resource-pages"></div>
           <router-view v-slot="{ Component, route }">
-            <AdminListLoading v-if="waitingForList" class="tab-loading" />
             <keep-alive v-for="path in cachedResourcePaths" :key="`${resourceCacheVersion}-${getViewKey(path)}`">
               <component
-                v-if="!waitingForList && path === route.path && isAdminResource(Component?.type)"
+                v-if="path === route.path && isAdminResource(Component?.type)"
                 :is="Component"
                 :resource-route="route"
                 ref="activeResourceViews"
@@ -282,7 +281,6 @@
 </template>
 
 <script setup>
-import AdminListLoading from '@/platform/adminx/components/AdminListLoading.vue'
 import ActionToolbar from '@/platform/admin-action/components/ActionToolbar.vue'
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick, defineAsyncComponent } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -446,16 +444,6 @@ const activeResourceViews = ref([])
 const refreshingTabs = reactive(new Set())
 const refreshRequestCounts = new Map()
 const isAdminResource = (view) => view?.name === 'AdminResource'
-// 先绘制新标签和加载状态，再激活表格。连续切换时取消中间页的激活。
-const waitingForList = ref(false)
-watch(() => route.path, (_, __, onCleanup) => {
-  waitingForList.value = isAdminResource(route.matched.at(-1)?.components?.default)
-  if (!waitingForList.value) return
-  let frame = requestAnimationFrame(() => {
-    frame = requestAnimationFrame(() => { waitingForList.value = false })
-  })
-  onCleanup(() => cancelAnimationFrame(frame))
-})
 // 每个标签单独持有列表实例，关闭标签即可清除对应缓存。
 const cachedResourcePaths = computed(() => {
   // 保持缓存顺序，避免切换时将当前页面的 KeepAlive 移到最前面。
@@ -612,10 +600,6 @@ const trackTabRefresh = async (path, request) => {
 
 const refreshTab = (path) => {
   if (path !== route.path) return
-  if (waitingForList.value) {
-    waitingForList.value = false
-    return nextTick(() => refreshTab(path))
-  }
   const view = activeResourceViews.value[0] || activeView.value
   const request = view?.refreshList?.()
   if (request?.then) return trackTabRefresh(path, request)
@@ -1445,12 +1429,6 @@ onBeforeUnmount(() => {
   padding: 10px;
   overflow-x: hidden;
   background-color: #f0f2f5;
-}
-
-.tab-loading {
-  min-height: calc(100vh - 84px);
-  align-content: center;
-  box-sizing: border-box;
 }
 
 .content-container {

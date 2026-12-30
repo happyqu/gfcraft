@@ -187,6 +187,7 @@ type GridColumn struct {
 	EditableValue   bool
 	ExportableValue bool
 	HiddenValue     bool
+	OnDemandValue   bool
 	WidthValue      int
 	MinWidthValue   int
 	AutoWidthValue  bool
@@ -376,6 +377,12 @@ func (c *GridColumn) EditAccess(access FieldAccess) *GridColumn {
 func (c *GridColumn) Hide() *GridColumn {
 	c.HiddenValue = true
 	return c
+}
+
+// OnDemand 默认隐藏单表大字段，列表按显示列读取。仅用于其他列和操作不依赖的字段。
+func (c *GridColumn) OnDemand() *GridColumn {
+	c.OnDemandValue = true
+	return c.Hide()
 }
 
 func (c *GridColumn) From(column string) *GridColumn {
