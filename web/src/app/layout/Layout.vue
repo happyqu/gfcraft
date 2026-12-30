@@ -850,6 +850,19 @@ onBeforeUnmount(() => {
     width: calc(100% - 54px);
     margin-left: 54px;
   }
+
+  /* 大表格只在侧栏展开结束或收起开始时调整一次列宽。 */
+  .layout-container:has(.admin-resource-table--large) {
+    overflow-x: clip;
+
+    .layout-main {
+      transition: margin-left 0.24s cubic-bezier(.2, 0, 0, 1), width 0s 0.24s;
+    }
+
+    .layout-main-collapse {
+      transition-delay: 0s;
+    }
+  }
 }
 
 // 移动端抽屉侧边栏

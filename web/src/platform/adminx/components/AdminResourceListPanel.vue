@@ -175,7 +175,10 @@
       ref="tableRef"
       v-loading="loading"
       class="admin-resource-table"
-      :class="{ 'admin-resource-table--refreshing': loading }"
+      :class="{
+        'admin-resource-table--refreshing': loading,
+        'admin-resource-table--large': tableData.length * visibleGridColumns.length >= 400
+      }"
       :aria-busy="loading"
       :data="tableData"
       :row-key="rowKey"
