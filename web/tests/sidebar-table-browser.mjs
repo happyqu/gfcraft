@@ -141,6 +141,146 @@ try {
   await page.setViewportSize({ width: 1360, height: 800 })
   await page.locator('.header-right [aria-label="固定操作5"]').waitFor()
   assert.equal(await globalMenu.count(), 0)
+  await page.evaluate(() => window.openSummary())
+  const tabs = page.locator('.tab-item')
+  const positions = () => tabs.evaluateAll(items => items.map(item => [item.offsetLeft, item.offsetWidth]))
+  const before = await positions()
+  await tabs.first().click()
+  await rows.first().waitFor()
+  assert.deepEqual(await positions(), before)
+  await tabs.last().click()
+  const checkIndicator = () => page.waitForFunction(() => {
+    const active = document.querySelector('.tab-item.is-active')
+    const line = document.querySelector('.tab-indicator').getBoundingClientRect()
+    const tab = active.getBoundingClientRect()
+    return active.textContent.trim() === 'Summary' && Math.abs(line.left - tab.left - 8) < 1 &&
+      Math.abs(line.right - tab.right + 8) < 1
+  })
+  await checkIndicator()
+  await tabs.first().locator('.tab-close-icon').click()
+  await checkIndicator()
+  await page.route('**/admin/orders/schema*', route => route.fulfill({ json: {
+    code: 0, data: { grid: { columns: [{ field: 'name', label: '名称' }] } }
+  } }))
+  let requests = 0
+  let resume
+  const blocked = new Promise(resolve => { resume = resolve })
+  await page.route('**/admin/orders/list*', async route => {
+    if (++requests > 1) await blocked
+    await route.fulfill({ json: { code: 0, data: { list: [{ id: 1, name: 'Order-' + requests }], total: 1 } } })
+  })
+  await page.evaluate(() => window.openOrders())
+  await page.getByText('Order-1').first().waitFor({ timeout: 10000 })
+  const orderTable = page.locator('#admin-resource-pages .el-table').first()
+  const width = await orderTable.evaluate(table => table.offsetWidth)
+  await tabs.first().click()
+  await checkIndicator()
+  const hiddenPage = page.locator('#admin-resource-pages .resource-surface[inert]')
+  assert.equal(await hiddenPage.evaluate(el => el.offsetHeight), 0)
+  assert.equal(await orderTable.evaluate(table => table.offsetWidth), width)
+  const refreshing = page.waitForRequest('**/admin/orders/list*', { timeout: 5000 })
+  await tabs.last().click()
+  await refreshing
+  assert.equal(await hiddenPage.count(), 0)
+  assert.ok(await page.getByText('Order-1').first().isVisible())
+  assert.equal(await page.locator('.admin-resource-table .el-loading-mask:visible').count(), 0)
+  resume()
+  await page.getByText('Order-2').first().waitFor({ timeout: 5000 })
+  await tabs.first().click()
+  await checkIndicator()
+  await tabs.last().locator('.tab-close-icon').click()
+  await orderTable.waitFor({ state: 'detached', timeout: 3000 })
+  // 从列表地址直接加载时，布局和首个列表在同一轮挂载。
+  page.on('console', message => {
+    if (/Teleport|Unhandled error during execution|label act as value|prop "stripe"|Could not establish connection/.test(message.text())) {
+      errors.push(message.text())
+    }
+  })
+  await page.route('**/admin/adminx/operation-log/schema*', route => route.fulfill({ json: {
+    code: 0, data: { grid: { columns: [{ field: 'name', label: '名称' }] } }
+  } }))
+  const logs = Array.from({ length: 100 }, (_, id) => ({ id, name: 'Operation log ' + id }))
+  await page.route('**/admin/adminx/operation-log/list*', route => route.fulfill({ json: {
+    code: 0, data: { list: logs, total: logs.length }
+  } }))
+  await page.goto(`${baseUrl}/tests/fixtures/sidebar-table.html?direct`)
+  const activePage = page.locator('#admin-resource-pages .resource-surface:not([inert])')
+  await activePage.getByText('Operation log').first().waitFor({ timeout: 5000 }).catch(error => {
+    assert.deepEqual(errors, [])
+    throw error
+  })
+  const columnTrigger = activePage.getByRole('button', { name: '显示列' })
+  await columnTrigger.click()
+  const column = page.locator('.column-settings-item:visible input').first()
+  assert.equal(await column.inputValue(), 'name')
+  assert.ok(await column.isChecked())
+  await columnTrigger.click()
+  let releaseOrders
+  const pendingOrders = new Promise(resolve => { releaseOrders = resolve })
+  await page.route('**/admin/orders/list*', async route => {
+    await pendingOrders
+    await route.fallback()
+  }, { times: 1 })
+  await page.evaluate(() => window.openOrders())
+  await activePage.locator('.list-loading-status').waitFor({ timeout: 5000 })
+  assert.equal(await hiddenPage.evaluate(el => el.offsetHeight), 0)
+  assert.equal(await activePage.locator('.el-table').count(), 0)
+  releaseOrders()
+  await activePage.getByText(/^Order-/).first().waitFor({ timeout: 5000 })
+  // 首帧已选中日志标签，但大表格还未激活。立即切回，旧回调不能覆盖新页面。
+  const firstFrame = await page.evaluate(async () => {
+    const items = document.querySelectorAll('.tab-item')
+    items[0].click()
+    await new Promise(resolve => requestAnimationFrame(resolve))
+    const state = [
+      items[0].classList.contains('is-active'),
+      Boolean(document.querySelector('.tab-loading[role="status"]')?.offsetHeight),
+      document.querySelectorAll('#admin-resource-pages .resource-surface:not([inert])').length
+    ]
+    items[1].click()
+    return state
+  })
+  assert.deepEqual(firstFrame, [true, true, 0])
+  await activePage.getByText(/^Order-/).first().waitFor({ timeout: 5000 })
+  for (let i = 0; i < 6; i++) {
+    await tabs.nth(i % 2).click()
+    await activePage.getByText(i % 2 ? /^Order-/ : 'Operation log').first().waitFor({ timeout: 3000 })
+    assert.equal(await activePage.count(), 1)
+  }
+  await page.evaluate(() => localStorage.setItem('userInfo', JSON.stringify({ permissions: ['admin:*'] })))
+  await page.route('**/admin/adminx/operation-log/schema*', route => route.fulfill({ json: {
+    code: 0, data: { actions: { edit: true, batchDelete: true }, grid: { columns: [
+      { field: 'id', type: 'number', label: 'ID' },
+      { field: 'name', type: 'text', label: '名称', editable: true },
+      { field: 'status', type: 'tag', label: '状态', options: [{ value: 1, label: '启用' }] },
+      { field: 'note', type: 'text', label: '备注', props: { limit: 2 } }
+    ] } }
+  } }))
+  await page.route('**/admin/adminx/operation-log/list*', route => route.fulfill({ json: {
+    code: 0, data: { list: [{ id: 7, name: 'Original', status: 1, note: 'abcdef' }], total: 1 }
+  } }))
+  await page.route('**/admin/adminx/operation-log/7/inline', route => route.fulfill({ json: {
+    code: 0, data: { refreshGrid: false }
+  } }))
+  await page.reload()
+  const row = activePage.locator('.el-table__body tr').first()
+  await row.waitFor({ timeout: 5000 })
+  assert.equal(await row.locator('.admin-resource-cell-text').innerText(), '7')
+  assert.equal(await row.locator('.el-tag').innerText(), '启用')
+  assert.equal(await row.locator('.admin-field-limited').innerText(), 'ab...')
+  await row.locator('.el-checkbox').click()
+  await page.evaluate(() => window.openOrders())
+  await activePage.getByText(/^Order-/).first().waitFor({ timeout: 5000 })
+  const refreshed = page.waitForResponse('**/admin/adminx/operation-log/list*', { timeout: 5000 })
+  await tabs.first().click()
+  await refreshed
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  assert.ok(await row.locator('input[type=checkbox]').isChecked())
+  await row.locator('[data-inline-trigger]').click({ timeout: 3000 })
+  const editor = row.locator('.inline-cell-control input')
+  await editor.fill('Changed', { timeout: 3000 })
+  await editor.press('Enter')
+  await row.getByText('Changed', { exact: true }).waitFor({ timeout: 3000 })
   assert.deepEqual(errors, [])
 } finally {
   await browser?.close()

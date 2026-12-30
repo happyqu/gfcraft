@@ -377,7 +377,7 @@
 </template>
 
 <script setup>
-import { ref, shallowRef, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, shallowRef, reactive, computed, watch, onMounted, onActivated, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Monitor, User, Setting, Document, Avatar,
@@ -407,7 +407,7 @@ import { hasPerm } from '@/platform/auth/permission'
 import { useResponsive } from '@/common/composables/useResponsive'
 
 defineOptions({
-  name: 'MenuManagement'
+  name: 'menuManagement'
 })
 
 const { dialogWidth, dialogWidthLg } = useResponsive()
@@ -865,6 +865,10 @@ const selectIcon = (icon) => {
 
 onMounted(() => {
   loadData()
+})
+
+onActivated(() => {
+  if (!loading.value) loadData({ silent: true })
 })
 
 watch(searchKeywordTrimmed, (keyword, previousKeyword) => {

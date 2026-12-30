@@ -1,4 +1,6 @@
 import { ElMessage } from 'element-plus'
+import { shallowReactive, toRaw } from 'vue'
+import isEqual from 'lodash/isEqual.js'
 import { getAdminxList } from '@/platform/adminx/api/adminx'
 import { isAuthExpiredError } from '@/common/http/request'
 import { createRequestState } from '../utils/request-state'
@@ -7,6 +9,7 @@ import { serializeFilters } from '../utils/filter-utils'
 let latestRefreshMessage
 
 export function useAdminResourceList({
+  backgroundRefresh = { value: false },
   filterFields,
   gridFooter,
   gridHeader,
@@ -29,6 +32,7 @@ export function useAdminResourceList({
   let activeController
   const invalidateList = () => {
     requests.invalidate()
+    backgroundRefresh.value = false
     activeController?.abort()
     activeController = undefined
   }
@@ -56,7 +60,7 @@ export function useAdminResourceList({
     return params
   }
 
-  const loadList = async ({ notifyOnSuccess = false, reuseQuery = false } = {}) => {
+  const loadList = async ({ notifyOnSuccess = false, reuseQuery = false, background = false } = {}) => {
     const url = listUrl.value
     if (!url) {
       invalidateList()
@@ -69,6 +73,7 @@ export function useAdminResourceList({
       return
     }
 
+    backgroundRefresh.value = background && hasLoadedList.value
     const token = requests.begin()
     activeController?.abort()
     const controller = new AbortController()
@@ -89,10 +94,19 @@ export function useAdminResourceList({
           return loadList({ notifyOnSuccess: notifyCurrentRequest })
         }
       }
-      tableData.value = response.list || []
-      gridHeader.value = response.header || schema.value?.grid?.header || null
-      gridFooter.value = response.footer || schema.value?.grid?.footer || null
-      selectedRows.value = []
+      const rows = response.list || []
+      const header = response.header || schema.value?.grid?.header || null
+      const footer = response.footer || schema.value?.grid?.footer || null
+      // 只在切回标签的后台查询中复用相同结果。主动搜索仍清空选择。
+      const reuse = background && hasLoadedList.value
+      if (!reuse || rows.length !== tableData.value.length ||
+          rows.some((row, index) => !isEqual(row, toRaw(tableData.value[index])))) {
+        // 行内编辑会写入字段和乐观锁，嵌套展示数据无需深层代理。
+        tableData.value = rows.map(row => shallowReactive(row))
+        selectedRows.value = []
+      }
+      if (!reuse || !isEqual(header, gridHeader.value)) gridHeader.value = header
+      if (!reuse || !isEqual(footer, gridFooter.value)) gridFooter.value = footer
       pagination.total = response.total || 0
       hasLoadedList.value = true
       if (notifyCurrentRequest) {
@@ -107,8 +121,11 @@ export function useAdminResourceList({
       console.error('加载配置型列表失败:', error)
       loadError.value = '加载列表数据失败'
     } finally {
-      if (activeController === controller) activeController = undefined
       requests.finish(token)
+      if (activeController === controller) {
+        activeController = undefined
+        backgroundRefresh.value = false
+      }
     }
   }
 

@@ -22,6 +22,7 @@
 
     <el-scrollbar ref="scrollbarRef" class="tabs-container" @scroll="updateScrollState">
       <div ref="tabsWrapperRef" class="tabs-wrapper">
+        <span ref="indicatorRef" class="tab-indicator" aria-hidden="true" />
         <div
           v-for="tab in visitedTabs"
           :key="tab.path"
@@ -105,6 +106,7 @@ const emit = defineEmits(['refresh'])
 
 const scrollbarRef = ref(null)
 const tabsWrapperRef = ref(null)
+const indicatorRef = ref(null)
 let resizeObserver
 const contextMenuVisible = ref(false)
 const contextMenuStyle = ref({})
@@ -145,7 +147,12 @@ const scrollActiveTabIntoView = (behavior = 'smooth') => {
     const offset = tab.left < viewport.left
       ? tab.left - viewport.left
       : Math.max(0, tab.right - viewport.right)
+    const indicator = indicatorRef.value
+    indicator.style.transitionDuration = behavior === 'instant' || !indicator.style.transform ? '0s' : ''
+    indicator.style.transform = `translateX(${active.offsetLeft + 8}px) scaleX(${Math.max(0, active.offsetWidth - 16)})`
     if (offset) wrap.scrollBy({ left: offset, behavior })
+  } else {
+    indicatorRef.value.style.transform = ''
   }
   updateScrollState()
 }
@@ -247,7 +254,7 @@ watch(
   { immediate: true }
 )
 
-watch(() => route.path, () => scrollActiveTabIntoView(), { flush: 'post' })
+watch([() => route.path, () => visitedTabs.value.map(tab => tab.path)], () => scrollActiveTabIntoView(), { flush: 'post' })
 
 // 点击其他地方隐藏右键菜单
 const handleClickOutside = (event) => {
@@ -364,6 +371,7 @@ onBeforeUnmount(() => {
 
 // =================== Tab 列表 ===================
 .tabs-wrapper {
+  position: relative;
   display: flex;
   align-items: center;
   height: 100%;
@@ -376,6 +384,26 @@ onBeforeUnmount(() => {
 }
 
 // =================== 单个 Tab ===================
+.tab-indicator {
+  position: absolute;
+  left: 0;
+  top: calc(50% + 13px);
+  width: 1px;
+  height: 2px;
+  background: @color-indicator;
+  transform: scaleX(0);
+  transform-origin: left;
+  pointer-events: none;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition: transform 160ms cubic-bezier(.2, 0, 0, 1);
+  }
+
+  @media screen and (max-width: 767px) {
+    top: calc(50% + 18px);
+  }
+}
+
 .tab-item {
   position: relative;
   display: inline-flex;
@@ -395,21 +423,6 @@ onBeforeUnmount(() => {
   border-radius: @tab-radius;
   transition: color 0.15s, background 0.15s;
 
-  // 底部指示条（仅选中态显示，接近全宽）
-  &::after {
-    content: '';
-    position: absolute;
-    bottom: 1px;
-    left: 8px;
-    right: 8px;
-    height: 1.5px;
-    background: @color-indicator;
-    border-radius: 1px;
-    transform: scaleX(0);
-    transform-origin: left center;
-    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
   &:hover {
     color: @color-text-hover;
     background: @color-bg-tab-hover;
@@ -421,12 +434,8 @@ onBeforeUnmount(() => {
 
   &.is-active {
     color: @color-text-active;
-    font-weight: 600;
+    text-shadow: 0 0 0.4px currentColor;
     background: @color-bg-active;
-
-    &::after {
-      transform: scaleX(1);
-    }
 
     .tab-close-icon {
       color: @color-text-active;
@@ -440,14 +449,6 @@ onBeforeUnmount(() => {
     padding: 0 6px 0 10px;
     font-size: 14px;
     border-radius: 5px;
-
-    &::after {
-      bottom: 0;
-      left: 6px;
-      right: 6px;
-      height: 1.5px;
-      border-radius: 1px;
-    }
 
     .tab-close-icon {
       opacity: 0.55;

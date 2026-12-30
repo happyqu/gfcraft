@@ -1,8 +1,5 @@
 <template>
-  <div v-if="initialLoading" class="list-loading-status" role="status">
-    <span class="list-loading-mark" aria-hidden="true" />
-    <span>正在加载…</span>
-  </div>
+  <AdminListLoading v-if="initialLoading" />
   <el-card v-else class="admin-resource-list-card">
     <div ref="pageHeader" class="page-header">
       <div class="page-header-left" :class="{ 'has-batch-actions': batchMenuAvailable }">
@@ -102,7 +99,7 @@
               <el-checkbox
                 v-for="column in allGridColumns"
                 :key="column.field"
-                :label="column.field"
+                :value="column.field"
                 class="column-settings-item"
               >
                 {{ column.label }}
@@ -185,7 +182,7 @@
       border
       style="width: 100%"
       :table-layout="visibleGridColumns.some(column => column.autoWidth) ? 'auto' : 'fixed'"
-      stripe="true"
+      stripe
       :scrollbar-always-on="isWideGrid"
       :default-sort="defaultTableSort"
       @selection-change="handleSelectionChange"
@@ -283,6 +280,7 @@
               >
                 <span class="inline-cell-value">
                   <span v-if="row[column.field] == null || row[column.field] === ''" class="inline-cell-empty">未设置</span>
+                  <span v-else-if="plainTextFields.has(column.field)">{{ String(row[column.field]) }}</span>
                   <AdminFieldDisplay v-else :row="row" :column="column" :value="row[column.field]" />
                 </span>
               </button>
@@ -302,6 +300,7 @@
                   <div class="inline-cell-value" @click.stop="openInlineEditor($event, row, column)">
                     <span v-if="column.type === 'checkbox'">{{ checkboxSummary(row, column) || '未设置' }}</span>
                     <span v-else-if="row[column.field] == null || row[column.field] === ''" class="inline-cell-empty">未设置</span>
+                    <span v-else-if="plainTextFields.has(column.field)">{{ String(row[column.field]) }}</span>
                     <AdminFieldDisplay
                       v-else
                       :row="row"
@@ -479,6 +478,7 @@ import { useRowActionCenter } from '../composables/useRowActionCenter'
 import ActionToolbar from '@/platform/admin-action/components/ActionToolbar.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import { ArrowDown, Calendar, Clock, Delete, Download, Edit, Filter, Grid, List, Loading, MoreFilled, Plus } from '@element-plus/icons-vue'
+import AdminListLoading from './AdminListLoading.vue'
 import AdminFieldDisplay from './AdminFieldDisplay.vue'
 import AdminFilterInput from './AdminFilterInput.vue'
 import {
@@ -881,8 +881,14 @@ const selectionColumnVisible = computed(() => Boolean(exportSelectedRowsVisible.
 const batchMenuAvailable = computed(() => !props.loadError && !deletedOnly.value && selectionColumnVisible.value && selectionActionsVisible.value)
 const selectionColumnFixed = computed(() => (isWideGrid.value ? false : 'left'))
 const effectiveOperationFixed = computed(() => props.operationFixed)
+// 只把无需格式化的标量直接输出，带选项、截断或自定义展示的列仍走 AdminFieldDisplay。
+const textTypes = new Set(['text', 'textarea', 'number', 'date', 'datetime', 'time'])
 const plainTextFields = computed(() => new Set(props.gridColumns
-  .filter(column => (!column.type || column.type === 'text') && !column.options?.length && !Object.keys(column.props || {}).length)
+  .filter(column => {
+    const { html, dot, copyable, limit } = column.props || {}
+    return textTypes.has(column.type || 'text') && !column.options?.length &&
+      !html && !dot && !copyable && !(Number(limit) > 0)
+  })
   .map(column => column.field)))
 const visibleGridColumns = computed(() => (
   isWideGrid.value
@@ -1074,25 +1080,6 @@ const tableRef = ref(null)
   overflow: hidden;
 }
 
-.list-loading-status {
-  display: grid;
-  justify-items: center;
-  gap: 12px;
-  padding: 24px;
-  color: #475569;
-  font-size: 14px;
-  line-height: 20px;
-}
-
-.list-loading-mark {
-  width: 28px;
-  height: 28px;
-  border: 2px solid #bfdbfe;
-  border-top-color: @primary;
-  border-radius: 50%;
-  animation: list-loading-spin 900ms linear infinite;
-}
-
 .list-loading-icon {
   font-size: 14px;
   animation: list-loading-spin 900ms linear infinite;
@@ -1119,8 +1106,7 @@ const tableRef = ref(null)
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .list-loading-icon,
-  .list-loading-mark {
+  .list-loading-icon {
     animation: none;
   }
 

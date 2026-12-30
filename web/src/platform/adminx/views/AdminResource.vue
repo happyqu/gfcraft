@@ -1,4 +1,8 @@
 <template>
+  <!-- 保留缓存表格的布局，避免 KeepAlive 移走 DOM 后表格宽度归零。 -->
+  <!-- 直接打开列表时，Layout 的目标容器也在本轮挂载。 -->
+  <Teleport defer to="#admin-resource-pages" :disabled="embedded || !resourceRoute">
+  <div class="resource-surface" :inert="!active">
   <div class="admin-resource" :class="{ 'admin-resource--embedded': embedded, 'admin-resource--loading': initialLoading }">
     <AdminResourceListPanel
       v-model:visible-column-fields="visibleColumnFields"
@@ -28,11 +32,11 @@
       :toggle-search-form="toggleSearchForm"
       :handle-export="handleExport"
       :handle-export-selected-rows="handleExportSelectedRows"
-      :handle-create="() => runListAction('create', handleCreate)"
+      :handle-create="runCreate"
       :header-actions="headerActions"
       :batch-actions="batchActions"
-      :handle-header-action="action => runListAction('header', handleHeaderAction, action)"
-      :handle-batch-action="action => runListAction('batch', handleBatchAction, action)"
+      :handle-header-action="runHeaderAction"
+      :handle-batch-action="runBatchAction"
       :reset-column-visibility="resetColumnVisibility"
       :save-column-visibility="saveColumnVisibility"
       :get-filter-component="getFilterComponent"
@@ -55,14 +59,14 @@
       :handle-inline-value-change="handleInlineValueChange"
       :submit-inline-edit="submitInlineEdit"
       :cancel-inline-edit="cancelInlineEdit"
-      :handle-detail="row => runListAction('detail', () => handleDetail(row), null, row)"
-      :handle-edit="row => runListAction('edit', () => handleEdit(row), null, row)"
+      :handle-detail="runDetail"
+      :handle-edit="runEdit"
       :handle-delete="handleDelete"
-      :handle-force-delete="row => runListAction('forceDelete', () => handleForceDelete(row), null, row)"
-      :handle-restore="row => runListAction('restore', () => handleRestore(row), null, row)"
+      :handle-force-delete="runForceDelete"
+      :handle-restore="runRestore"
       :get-visible-row-actions="getVisibleRowActions"
       :is-blank-link-action="isBlankLinkAction"
-      :handle-row-action="(action, row) => runListAction('row', handleRowAction, action, row)"
+      :handle-row-action="runRowAction"
       :build-external-link-url="buildExternalLinkUrl"
       :handle-size-change="handleSizeChange"
       :handle-current-change="handleCurrentChange"
@@ -126,10 +130,12 @@
       @clear-linked-resource="linkedResource = null"
     />
   </div>
+  </div>
+  </Teleport>
 </template>
 
 <script setup>
-import { defineAsyncComponent, onDeactivated, reactive, ref, watch } from 'vue'
+import { defineAsyncComponent, onActivated, onDeactivated, reactive, ref, watch } from 'vue'
 import AdminResourceListPanel from '../components/AdminResourceListPanel.vue'
 import { useAdminResource } from '../composables/useAdminResource'
 
@@ -285,10 +291,25 @@ const formRefs = {
   actionFormRef
 }
 
+// 保持传给列表的函数引用稳定，避免激活缓存页时重绘所有单元格。
+const runCreate = () => runListAction('create', handleCreate)
+const runHeaderAction = action => runListAction('header', handleHeaderAction, action)
+const runBatchAction = action => runListAction('batch', handleBatchAction, action)
+const runDetail = row => runListAction('detail', () => handleDetail(row), null, row)
+const runEdit = row => runListAction('edit', () => handleEdit(row), null, row)
+const runForceDelete = row => runListAction('forceDelete', () => handleForceDelete(row), null, row)
+const runRestore = row => runListAction('restore', () => handleRestore(row), null, row)
+const runRowAction = (action, row) => runListAction('row', handleRowAction, action, row)
+
 const pendingListActions = reactive(new Map())
 const listActionKey = (scope, action, row) => JSON.stringify([scope, action?.name, row?.id])
 const isActionLoading = (scope, action, row) => pendingListActions.size > 0 && pendingListActions.has(listActionKey(scope, action, row))
-onDeactivated(() => pendingListActions.clear())
+const active = ref(true)
+onActivated(() => { active.value = true })
+onDeactivated(() => {
+  active.value = false
+  pendingListActions.clear()
+})
 watch(schema, value => {
   if (!value) pendingListActions.clear()
 }, { flush: 'sync' })
@@ -312,6 +333,12 @@ const runListAction = async (scope, handler, action, row) => {
 </script>
 
 <style scoped lang="less">
+.resource-surface[inert] {
+  height: 0;
+  overflow: clip;
+  visibility: hidden;
+}
+
 .admin-resource {
   min-height: calc(100vh - 84px);
   background: #f0f2f5;

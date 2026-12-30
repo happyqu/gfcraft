@@ -1,4 +1,4 @@
-import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useResponsive } from '@/common/composables/useResponsive'
 import { hasPerm } from '@/platform/auth/permission'
@@ -31,6 +31,7 @@ export function useAdminResource(props) {
   const { isMobile, dialogWidthLg: dialogWidth, formLabelPosition, paginationLayout } = useResponsive()
 
   const listLoading = ref(false)
+  const backgroundRefresh = ref(false)
   const schemaLoading = ref(true)
   const loading = computed(() => listLoading.value || schemaLoading.value)
   const hasLoadedList = ref(false)
@@ -42,10 +43,10 @@ export function useAdminResource(props) {
     get: () => applyResourcePermissions(rawSchema.value, hasPerm),
     set: value => { rawSchema.value = value }
   })
-  const tableData = ref([])
-  const gridHeader = ref(null)
-  const gridFooter = ref(null)
-  const selectedRows = ref([])
+  const tableData = shallowRef([])
+  const gridHeader = shallowRef(null)
+  const gridFooter = shallowRef(null)
+  const selectedRows = shallowRef([])
   const isSearchExpanded = ref(false)
   const dialogVisible = ref(false)
   const detailVisible = ref(false)
@@ -235,6 +236,7 @@ export function useAdminResource(props) {
     invalidateList,
     loadList
   } = useAdminResourceList({
+    backgroundRefresh,
     filterFields,
     gridFooter,
     gridHeader,
@@ -396,7 +398,13 @@ export function useAdminResource(props) {
     isSearchExpanded.value = !isSearchExpanded.value
   }
 
+  let refreshFrame
+  const cancelPendingRefresh = () => {
+    if (refreshFrame != null) cancelAnimationFrame(refreshFrame)
+    refreshFrame = undefined
+  }
   const refreshList = () => {
+    cancelPendingRefresh()
     if (schemaLoading.value) return true
     if (!schema.value) return false
     return loadList({ notifyOnSuccess: true, reuseQuery: true })
@@ -409,6 +417,7 @@ export function useAdminResource(props) {
   }
 
   watch([() => route.value.fullPath, () => props.embeddedPath, () => JSON.stringify(props.embeddedQuery)], async () => {
+    cancelPendingRefresh()
     cancelInlineEdit()
     invalidateActions()
     invalidateFormRequests()
@@ -468,10 +477,17 @@ export function useAdminResource(props) {
   onActivated(() => {
     bindEvents()
     if (props.embedded || loading.value) return
-    if (schema.value) loadList({ reuseQuery: true })
-    else loadSchema()
+    if (!schema.value) return loadSchema()
+    // 先绘制缓存页，快速连续切换时跳过中间页的查询。
+    refreshFrame = requestAnimationFrame(() => {
+      refreshFrame = requestAnimationFrame(() => {
+        refreshFrame = undefined
+        if (!loading.value) loadList({ reuseQuery: true, background: true })
+      })
+    })
   })
   onDeactivated(() => {
+    cancelPendingRefresh()
     unbindEvents()
     invalidateActions()
     invalidateFormRequests()
@@ -483,6 +499,7 @@ export function useAdminResource(props) {
     externalFrameVisible.value = false
   })
   onBeforeUnmount(() => {
+    cancelPendingRefresh()
     cancelInlineEdit()
     invalidateActions()
     invalidateFormRequests()
@@ -498,7 +515,7 @@ export function useAdminResource(props) {
     dialogWidth,
     formLabelPosition,
     paginationLayout,
-    listLoading,
+    listLoading: computed(() => listLoading.value && !backgroundRefresh.value),
     initialLoading,
     refreshList,
     submitting,

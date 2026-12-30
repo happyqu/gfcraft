@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 import { SourceTextModule, SyntheticModule, createContext } from 'node:vm'
 import test from 'node:test'
+import { shallowReactive, toRaw, isReactive } from 'vue'
+import isEqual from 'lodash/isEqual.js'
 import { applyResourcePermissions } from '../src/platform/adminx/utils/resource-permissions.js'
 import { initialFilterValue, serializeFilters } from '../src/platform/adminx/utils/filter-utils.js'
 import { normalizeCascaderValue } from '../src/platform/adminx/utils/cascader-utils.js'
@@ -190,7 +192,8 @@ async function loadComposable(filename, api, globals = {}, overrides = {}) {
     '@/platform/adminx/api/adminx': { batchDeleteAdminxRecords: assert.fail, deleteAdminxRecord: assert.fail, restoreAdminxRecord: assert.fail, forceDeleteAdminxRecord: assert.fail, ...api },
     '@/common/http/request': { isAuthExpiredError: () => false, default() {} },
     'element-plus': { ElMessage: { success() {}, error() {} }, ElMessageBox: {} },
-    'vue': { ref, nextTick: async () => {}, computed: getter => ({ get value() { return getter() } }) },
+    'vue': { ref, shallowReactive, toRaw, nextTick: async () => {}, computed: getter => ({ get value() { return getter() } }) },
+    'lodash/isEqual.js': { default: isEqual },
     ...overrides
   }
   async function load(path) {
@@ -835,6 +838,38 @@ test('mapped date ranges initialize validation values and submit only target fie
   assert.equal(payload.activeTime, undefined)
   rangeUtils.initDateRangeModel(field, model, {})
   assert.equal(model.activeTime.length, 0)
+})
+
+test('background refresh reuses equal rows, updates metadata and detects nested changes', async () => {
+  let value = 'first', total = 1
+  const module = await loadComposable('useAdminResourceList.js', {
+    getAdminxList: async () => ({
+      list: [{ id: 1, info: { value } }], total, header: { title: 'test' }, footer: { total }
+    })
+  })
+  const fixture = listFixture()
+  const loader = module.useAdminResourceList(fixture)
+  const refresh = () => loader.loadList({ reuseQuery: true, background: true })
+  await loader.loadList()
+  const rows = fixture.tableData.value
+  const header = fixture.gridHeader.value
+  assert.ok(isReactive(rows[0]))
+  assert.ok(!isReactive(rows[0].info))
+  loader.handleSelectionChange(rows)
+  total = 2
+  await refresh()
+  assert.equal(fixture.tableData.value, rows)
+  assert.equal(fixture.selectedRows.value[0], rows[0])
+  assert.equal(fixture.gridHeader.value, header)
+  assert.equal(fixture.gridFooter.value.total, total)
+  assert.equal(fixture.pagination.total, total)
+  value = 'changed'
+  await refresh()
+  assert.equal(fixture.tableData.value[0].info.value, value)
+  assert.equal(fixture.selectedRows.value.length, 0)
+  loader.handleSelectionChange(fixture.tableData.value)
+  await loader.loadList()
+  assert.equal(fixture.selectedRows.value.length, 0)
 })
 
 test('superseded and invalidated list requests abort their network signal', async () => {

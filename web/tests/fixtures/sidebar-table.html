@@ -39,11 +39,16 @@ const router = createRouter({
   routes: [{
     path: '/', name: 'root', component: Layout,
     children: [
-      { path: 'list', name: 'list', component: List }
+      { path: 'list', name: 'list', component: List },
+      { path: 'summary', name: 'Summary', component: { render: () => h('div', 'Summary') } },
+      { path: 'orders', name: 'Orders', component: () => import('/src/platform/adminx/views/AdminResource.vue') },
+      { path: 'adminx/:resource(.*)*', name: 'Logs', component: () => import('/src/platform/adminx/views/AdminResource.vue') }
     ]
   }]
 })
-await router.push('/list')
+await router.push(location.search.includes('direct') ? '/adminx/operation-log' : '/list')
+window.openSummary = () => router.push('/summary')
+window.openOrders = () => router.push('/orders')
 createApp({ render: () => h(RouterView) }).use(createPinia()).use(router).use(ElementPlus).mount('#app')
 </script>
 </html>
