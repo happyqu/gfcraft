@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"time"
 
 	"github.com/happyqu/gfcraft/cache"
 	"github.com/happyqu/gfcraft/config"
@@ -50,14 +51,15 @@ func options(ctx context.Context) ([]cache.Option, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []cache.Option{cache.Group(group), cache.Prefix("admin-token")}, nil
+	// 隔离旧版固定过期的凭据，升级后须重新登录，避免旧的 24 小时 TTL 绕过新策略。
+	return []cache.Option{cache.Group(group), cache.Prefix("admin-token-v2")}, nil
 }
 
 func Issue(ctx context.Context, identity Identity) (string, error) {
 	if identity.UserID <= 0 || identity.PasswordVersion == "" {
 		return "", ErrInvalid
 	}
-	ttl, err := config.SessionLifetime(ctx)
+	ttl, err := config.AdminTokenLifetime(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -93,7 +95,12 @@ func Lookup(ctx context.Context, token string) (Identity, error) {
 	if err != nil {
 		return Identity{}, err
 	}
-	identity, err := cache.Get[Identity](ctx, key, opts...)
+	ttl, err := config.AdminTokenLifetime(ctx)
+	if err != nil {
+		return Identity{}, err
+	}
+	// 限频续期与读取原子完成，短有效期按比例缩短续期间隔。
+	identity, err := cache.GetAndRenew[Identity](ctx, key, ttl, min(5*time.Minute, ttl/24), opts...)
 	if errors.Is(err, cache.ErrMiss) {
 		return Identity{}, ErrInvalid
 	}

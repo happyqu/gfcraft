@@ -136,6 +136,7 @@ func currentIdentity(r *ghttp.Request) (credential.Identity, bool) {
 		return credential.Identity{}, false
 	}
 	if required {
+		_, _ = credential.Revoke(r.Context(), token)
 		handler.WriteError(r, exception.Error("请重新登录并修改密码", 401))
 		return credential.Identity{}, false
 	}
