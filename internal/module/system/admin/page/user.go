@@ -85,11 +85,11 @@ func (p *UserPage) Query() *adminx.Query {
 			"sys_user.email",
 			"sys_user.phone",
 			"sys_user.status",
-			"sys_user.isFrozen",
+			"sys_user.is_frozen",
 			"sys_user.login_failures",
 			"sys_user.created_at",
 			"sys_user.updated_at",
-			"sys_user.passwordChangedAt",
+			"sys_user.password_changed_at",
 			"(SELECT GROUP_CONCAT(ur.role_id ORDER BY ur.role_id) FROM sys_user_role ur WHERE ur.user_id = sys_user.id AND ur.deleted_at IS NULL) AS role_ids",
 			"(SELECT GROUP_CONCAT(r.name ORDER BY ur.role_id SEPARATOR ', ') FROM sys_user_role ur INNER JOIN sys_role r ON r.id = ur.role_id WHERE ur.user_id = sys_user.id AND ur.deleted_at IS NULL AND r.deleted_at IS NULL) AS role_names",
 		).

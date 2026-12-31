@@ -18,6 +18,7 @@ func NewExternalView(path string) *ExternalView {
 }
 
 func (v *ExternalView) AddQuery(queryName, dataField string) *ExternalView {
+	requireFieldNames(dataField)
 	if v.Query == nil {
 		v.Query = map[string]string{}
 	}

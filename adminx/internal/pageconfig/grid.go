@@ -89,16 +89,21 @@ func (g *Grid) BatchAction(name, label string) *Action {
 }
 
 func (g *Grid) Resolver(field string, handler BatchResolverFunc) *Grid {
+	requireFieldNames(field)
 	g.Resolvers = append(g.Resolvers, BatchResolver{Field: field, Handler: handler})
 	return g
 }
 
 func (g *Grid) Search(fields ...string) *Grid {
+	requireFieldNames(fields...)
 	g.QuickSearch = append(g.QuickSearch, fields...)
 	return g
 }
 
 func (g *Grid) DefaultSort(field, direction string) *Grid {
+	if field != "" {
+		requireFieldNames(field)
+	}
 	g.DefaultSortBy = field
 	g.DefaultSortDir = direction
 	return g

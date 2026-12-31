@@ -237,7 +237,7 @@ func Create(ctx context.Context, page pageconfig.Page, req *CreateInput) (*Creat
 		return nil, err
 	}
 	ctx = access.WithFieldAuthorization(ctx)
-	if err := access.CheckFormFieldInput(ctx, page.Form(), map[string]any(*req)); err != nil {
+	if err := form.CheckInput(ctx, page.Form(), map[string]any(*req)); err != nil {
 		return nil, err
 	}
 	model, err := source.PageModel(ctx, page)
@@ -307,7 +307,7 @@ func updateRecord(ctx context.Context, page pageconfig.Page, req *UpdateInput, i
 		return nil, err
 	}
 	ctx = access.WithFieldAuthorization(ctx)
-	if err := access.CheckFormFieldInput(ctx, page.Form(), map[string]any(*req)); err != nil {
+	if err := form.CheckInput(ctx, page.Form(), map[string]any(*req)); err != nil {
 		return nil, err
 	}
 	model, err := source.PageModel(ctx, page)
@@ -472,6 +472,9 @@ func updateRecord(ctx context.Context, page pageconfig.Page, req *UpdateInput, i
 
 // InlineUpdate 使用常规事务更新流程，并保持与完整表单相同的校验策略。
 func InlineUpdate(ctx context.Context, page pageconfig.Page, req *InlineUpdateInput) (*InlineUpdateOutput, error) {
+	if err := access.CheckFieldNames(req.Locks); err != nil {
+		return nil, err
+	}
 	if err := requirePageCapability(page, "Update"); err != nil {
 		return nil, err
 	}

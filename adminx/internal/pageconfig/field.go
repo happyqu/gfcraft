@@ -3,7 +3,6 @@ package pageconfig
 import (
 	"fmt"
 	"strconv"
-	"strings"
 
 	"github.com/happyqu/gfcraft/adminx/internal/fields"
 )
@@ -170,6 +169,10 @@ type Field struct {
 	Props              map[string]any
 }
 
+func requireFieldNames(names ...string) {
+	fields.RequireFieldName(names...)
+}
+
 func newField(name string, label ...string) Field {
 	fields.RequireFieldName(name)
 	field := Field{
@@ -248,6 +251,7 @@ func (f *Field) SetSource(table, valueField, labelField string) {
 }
 
 func (f *Field) setDependency(parentField string, foreignKey ...string) {
+	requireFieldNames(parentField)
 	dependency := map[string]any{
 		"field": parentField,
 	}

@@ -1057,3 +1057,24 @@ func TestExplicitOptionLimitOverridesGlobalDefault(t *testing.T) {
 		t.Fatalf("request limit = %d, want 10", limit)
 	}
 }
+
+func TestInvalidBusinessFieldReferencesFailAtDeclaration(t *testing.T) {
+	for name, configure := range map[string]func(){
+		"tip anchor": func() { pageconfig.NewForm().Tip("tip").After("memberId") },
+		"tip template": func() { pageconfig.NewForm().Tip("{{memberId}}") },
+		"condition": func() { pageconfig.NewForm().Text("name").VisibleWhen("memberId", "=", 1) },
+		"dependency": func() { pageconfig.NewForm().Select("city_id").DependsOn("provinceId") },
+		"range": func() { pageconfig.NewForm().DateRange("period").DateRangeFields("startAt", "end_at") },
+		"layout": func() { pageconfig.NewForm().Tab("base", "Base", "memberId") },
+		"filter": func() { pageconfig.NewFilter().Number("price").Between().RangeParams("minPrice", "max_price") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Fatal("invalid reference accepted")
+				}
+			}()
+			configure()
+		})
+	}
+}

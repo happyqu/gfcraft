@@ -1,6 +1,17 @@
 package pageconfig
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
+
+var tipPlaceholder = regexp.MustCompile(`\{\{\s*([\w.-]+)\s*\}\}`)
+
+func requireTipFields(template string) {
+	for _, match := range tipPlaceholder.FindAllStringSubmatch(template, -1) {
+		requireFieldNames(match[1])
+	}
+}
 
 // FormTip 描述表单说明提示，支持字段定位、条件显隐和文本占位符。
 type FormTip struct {
@@ -15,6 +26,7 @@ type FormTip struct {
 }
 
 func (f *Form) Tip(content string) *FormTip {
+	requireTipFields(content)
 	tip := &FormTip{
 		TypeValue:    TypeInfo,
 		ContentValue: content,
@@ -31,6 +43,7 @@ func (t *FormTip) Type(value string) *FormTip {
 }
 
 func (t *FormTip) Title(value string) *FormTip {
+	requireTipFields(value)
 	t.TitleValue = value
 	return t
 }
@@ -47,6 +60,7 @@ func (t *FormTip) ShowIcon(enabled ...bool) *FormTip {
 
 // Before 将提示放在指定字段之前。
 func (t *FormTip) Before(field string) *FormTip {
+	requireFieldNames(strings.TrimSpace(field))
 	t.PositionValue = "before"
 	t.FieldValue = strings.TrimSpace(field)
 	return t
@@ -54,12 +68,14 @@ func (t *FormTip) Before(field string) *FormTip {
 
 // After 将提示放在指定字段之后。
 func (t *FormTip) After(field string) *FormTip {
+	requireFieldNames(strings.TrimSpace(field))
 	t.PositionValue = "after"
 	t.FieldValue = strings.TrimSpace(field)
 	return t
 }
 
 func (t *FormTip) VisibleWhen(field, operator string, value any) *FormTip {
+	requireFieldNames(strings.TrimSpace(field))
 	t.VisibleWhenValue = append(t.VisibleWhenValue, Condition{
 		Field:    strings.TrimSpace(field),
 		Operator: strings.TrimSpace(operator),

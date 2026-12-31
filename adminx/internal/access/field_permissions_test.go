@@ -155,3 +155,19 @@ func TestFormTipsFollowAnchorViewPermission(t *testing.T) {
 		t.Fatalf("tip anchors or IDs changed during authorization: %+v", result.Tips)
 	}
 }
+
+func TestMappedFormFieldRejectsProtectedSourceNames(t *testing.T) {
+	ctx := access.WithTestAuthorizer(context.Background(), func(string) bool { return false }, func([]string) bool { return false })
+	form := pageconfig.NewForm()
+	form.Text("display_name").WriteAccess(pageconfig.Permission("test:write"))
+	form.Fields[0].Column = "private_name"
+	form.Fields[0].Alias = "private_alias"
+	for _, name := range []string{"display_name", "private_name", "private_alias", "displayName"} {
+		if err := access.CheckFormFieldInput(ctx, form, map[string]any{name: "value"}); err == nil {
+			t.Errorf("protected or invalid key accepted: %s", name)
+		}
+	}
+	if err := access.CheckFormFieldInput(ctx, form, map[string]any{"custom_note": "valid"}); err != nil {
+		t.Fatal(err)
+	}
+}

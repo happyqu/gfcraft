@@ -5,7 +5,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/happyqu/gfcraft/adminx/internal/fields"
 	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
+	"github.com/happyqu/gfcraft/utils/exception"
 )
 
 // HasPermissions 判断字段是否声明了任何查看或修改限制。
@@ -128,8 +130,22 @@ func QueryFieldVisible(ctx context.Context, fields []pageconfig.Field, name stri
 	return true
 }
 
-// CheckFormFieldInput 拒绝客户端提交无权修改的字段。
+// CheckFieldNames rejects invalid business keys without rewriting them.
+// Protocol metadata and opaque JSON values are handled by their own callers.
+func CheckFieldNames(input map[string]any) error {
+	for name := range input {
+		if !fields.ValidFieldName(name) {
+			return exception.Errorf("字段名 %q 必须使用 snake_case", name)
+		}
+	}
+	return nil
+}
+
+// CheckFormFieldInput 拒绝非法名称及客户端提交无权修改的字段。
 func CheckFormFieldInput(ctx context.Context, form *pageconfig.Form, input map[string]any) error {
+	if err := CheckFieldNames(input); err != nil {
+		return err
+	}
 	restricted := FormPermissionFields(form)
 	if len(restricted) == 0 {
 		return nil
@@ -146,8 +162,15 @@ func CheckFormFieldInput(ctx context.Context, form *pageconfig.Form, input map[s
 				}
 			}
 		}
-		if _, exists := input[field.Name]; exists {
-			return FieldForbidden()
+		// Explicit SQL mappings are not accepted as alternate input names,
+		// but must still be rejected as protected sources before business hooks.
+		for _, name := range []string{field.Name, pageconfig.FieldColumn(field), field.Alias} {
+			if name == "" {
+				continue
+			}
+			if _, exists := input[name]; exists {
+				return FieldForbidden()
+			}
 		}
 	}
 	return nil

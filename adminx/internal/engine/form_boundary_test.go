@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
+	"github.com/happyqu/gfcraft/adminx/internal/fields"
 	schemaadmin "github.com/happyqu/gfcraft/adminx/internal/schema"
 
 	"github.com/gogf/gf/v2/container/gvar"
@@ -92,5 +93,26 @@ func TestTimeFormFormatsAndMappedFields(t *testing.T) {
 	delete(input, "close_at")
 	if err := validateFormData(ctx, p, form, input, 0); err == nil {
 		t.Fatal("missing upper time bound accepted")
+	}
+}
+
+func TestStandaloneRejectsInvalidNestedNamesButKeepsOpaqueKeys(t *testing.T) {
+	configured := pageconfig.NewForm()
+	configured.Embeds("profile").Fields(func(f *fields.EmbeddedFields) {
+		f.Text("mobile_number")
+	})
+	configured.KeyValue("settings")
+	p := &formBoundaryPage{form: configured}
+	if _, err := SubmitForm(context.Background(), p, map[string]any{"profile": map[string]any{"mobileNumber": "138"}}); err == nil {
+		t.Fatal("camelCase nested key accepted")
+	}
+	if p.submitted != nil {
+		t.Fatal("invalid data reached submit handler")
+	}
+	if _, err := SubmitForm(context.Background(), p, map[string]any{"profile": map[string]any{"mobile_number": "138"}, "settings": map[string]any{"customKey": "preserved"}}); err != nil {
+		t.Fatal(err)
+	}
+	if p.submitted["settings"].(map[string]any)["customKey"] != "preserved" {
+		t.Fatal("opaque keys modified")
 	}
 }

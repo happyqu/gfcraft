@@ -4,7 +4,7 @@ AdminX 让后台的表格页和表单页完全由 Go 代码声明：后端输出
 
 ## 字段命名规范
 
-AdminX 的业务字段名统一使用 `snake_case`，从 DAO 列常量、Builder、Schema、Grid/Filter/Form/Detail、Action、Hook、Resolver 到前端 model 和请求参数均使用声明原名；不再自动转换或兼容 camelCase。Go 结构体属性与框架固定协议属性（如 `pageSize`、`visibleWhen`）保持原有规范。显式 SQL 列映射（如 `grid.Column("member_name").From("users.nickname")`）只在数据库边界生效，不会产生额外的请求或 Hook 字段名。嵌套对象使用同样规则，如 `member_profile.mobile_number`；自定义 KeyValue 数据内部的用户键不转换。旧页面请同步修改业务字段名、模板、条件、Hook 和前端配置。
+AdminX 的业务字段名统一使用 `snake_case`，从 DAO 列常量、Builder、Schema、Grid/Filter/Form/Detail、Action、Hook、Resolver 到前端 model 和请求参数均使用声明原名；不再自动转换或兼容 camelCase。配置中的非法字段名（含条件、位置、布局及复合字段映射）会报错；请求中的非法业务字段名在进入 Hook 或 Action 处理器前被拒绝。Go 结构体属性与框架固定协议属性（如 `pageSize`、`visibleWhen`）保持原有规范。显式 SQL 列映射（如 `grid.Column("member_name").From("users.nickname")`）只在数据库边界生效，不会产生额外的请求字段名。`Submitted` / `Saving` 使用 `FormData`（业务字段名）；`Saved` / `Committed` 使用 `ModelData`（实际写入的数据库列名）。嵌套对象使用同样规则，如 `member_profile.mobile_number`；自定义 KeyValue 数据内部的用户键不转换。旧页面请同步修改业务字段名、模板、条件、Hook 和前端配置。
 
 ## 两类页面
 

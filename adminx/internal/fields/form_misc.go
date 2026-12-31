@@ -24,6 +24,7 @@ func (f *FormDate) Format(format string) *FormDate {
 
 // DateRangeFields 设置日期或时间范围映射到哪两个数据库字段。
 func (f *FormDate) DateRangeFields(startField, endField string) *FormDate {
+	RequireFieldName(startField, endField)
 	f.field.SetProp("rangeFields", []string{startField, endField})
 	return f
 }
