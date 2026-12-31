@@ -1,6 +1,8 @@
 import { isDateRangeField, mappedFieldValue } from './admin-form-utils'
 import { isGenericCascader, normalizeCascaderValue } from './cascader-utils'
 import { normalizeAreaValues } from './area-utils'
+import { isVisibleByConditions, readModelField } from './form-conditions'
+export { compareCondition, normalizeConditionValue, isVisibleByConditions, isFieldVisible } from './form-conditions'
 
 export function getEmptyFormValue(field) {
   if (isGenericCascader(field)) return field.props?.multiple ? [] : ''
@@ -195,10 +197,6 @@ export function isSubmitIgnoredField(field) {
   return field?.writeDenied || ['divider', 'display'].includes(field?.type)
 }
 
-export function isFieldVisible(field, model) {
-  return isVisibleByConditions(field.visibleWhen || [], model)
-}
-
 export function normalizeSubmitValue(field, value) {
   if (isGenericCascader(field)) {
     const normalized = normalizeCascaderValue(field, value)
@@ -253,20 +251,24 @@ export function getRuleTrigger(field) {
   return 'blur'
 }
 
-export function isVisibleByConditions(conditions, row) {
-  return conditions.every(condition => compareCondition(row[condition.field], condition.operator, condition.value))
+function formatTipValue(value) {
+  if (value == null) return ''
+  if (Array.isArray(value)) return value.map(formatTipValue).join('、')
+  if (typeof value === 'object') {
+    try { return JSON.stringify(value) ?? '' } catch { return '' }
+  }
+  return String(value)
 }
 
 export function resolveFormTipText(template, model = {}) {
-  return String(template ?? '').replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (_match, path) => {
-    const value = path.split('.').reduce((current, key) => current == null ? undefined : current[key], model)
-    return value == null ? '' : String(value)
-  })
+  return String(template ?? '').replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (_match, path) =>
+    formatTipValue(readModelField(model, path)))
 }
 
 export function getVisibleFormTips(tips, model = {}) {
   return (tips || [])
-    .filter(tip => tip && isVisibleByConditions(tip.visibleWhen || [], model))
+    .map((tip, index) => tip && ({ ...tip, id: tip.id || 'tip-' + index }))
+    .filter(tip => tip && isVisibleByConditions(tip.visibleWhen, model))
     .map(tip => ({
       ...tip,
       resolvedTitle: resolveFormTipText(tip.title, model),
@@ -274,49 +276,21 @@ export function getVisibleFormTips(tips, model = {}) {
     }))
 }
 
-export function compareCondition(actual, operator, expected) {
-  const actualValue = normalizeConditionValue(actual)
-  const expectedValue = normalizeConditionValue(expected)
-  switch (operator) {
-    case '=':
-    case '==':
-    case 'eq':
-      return String(actualValue) === String(expectedValue)
-    case '!=':
-    case '<>':
-    case 'ne':
-      return String(actualValue) !== String(expectedValue)
-    case '>':
-      return Number(actualValue) > Number(expectedValue)
-    case '>=':
-      return Number(actualValue) >= Number(expectedValue)
-    case '<':
-      return Number(actualValue) < Number(expectedValue)
-    case '<=':
-      return Number(actualValue) <= Number(expectedValue)
-    case 'in':
-      return Array.isArray(expectedValue) && expectedValue.map(item => String(normalizeConditionValue(item))).includes(String(actualValue))
-    default:
-      return true
-  }
-}
-
-export function normalizeConditionValue(value) {
-  if (value && typeof value === 'object') {
-    if ('value' in value) {
-      return value.value
+// Position tips only next to a field that is present in the current visible layout.
+export function getFormTipLayout(tips, fields) {
+  const visible = new Set(fields.filter(field => field.type !== 'hidden').map(field => field.field))
+  const top = [], before = new Map(), after = new Map()
+  for (const tip of tips) {
+    if (!tip.position) {
+      top.push(tip)
+      continue
     }
-    if ('Val' in value) {
-      return value.Val
-    }
+    const target = tip.position === 'before' ? before : tip.position === 'after' ? after : null
+    if (!target || !visible.has(tip.field)) continue
+    if (!target.has(tip.field)) target.set(tip.field, [])
+    target.get(tip.field).push(tip)
   }
-  if (typeof value === 'boolean') {
-    return value ? 1 : 0
-  }
-  if (typeof value === 'string' && value.trim() !== '' && !Number.isNaN(Number(value))) {
-    return Number(value)
-  }
-  return value
+  return { top, before, after }
 }
 
 export function unwrapDetail(response) {

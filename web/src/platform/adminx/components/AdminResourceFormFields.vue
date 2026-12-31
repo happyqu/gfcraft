@@ -9,6 +9,8 @@
       <AdminResourceFormFieldsContent
         :fields="group.fields"
         :model="model"
+        :tip-layout="tipLayout"
+        :dismiss-tip="dismissTip"
         :scope="scope"
         :get-upload-action="getUploadAction"
         :get-form-field-props="getFormFieldProps"
@@ -26,6 +28,8 @@
     <AdminResourceFormFieldsContent
       :fields="fields"
       :model="model"
+      :tip-layout="tipLayout"
+      :dismiss-tip="dismissTip"
       :scope="scope"
       :get-upload-action="getUploadAction"
       :get-form-field-props="getFormFieldProps"
@@ -65,6 +69,8 @@ const props = defineProps({
     type: String,
     default: 'form'
   },
+  tipLayout: Object,
+  dismissTip: Function,
   getUploadAction: Function,
   getFormFieldProps: Function,
   getFormComponent: Function,

@@ -85,6 +85,59 @@ test('form tips switch by model conditions and interpolate selected values', asy
   assert.equal(getVisibleFormTips(tips, { operation: 'transferOut' })[0].resolvedContent, '转出后当前会员可能自动注销')
 })
 
+test('form tips use stable identities, own-property paths and typed comparisons', async () => {
+  const { getVisibleFormTips, getFormTipLayout, resolveFormTipText, compareCondition, isVisibleByConditions } =
+    await loadComposable('../utils/admin-resource-utils.js', {})
+  const model = {
+    kind: 1, memberPin: '00123', profile: { mobile_number: '138' },
+    rows: [{ name: 'First' }], roles: ['admin', 'editor'], zero: 0, flag: false,
+    'flat.path': 'literal', flat: { path: 'nested' }
+  }
+  assert.equal(resolveFormTipText('{{member_pin}}/{{profile.mobileNumber}}/{{rows.0.name}}/{{roles}}/{{zero}}/{{flag}}/{{flat.path}}/{{missing}}', model),
+    '00123/138/First/admin、editor/0/false/literal/')
+  assert.equal(resolveFormTipText('{{constructor.name}}/{{__proto__.constructor.name}}', model), '/')
+  assert.equal(resolveFormTipText('{{profile}}', model), '{"mobile_number":"138"}')
+  const cases = [
+    ['00123', '=', '123', false], ['9007199254740992', '=', '9007199254740993', false],
+    ['9007199254740993', '>', '9007199254740992', true],
+    [1, '=', '1', true], [false, '=', 0, true], [null, '=', null, true],
+    [[1], '=', 1, false], [[], '=', '', false], [[1, 2], '=', ['1', 2], true],
+    [1, 'in', ['1', 2], true], [[1, 2], 'in', [1, 2], false],
+    ['editor', 'notIn', ['admin'], true], [[1, 2], 'has', '2', true],
+    [undefined, '!=', 0, false], ['a', 'unknown', 'a', false], ['', '<', 1, false]
+  ]
+  for (const [actual, operator, expected, result] of cases) {
+    assert.equal(compareCondition(actual, operator, expected), result, String(operator) + ' ' + String(actual))
+  }
+  assert.equal(isVisibleByConditions([
+    { field: 'profile.mobileNumber', operator: '=', value: '138' },
+    { field: 'roles', operator: 'has', value: 'admin' }
+  ], model), true)
+  assert.equal(isVisibleByConditions([{ field: 'missing', operator: 'notIn', value: [1] }], model), false)
+
+  const tips = [
+    { type: 'info', content: 'A', visibleWhen: [{ field: 'kind', operator: '=', value: 1 }] },
+    { type: 'info', content: 'B' },
+    { id: 'before-member', position: 'before', field: 'memberPin', content: 'Before' },
+    { id: 'after-member', position: 'after', field: 'memberPin', content: 'After' },
+    { id: 'private', position: 'after', field: 'denied', content: 'Hidden' },
+    { id: 'hidden-anchor', position: 'after', field: 'token', content: 'Hidden input' }
+  ]
+  const fields = [{ field: 'memberPin', type: 'text' }, { field: 'token', type: 'hidden' }]
+  const first = getFormTipLayout(getVisibleFormTips(tips, model), fields)
+  assert.equal(first.top[0].id, 'tip-0')
+  assert.equal(first.top[1].id, 'tip-1')
+  model.kind = 2
+  const second = getFormTipLayout(getVisibleFormTips(tips, model), fields)
+  assert.equal(second.top.length, 1)
+  assert.equal(second.top[0].id, 'tip-1')
+  assert.equal(second.before.get('memberPin')[0].id, 'before-member')
+  assert.equal(second.after.get('memberPin')[0].id, 'after-member')
+  assert.equal(second.after.has('denied'), false)
+  assert.equal(second.after.has('token'), false)
+  assert.equal(getFormTipLayout(getVisibleFormTips(tips, model), []).after.size, 0)
+})
+
 test('cascader filters use typed node IDs and serialize multiple values without paths', () => {
   const options = [{ value: 10, label: '商品', children: [{ value: 0, label: '默认' }, { value: 2, label: '数码' }] }]
   const single = { field: 'categoryId', type: 'cascader', options }
@@ -1479,6 +1532,24 @@ test('CRUD create ignores a second submit during validation and allows retry aft
   await Promise.all([first, second])
   assert.equal(calls.length, 1)
   assert.equal(fixture.submitting.value, false)
+})
+
+test('new CRUD and row-action form sessions reset only tip dismissal state', async () => {
+  const { useAdminResourceForm } = await loadComposable('useAdminResourceForm.js', {
+    getAdminxDetail: async () => ({ record: { name: 'another record' } }),
+    createAdminxRecord() {}, updateAdminxRecord() {}, runAdminxAction() {}
+  })
+  const fixture = formFixture()
+  let crudResets = 0, actionResets = 0
+  fixture.formRef.value.resetTips = () => crudResets++
+  fixture.actionFormRef.value.resetTips = () => actionResets++
+  const form = useAdminResourceForm(fixture)
+  await form.handleCreate()
+  await form.handleEdit({ id: 7 })
+  assert.equal(crudResets, 2)
+  form.resetActionFormModel({ form: { fields: [{ field: 'name', type: 'text' }] } }, { name: 'row' })
+  assert.equal(actionResets, 1)
+  assert.equal(fixture.actionFormModel.name, 'row')
 })
 
 test('CRUD create still sends the complete form', async () => {

@@ -74,6 +74,9 @@ type FormSchema struct {
 }
 
 type FormTipSchema struct {
+	ID          string                 `json:"id"`
+	Position    string                 `json:"position,omitempty"`
+	Field       string                 `json:"field,omitempty"`
 	Type        string                 `json:"type"`
 	Title       string                 `json:"title,omitempty"`
 	Content     string                 `json:"content"`

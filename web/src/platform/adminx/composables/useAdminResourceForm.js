@@ -92,6 +92,7 @@ export function useAdminResourceForm({
   }
 
   const resetFormModel = () => {
+    formRef.value?.resetTips?.()
     Object.keys(formModel).forEach(key => {
       delete formModel[key]
     })
@@ -121,6 +122,7 @@ export function useAdminResourceForm({
     normalizeFormFieldValue(field, field.default ?? row?.[field.field] ?? getEmptyFormValue(field))
 
   const resetActionFormModel = (action, row) => {
+    actionFormRef.value?.resetTips?.()
     Object.keys(actionFormModel).forEach(key => {
       delete actionFormModel[key]
     })

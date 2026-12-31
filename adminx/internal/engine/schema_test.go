@@ -788,11 +788,14 @@ func TestFormTipsSerializeConditionsAndOptions(t *testing.T) {
 		Closable().
 		ShowIcon().
 		VisibleWhen("operation_type", "=", "replace")
+	form.Text("new_mobile", "新号码")
 	form.Tip("仅展示默认说明")
+	form.Tip("字段前提示").Before("new_mobile")
+	form.Tip("字段后提示").After("new_mobile")
 
 	schema := schemaadmin.BuildFormSchema(form)
-	if len(schema.Tips) != 2 {
-		t.Fatalf("tips length = %d, want 2", len(schema.Tips))
+	if len(schema.Tips) != 4 {
+		t.Fatalf("tips length = %d, want 4", len(schema.Tips))
 	}
 	tip := schema.Tips[0]
 	if tip.Type != pageconfig.TipTypeWarning || tip.Title != "操作后：" ||
@@ -806,6 +809,18 @@ func TestFormTipsSerializeConditionsAndOptions(t *testing.T) {
 	}
 	if schema.Tips[1].Type != pageconfig.TipTypeInfo || schema.Tips[1].Closable || schema.Tips[1].ShowIcon {
 		t.Fatalf("default tip = %#v", schema.Tips[1])
+	}
+	if tip.ID != "tip-0" || tip.Position != "" || tip.Field != "" {
+		t.Fatalf("top tip = %#v", tip)
+	}
+	for index, position := range []string{"before", "after"} {
+		item := schema.Tips[index+2]
+		if item.Position != position || item.Field != "newMobile" || item.ID == tip.ID {
+			t.Fatalf("positioned tip = %#v", item)
+		}
+	}
+	if len(schema.Fields) != 1 || len(pageconfig.FormDataFields(form)) != 1 {
+		t.Fatal("tips must not be form data fields")
 	}
 }
 

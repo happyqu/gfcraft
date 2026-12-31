@@ -135,3 +135,23 @@ func TestFieldWriteRulesGrantViewWithoutGrantingEdit(t *testing.T) {
 		})
 	}
 }
+
+func TestFormTipsFollowAnchorViewPermission(t *testing.T) {
+	ctx := access.WithTestAuthorizer(context.Background(), func(code string) bool {
+		return code == "test:item:view"
+	}, func(_ []string) bool { return false })
+	form := pageconfig.NewForm()
+	form.Text("public_name").ViewAccess(pageconfig.Permission("test:item:view"))
+	form.Text("private_name").ViewAccess(pageconfig.Permission("test:item:private"))
+	form.Tip("top")
+	form.Tip("private").After("private_name")
+	form.Tip("public").Before("public_name")
+
+	result := schema.AuthorizeFormSchema(ctx, form, schema.BuildFormSchema(form))
+	if len(result.Fields) != 1 || len(result.Tips) != 2 {
+		t.Fatalf("unexpected authorized form: %+v", result)
+	}
+	if result.Tips[0].ID != "tip-0" || result.Tips[1].ID != "tip-2" || result.Tips[1].Field != "publicName" {
+		t.Fatalf("tip anchors or IDs changed during authorization: %+v", result.Tips)
+	}
+}

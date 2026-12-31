@@ -10,22 +10,14 @@
     class="admin-resource-form"
     @validate="handleFieldValidation"
   >
-    <div v-if="visibleFormTips.length" class="admin-resource-form-tips">
-      <el-alert
-        v-for="(tip, index) in visibleFormTips"
-        :key="`${tip.type || 'info'}-${index}`"
-        :type="formTipType(tip.type)"
-        effect="dark"
-        :closable="Boolean(tip.closable)"
-        :show-icon="Boolean(tip.showIcon)"
-      >
-        <template #title>
-          <span class="admin-resource-form-tip">
-            <strong v-if="tip.resolvedTitle">{{ tip.resolvedTitle }}</strong>
-            <span>{{ tip.resolvedContent }}</span>
-          </span>
-        </template>
-      </el-alert>
+    <div v-if="tipLayout.top.length" class="admin-resource-form-tips">
+      <AdminFormTip
+        v-for="tip in tipLayout.top"
+        :key="tip.renderKey"
+        :tip="tip"
+        :model="model"
+        @close="dismissTip(tip.id)"
+      />
     </div>
 
     <template v-if="isTabsLayout">
@@ -76,7 +68,8 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import AdminResourceFormFields from './AdminResourceFormFields.vue'
-import { getVisibleFormTips } from '../utils/admin-resource-utils'
+import AdminFormTip from './AdminFormTip.vue'
+import { getFormTipLayout } from '../utils/admin-resource-utils'
 
 const props = defineProps({
   formSchema: Object,
@@ -122,7 +115,23 @@ const submitRules = computed(() => Object.fromEntries(
 ))
 
 const layout = computed(() => props.formSchema?.layout || {})
-const visibleFormTips = computed(() => getVisibleFormTips(props.formSchema?.tips, props.model))
+// Keep dismissal local to this form session, even when conditions hide/reveal a tip.
+const dismissedTips = ref(new Set())
+const tipSession = ref(0)
+const dismissTip = id => dismissedTips.value.add(id)
+const resetTips = () => {
+  dismissedTips.value.clear()
+  tipSession.value++
+}
+watch(() => props.formSchema, resetTips)
+const configuredTips = computed(() => (props.formSchema?.tips || [])
+  .map((tip, index) => {
+    if (!tip) return null
+    const id = tip.id || 'tip-' + index
+    return { ...tip, id, renderKey: tipSession.value + ':' + id }
+  })
+  .filter(tip => tip && !dismissedTips.value.has(tip.id)))
+const tipLayout = computed(() => getFormTipLayout(configuredTips.value, props.fields))
 const layoutType = computed(() => layout.value.type || 'default')
 const isTabsLayout = computed(() => layoutType.value === 'tabs' && visibleGroups.value.length > 0)
 const isStepLayout = computed(() => layoutType.value === 'steps' && visibleGroups.value.length > 0)
@@ -192,18 +201,10 @@ const currentGroup = computed(() => visibleGroups.value[activeStepIndex.value])
 const canPrevStep = computed(() => isStepLayout.value && activeStepIndex.value > 0)
 const canNextStep = computed(() => isStepLayout.value && activeStepIndex.value < visibleGroups.value.length - 1)
 
-const formTipType = (type) => {
-  if (['success', 'warning', 'error', 'info'].includes(type)) {
-    return type
-  }
-  if (type === 'danger') {
-    return 'error'
-  }
-  return 'info'
-}
-
 const fieldRendererProps = computed(() => ({
   model: props.model,
+  tipLayout: tipLayout.value,
+  dismissTip,
   columns: columns.value,
   scope: props.scope,
   getUploadAction: props.getUploadAction,
@@ -325,6 +326,7 @@ const focusFirstInvalidField = async (error) => {
 }
 
 defineExpose({
+  resetTips,
   validate,
   clearValidate,
   validateCurrentStep,
@@ -388,23 +390,8 @@ defineExpose({
   gap: 8px;
   margin-bottom: 18px;
 
-  :deep(.el-alert) {
-    padding: 12px 16px;
-    border-radius: 6px;
-  }
-
-  :deep(.el-alert__title) {
-    font-size: 14px;
-    line-height: 1.65;
-  }
-}
-
-.admin-resource-form-tip {
-  display: inline;
-  white-space: pre-wrap;
-
-  strong {
-    font-weight: 600;
+  &:empty {
+    display: none;
   }
 }
 
