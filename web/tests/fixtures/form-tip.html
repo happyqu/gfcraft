@@ -6,17 +6,17 @@ import '/src/common/styles/main.css'
 import Form from '/src/platform/adminx/components/AdminResourceForm.vue'
 import * as utils from '/src/platform/adminx/utils/admin-resource-utils.js'
 
-const model = reactive({mode:'show',memberPin:'00123',detail:'number',status:0,profile:{mobile_number:'138'},roles:['admin']})
+const model = reactive({mode:'show',member_pin:'00123',detail:'number',status:0,profile:{mobile_number:'138'},roles:['admin']})
 const fields = [
   {field:'mode',label:'模式',type:'text'},
-  {field:'memberPin',label:'会员编号',type:'text'},
+  {field:'member_pin',label:'会员编号',type:'text'},
   {field:'detail',label:'号码',type:'text',visibleWhen:[{field:'mode',operator:'=',value:'show'}]},
   {field:'status',label:'状态',type:'text'}
 ]
 const tips = [
   {id:'a',type:'info',content:'Conditional A',closable:true,visibleWhen:[{field:'mode',operator:'=',value:'show'}]},
   {id:'b',type:'info',content:'Always B',closable:true},
-  {id:'dynamic',type:'warning',title:'Member: ',content:'{{member_pin}} / {{profile.mobileNumber}} / {{roles}} / {{status}}'},
+  {id:'dynamic',type:'warning',title:'Member: ',content:'{{member_pin}} / {{profile.mobile_number}} / {{roles}} / {{status}}'},
   {id:'before',type:'success',position:'before',field:'detail',content:'Before detail'},
   {id:'after',type:'warning',position:'after',field:'detail',content:'After detail',closable:true},
   {id:'private',type:'warning',position:'after',field:'missing',content:'Missing anchor'},
@@ -31,7 +31,7 @@ window.tipModel=model
 window.tipLayout=layout
 window.setTipLayout=value=>{layout.value=value}
 window.setTipMobile=value=>{mobile.value=value}
-window.newTipSession=()=>{formRef.value.resetTips();model.memberPin='00456'}
+window.newTipSession=()=>{formRef.value.resetTips();model.member_pin='00456'}
 window.nextTipStep=()=>formRef.value.nextStep()
 window.tipPayload=()=>utils.buildSubmitPayload(fields,model)
 createApp({render(){return h('main',{style:'max-width:900px;margin:auto;padding:20px'},h(Form,{

@@ -250,6 +250,7 @@ func (a *Action) LinkReferrerPolicy(policy string) *Action {
 }
 
 func (a *Action) Query(queryName, rowField string) *Action {
+	requireFieldNames(rowField)
 	if a.LinkValue == nil {
 		a.LinkValue = &ActionLink{}
 	}
@@ -267,6 +268,7 @@ const (
 )
 
 func (a *Action) VisibleWhen(field, operator string, value any) *Action {
+	requireFieldNames(field)
 	a.VisibleWhenValue = append(a.VisibleWhenValue, Condition{Field: field, Operator: operator, Value: value})
 	return a
 }

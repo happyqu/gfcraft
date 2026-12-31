@@ -54,7 +54,7 @@ func Data(ctx context.Context, page pageconfig.Page, req *dto.ListInput) (*dto.E
 	for index, row := range list {
 		projected := map[string]any{}
 		for _, column := range columns {
-			name := pageconfig.ClientFieldName(column.Name)
+			name := column.Name
 			projected[name] = row[name]
 		}
 		list[index] = projected

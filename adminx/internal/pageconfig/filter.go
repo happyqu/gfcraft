@@ -255,6 +255,7 @@ func (f *FilterField) SetDefaultRangeParams() {
 }
 
 func (f *FilterField) SetRangeParams(startParam, endParam string) {
+	requireFieldNames(startParam, endParam)
 	f.setProp("rangeParams", map[string]any{
 		"start": startParam,
 		"end":   endParam,

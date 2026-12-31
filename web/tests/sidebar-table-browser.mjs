@@ -229,7 +229,7 @@ try {
   await page.route('**/admin/adminx/operation-log/schema*', route => route.fulfill({ json: {
     code: 0, data: { grid: { columns: [
       { field: 'name', label: '名称' },
-      { field: 'requestData', label: '请求数据', hidden: true, onDemand: true }
+      { field: 'request_data', label: '请求数据', hidden: true, onDemand: true }
     ] } }
   } }))
   const logs = Array.from({ length: 100 }, (_, id) => ({ id, name: 'Operation log ' + id }))
@@ -237,8 +237,8 @@ try {
   await page.route('**/admin/adminx/operation-log/list*', route => {
     const columns = new URL(route.request().url()).searchParams.get('columns')
     logQueries.push(columns)
-    const list = columns?.split(',').includes('requestData')
-      ? logs.map(log => ({ ...log, requestData: 'Payload ' + log.id }))
+    const list = columns?.split(',').includes('request_data')
+      ? logs.map(log => ({ ...log, request_data: 'Payload ' + log.id }))
       : logs
     return route.fulfill({ json: { code: 0, data: { list, total: list.length } } })
   })
@@ -257,7 +257,7 @@ try {
   const payloadToggle = page.locator('.column-settings-item:visible').filter({ hasText: '请求数据' })
   await payloadToggle.click()
   await activePage.getByText('Payload 0', { exact: true }).waitFor({ timeout: 5000 })
-  assert.equal(logQueries.at(-1), 'id,name,requestData')
+  assert.equal(logQueries.at(-1), 'id,name,request_data')
   await payloadToggle.click()
   await columnTrigger.click()
   await page.evaluate(() => localStorage.removeItem('admin-resource-columns:/adminx/operation-log'))

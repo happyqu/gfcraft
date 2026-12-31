@@ -17,11 +17,11 @@ const ref = value => ({ value })
 test('filter ranges retain zero and one-sided bounds in list/export parameters', async () => {
   const fields = [
     { field: 'price', type: 'number_range', operator: 'between', props: { rangeParams: { start: 'min', end: 'max' } } },
-    { field: 'createdAt', type: 'date_range', operator: 'between', props: { rangeParams: { start: 'from', end: 'to' } } },
+    { field: 'created_at', type: 'date_range', operator: 'between', props: { rangeParams: { start: 'from', end: 'to' } } },
     { field: 'status', type: 'radio' }, { field: 'kind', type: 'checkbox' }
   ]
   const schema = { grid: { quickSearch: ['name'] }, filter: { scopes: [{ name: 'pending' }] } }
-  const model = { price: [0, null], createdAt: [null, '2026-11-03'], status: 0, kind: [0, 2], _search: 'needle', _scope: 'pending', forged: 'ignored' }
+  const model = { price: [0, null], created_at: [null, '2026-11-03'], status: 0, kind: [0, 2], _search: 'needle', _scope: 'pending', forged: 'ignored' }
   assert.deepEqual(serializeFilters(fields, model, schema), { min: 0, to: '2026-11-03', status: 0, kind: [0, 2], _search: 'needle', _scope: 'pending' })
   const module = await loadComposable('useAdminResourceList.js', { getAdminxList: async () => ({ list: [] }), batchDeleteAdminxRecords() {} })
   const fixture = listFixture()
@@ -59,7 +59,7 @@ test('form tips switch by model conditions and interpolate selected values', asy
     {
       type: 'info',
       title: '操作后：',
-      content: '会员 {{ memberPin }} 的号码将替换为 {{ target.mobile }}',
+      content: '会员 {{ member_pin }} 的号码将替换为 {{ target.mobile }}',
       visibleWhen: [{ field: 'operation', operator: '=', value: 'replace' }]
     },
     {
@@ -70,7 +70,7 @@ test('form tips switch by model conditions and interpolate selected values', asy
   ]
   const replaceTips = getVisibleFormTips(tips, {
     operation: 'replace',
-    memberPin: '2557631049',
+    member_pin: '2557631049',
     target: { mobile: '' }
   })
   assert.deepEqual(replaceTips.map(tip => ({
@@ -89,12 +89,13 @@ test('form tips use stable identities, own-property paths and typed comparisons'
   const { getVisibleFormTips, getFormTipLayout, resolveFormTipText, compareCondition, isVisibleByConditions } =
     await loadComposable('../utils/admin-resource-utils.js', {})
   const model = {
-    kind: 1, memberPin: '00123', profile: { mobile_number: '138' },
+    kind: 1, member_pin: '00123', profile: { mobile_number: '138' },
     rows: [{ name: 'First' }], roles: ['admin', 'editor'], zero: 0, flag: false,
     'flat.path': 'literal', flat: { path: 'nested' }
   }
-  assert.equal(resolveFormTipText('{{member_pin}}/{{profile.mobileNumber}}/{{rows.0.name}}/{{roles}}/{{zero}}/{{flag}}/{{flat.path}}/{{missing}}', model),
+  assert.equal(resolveFormTipText('{{member_pin}}/{{profile.mobile_number}}/{{rows.0.name}}/{{roles}}/{{zero}}/{{flag}}/{{flat.path}}/{{missing}}', model),
     '00123/138/First/admin、editor/0/false/literal/')
+  assert.equal(resolveFormTipText('{{memberPin}}/{{profile.mobileNumber}}', model), '/')
   assert.equal(resolveFormTipText('{{constructor.name}}/{{__proto__.constructor.name}}', model), '/')
   assert.equal(resolveFormTipText('{{profile}}', model), '{"mobile_number":"138"}')
   const cases = [
@@ -110,7 +111,7 @@ test('form tips use stable identities, own-property paths and typed comparisons'
     assert.equal(compareCondition(actual, operator, expected), result, String(operator) + ' ' + String(actual))
   }
   assert.equal(isVisibleByConditions([
-    { field: 'profile.mobileNumber', operator: '=', value: '138' },
+    { field: 'profile.mobile_number', operator: '=', value: '138' },
     { field: 'roles', operator: 'has', value: 'admin' }
   ], model), true)
   assert.equal(isVisibleByConditions([{ field: 'missing', operator: 'notIn', value: [1] }], model), false)
@@ -118,12 +119,12 @@ test('form tips use stable identities, own-property paths and typed comparisons'
   const tips = [
     { type: 'info', content: 'A', visibleWhen: [{ field: 'kind', operator: '=', value: 1 }] },
     { type: 'info', content: 'B' },
-    { id: 'before-member', position: 'before', field: 'memberPin', content: 'Before' },
-    { id: 'after-member', position: 'after', field: 'memberPin', content: 'After' },
+    { id: 'before-member', position: 'before', field: 'member_pin', content: 'Before' },
+    { id: 'after-member', position: 'after', field: 'member_pin', content: 'After' },
     { id: 'private', position: 'after', field: 'denied', content: 'Hidden' },
     { id: 'hidden-anchor', position: 'after', field: 'token', content: 'Hidden input' }
   ]
-  const fields = [{ field: 'memberPin', type: 'text' }, { field: 'token', type: 'hidden' }]
+  const fields = [{ field: 'member_pin', type: 'text' }, { field: 'token', type: 'hidden' }]
   const first = getFormTipLayout(getVisibleFormTips(tips, model), fields)
   assert.equal(first.top[0].id, 'tip-0')
   assert.equal(first.top[1].id, 'tip-1')
@@ -131,8 +132,8 @@ test('form tips use stable identities, own-property paths and typed comparisons'
   const second = getFormTipLayout(getVisibleFormTips(tips, model), fields)
   assert.equal(second.top.length, 1)
   assert.equal(second.top[0].id, 'tip-1')
-  assert.equal(second.before.get('memberPin')[0].id, 'before-member')
-  assert.equal(second.after.get('memberPin')[0].id, 'after-member')
+  assert.equal(second.before.get('member_pin')[0].id, 'before-member')
+  assert.equal(second.after.get('member_pin')[0].id, 'after-member')
   assert.equal(second.after.has('denied'), false)
   assert.equal(second.after.has('token'), false)
   assert.equal(getFormTipLayout(getVisibleFormTips(tips, model), []).after.size, 0)
@@ -140,13 +141,13 @@ test('form tips use stable identities, own-property paths and typed comparisons'
 
 test('cascader filters use typed node IDs and serialize multiple values without paths', () => {
   const options = [{ value: 10, label: '商品', children: [{ value: 0, label: '默认' }, { value: 2, label: '数码' }] }]
-  const single = { field: 'categoryId', type: 'cascader', options }
-  const multiple = { field: 'categoryIds', type: 'cascader', options, props: { multiple: true } }
-  assert.equal(initialFilterValue(single, { categoryId: '0' }), 0)
-  assert.deepEqual(initialFilterValue(multiple, { categoryIds: ['0', '2'] }), [0, 2])
+  const single = { field: 'category_id', type: 'cascader', options }
+  const multiple = { field: 'category_ids', type: 'cascader', options, props: { multiple: true } }
+  assert.equal(initialFilterValue(single, { category_id: '0' }), 0)
+  assert.deepEqual(initialFilterValue(multiple, { category_ids: ['0', '2'] }), [0, 2])
   assert.deepEqual(initialFilterValue({ ...multiple, default: [0] }), [0])
-  assert.deepEqual(serializeFilters([single, multiple], { categoryId: 0, categoryIds: [0, 2] }, {}), { categoryId: 0, categoryIds: [0, 2] })
-  assert.deepEqual(serializeFilters([single, multiple], { categoryId: '', categoryIds: [] }, {}), {})
+  assert.deepEqual(serializeFilters([single, multiple], { category_id: 0, category_ids: [0, 2] }, {}), { category_id: 0, category_ids: [0, 2] })
+  assert.deepEqual(serializeFilters([single, multiple], { category_id: '', category_ids: [] }, {}), {})
   assert.deepEqual(normalizeCascaderValue(multiple, '0,2'), [0, 2])
 })
 
@@ -166,8 +167,8 @@ test('clearing a single select includes the empty value in the edit patch', asyn
 test('cascader forms round-trip single IDs and comma-separated multiple IDs', async () => {
   const utils = await loadComposable('../utils/admin-resource-utils.js', {})
   const options = [{ value: 10, children: [{ value: 0 }, { value: 2 }] }]
-  const single = { field: 'categoryId', type: 'cascader', options }
-  const multiple = { field: 'categoryIds', type: 'cascader', options, props: { multiple: true } }
+  const single = { field: 'category_id', type: 'cascader', options }
+  const multiple = { field: 'category_ids', type: 'cascader', options, props: { multiple: true } }
   assert.equal(utils.getEmptyFormValue(single), '')
   assert.deepEqual(Array.from(utils.getEmptyFormValue(multiple)), [])
   assert.equal(utils.normalizeFormFieldValue(single, '0'), 0)
@@ -192,10 +193,10 @@ test('field write restrictions omit scalar and mapped values from form submissio
   const { buildSubmitPayload } = await loadComposable('../utils/admin-resource-utils.js', {})
   const fields = [
     { field: 'stock', type: 'number', writeDenied: true },
-    { field: 'period', type: 'date_range', writeDenied: true, props: { rangeFields: ['startAt', 'endAt'] } },
+    { field: 'period', type: 'date_range', writeDenied: true, props: { rangeFields: ['start_at', 'end_at'] } },
     { field: 'price', type: 'number' }
   ]
-  const payload = buildSubmitPayload(fields, { stock: 17, startAt: '2026-11-25', endAt: '2026-11-26', price: 12 })
+  const payload = buildSubmitPayload(fields, { stock: 17, start_at: '2026-11-25', end_at: '2026-11-26', price: 12 })
   assert.deepEqual({ ...payload }, { price: 12 })
 })
 
@@ -345,11 +346,11 @@ test('inline saves carry client lock tokens and refresh hook-transformed values'
   })
   const inlineEdit = { rowId: 1, field: 'name', value: 'changed', saving: false }
   const editor = module.useAdminResourceInlineEdit({
-    baseUrl: ref('/test'), formFields: ref([{ field: 'updatedAt', optimisticLock: true }]),
+    baseUrl: ref('/test'), formFields: ref([{ field: 'updated_at', optimisticLock: true }]),
     inlineEdit, loadSelectOptionFields: async () => {}, loadList: async () => { reloads++ }
   })
-  await editor.submitInlineEdit({ id: 1, name: 'old', updatedAt: 'client-token' }, { field: 'name' })
-  assert.equal(submitted.input.locks.updatedAt, 'client-token')
+  await editor.submitInlineEdit({ id: 1, name: 'old', updated_at: 'client-token' }, { field: 'name' })
+  assert.equal(submitted.input.locks.updated_at, 'client-token')
   assert.equal(submitted.input.value, 'changed')
   assert.equal(reloads, 1)
   assert.equal(inlineEdit.saving, false)
@@ -359,16 +360,16 @@ test('consecutive inline saves use the returned lock without reloading the grid'
   const tokens = []
   const module = await loadComposable('useAdminResourceInlineEdit.js', {
     updateAdminxInlineCell: async (_url, _id, input) => {
-      tokens.push(input.locks.updatedAt)
-      return { refreshGrid: false, locks: { updatedAt: 'next' } }
+      tokens.push(input.locks.updated_at)
+      return { refreshGrid: false, locks: { updated_at: 'next' } }
     }
   })
   let reloads = 0
   const editor = module.useAdminResourceInlineEdit({
-    baseUrl: ref('/test'), formFields: ref([{ field: 'updatedAt', optimisticLock: true }]),
+    baseUrl: ref('/test'), formFields: ref([{ field: 'updated_at', optimisticLock: true }]),
     inlineEdit: {}, loadSelectOptionFields: async () => {}, loadList: () => { reloads++ }
   })
-  const row = { id: 1, name: 'old', updatedAt: 'initial' }
+  const row = { id: 1, name: 'old', updated_at: 'initial' }
   const column = { field: 'name', editable: true }
   for (const value of ['first', 'second']) {
     await editor.startInlineEdit(row, column)
@@ -667,11 +668,11 @@ test('row edits omit unchanged fields but preserve unfreezing and clearing a dat
   const fixture = formFixture()
   const fields = [
     { field: 'nickname', type: 'text' },
-    { field: 'isFrozen', type: 'switch', props: { submitOnChange: true } },
-    { field: 'passwordChangedAt', type: 'datetime', props: { submitOnChange: true } }
+    { field: 'is_frozen', type: 'switch', props: { submitOnChange: true } },
+    { field: 'password_changed_at', type: 'datetime', props: { submitOnChange: true } }
   ]
   const action = { name: 'edit', form: { fields } }
-  const row = { id: 7, nickname: 'A', isFrozen: '1', passwordChangedAt: '2026-01-01 12:00:00' }
+  const row = { id: 7, nickname: 'A', is_frozen: '1', password_changed_at: '2026-01-01 12:00:00' }
   fixture.actionFormFields.value = fields
   fixture.currentAction.value = action
   fixture.currentActionRow.value = row
@@ -681,9 +682,9 @@ test('row edits omit unchanged fields but preserve unfreezing and clearing a dat
   fixture.actionFormModel.nickname = 'B'
   await form.handleActionSubmit()
   assert.deepEqual(calls[0], { nickname: 'B' })
-  Object.assign(fixture.actionFormModel, { isFrozen: 0, passwordChangedAt: null })
+  Object.assign(fixture.actionFormModel, { is_frozen: 0, password_changed_at: null })
   await form.handleActionSubmit()
-  assert.deepEqual(calls[1], { nickname: 'B', isFrozen: 0, passwordChangedAt: null })
+  assert.deepEqual(calls[1], { nickname: 'B', is_frozen: 0, password_changed_at: null })
 })
 
 test('closing an action dialog stops submission and keeps the form until the animation ends', async () => {
@@ -839,7 +840,7 @@ test('late edit option initialization uses an isolated model', async () => {
 })
 
 test('detail respects explicit nulls and displays mapped ranges from their endpoints', async () => {
-  const record = { name: null, startAt: '09:00', endAt: '18:00' }
+  const record = { name: null, start_at: '09:00', end_at: '18:00' }
   const { useAdminResourceForm } = await loadComposable('useAdminResourceForm.js', {
     ...actionApi,
     getAdminxDetail: async () => ({ record })
@@ -847,17 +848,17 @@ test('detail respects explicit nulls and displays mapped ranges from their endpo
   const fixture = Object.assign(formFixture(), {
     detailFields: ref([
       { field: 'name', type: 'text' }, { field: 'note', type: 'text' },
-      { field: 'hours', type: 'time_range', props: { rangeFields: ['startAt', 'endAt'] } }
+      { field: 'hours', type: 'time_range', props: { rangeFields: ['start_at', 'end_at'] } }
     ]),
     detailModel: {}, detailVisible: ref(false)
   })
   const form = useAdminResourceForm(fixture)
   await form.handleDetail({ id: 1, name: 'old', note: 'list only' })
   assert.deepEqual(fixture.detailModel, { name: '', note: 'list only', hours: '09:00 至 18:00' })
-  for (const [startAt, endAt, expected] of [
+  for (const [start_at, end_at, expected] of [
     ['09:00', null, '09:00 起'], ['', '09:00', '截至 09:00'], [null, '', '']
   ]) {
-    Object.assign(record, { startAt, endAt })
+    Object.assign(record, { start_at, end_at })
     await form.handleDetail({ id: 1 })
     assert.equal(fixture.detailModel.hours, expected)
   }
@@ -913,16 +914,16 @@ test('closing a form invalidates pending details and pending submit validation',
 test('mapped date ranges initialize validation values and submit only target fields', async () => {
   const utils = await loadComposable('../utils/admin-resource-utils.js', {})
   const rangeUtils = await loadComposable('../utils/admin-form-utils.js', {})
-  const field = { field: 'activeTime', type: 'datetime_range', required: true, props: { rangeFields: ['startAt', 'endAt'] } }
+  const field = { field: 'active_time', type: 'datetime_range', required: true, props: { rangeFields: ['start_at', 'end_at'] } }
   const model = {}
-  rangeUtils.initDateRangeModel(field, model, { startAt: '2026-11-01', endAt: '2026-11-03' })
-  assert.deepEqual(Array.from(model.activeTime), ['2026-11-01', '2026-11-03'])
+  rangeUtils.initDateRangeModel(field, model, { start_at: '2026-11-01', end_at: '2026-11-03' })
+  assert.deepEqual(Array.from(model.active_time), ['2026-11-01', '2026-11-03'])
   const payload = utils.buildSubmitPayload([field], model)
-  assert.equal(payload.startAt, '2026-11-01')
-  assert.equal(payload.endAt, '2026-11-03')
-  assert.equal(payload.activeTime, undefined)
+  assert.equal(payload.start_at, '2026-11-01')
+  assert.equal(payload.end_at, '2026-11-03')
+  assert.equal(payload.active_time, undefined)
   rangeUtils.initDateRangeModel(field, model, {})
-  assert.equal(model.activeTime.length, 0)
+  assert.equal(model.active_time.length, 0)
 })
 
 test('background refresh reuses equal rows, updates metadata and detects nested changes', async () => {
@@ -989,22 +990,22 @@ test('显示大字段时替换进行中的查询，沿用已提交的筛选和�
     getAdminxList: async (_, params, signal) => {
       calls.push({ params, signal })
       if (calls.length === 1) return pending.promise
-      return { list: [{ id: 1, requestData: 'payload' }] }
+      return { list: [{ id: 1, request_data: 'payload' }] }
     }
   })
   const loader = module.useAdminResourceList(fixture)
   const first = loader.loadList()
   fixture.searchForm.name = 'draft'
-  fixture.listColumns.value = 'id,name,requestData'
+  fixture.listColumns.value = 'id,name,request_data'
   await loader.loadList({ reuseQuery: true })
   assert.equal(calls[0].signal.aborted, true)
   assert.equal(calls[0].params.columns, 'id,name')
   assert.equal(calls[1].params.name, 'saved')
   assert.equal(calls[1].params.page, 3)
-  assert.equal(calls[1].params.columns, 'id,name,requestData')
+  assert.equal(calls[1].params.columns, 'id,name,request_data')
   pending.resolve({ list: [{ id: 1 }] })
   await first
-  assert.equal(fixture.tableData.value[0].requestData, 'payload')
+  assert.equal(fixture.tableData.value[0].request_data, 'payload')
   assert.equal(loader.buildQueryParamsWithoutPage().columns, undefined)
 })
 
@@ -1411,19 +1412,19 @@ test('CRUD edit loads form-only fields and respects cleared values without field
 
 test('edit keeps cleared range and area values while falling back for missing fields', async () => {
   const { useAdminResourceForm } = await loadComposable('useAdminResourceForm.js', {
-    getAdminxDetail: async () => ({ record: { startAt: null, endAt: '', city: '', district: null } }),
+    getAdminxDetail: async () => ({ record: { start_at: null, end_at: '', city: '', district: null } }),
     createAdminxRecord() {}, updateAdminxRecord() {}, runAdminxAction() {}
   })
   const fixture = formFixture()
   fixture.formFields.value = [
-    { field: 'period', type: 'date_range', props: { rangeFields: ['startAt', 'endAt'] }, default: ['2025-01-01', '2025-01-02'] },
+    { field: 'period', type: 'date_range', props: { rangeFields: ['start_at', 'end_at'] }, default: ['2025-01-01', '2025-01-02'] },
     { field: 'area', type: 'cascader', props: { area: true, targetFields: ['province', 'city', 'district'] }, default: ['', '杭州市', '西湖区'] }
   ]
   await useAdminResourceForm(fixture).handleEdit({
-    id: 1, startAt: '2026-01-01', endAt: '2026-01-02', province: '浙江省', city: '宁波市', district: '海曙区'
+    id: 1, start_at: '2026-01-01', end_at: '2026-01-02', province: '浙江省', city: '宁波市', district: '海曙区'
   })
   const model = fixture.formModel
-  assert.deepEqual([model.startAt, model.endAt, model.period.length], ['', '', 0])
+  assert.deepEqual([model.start_at, model.end_at, model.period.length], ['', '', 0])
   assert.deepEqual([model.province, model.city, model.district], ['浙江省', '', ''])
 })
 
@@ -1444,16 +1445,16 @@ test('clearing and re-adding a HasOne before saving keeps the original child ID'
 test('CRUD edit submits only normalized changed values and original optimistic lock', async () => {
   const calls = []
   let record = {
-    name: 'saved', status: 1, updatedAt: 'token', quota: 5,
+    name: 'saved', status: 1, updated_at: 'token', quota: 5,
     cover: { ref: 'local://a.png', url: '/a.png' },
     items: [{ id: 1, title: 'child' }], metadata: { a: 1, b: 2 },
-    startAt: '2026-12-01', endAt: '2026-12-03'
+    start_at: '2026-12-01', end_at: '2026-12-03'
   }
   const { useAdminResourceForm } = await loadComposable('useAdminResourceForm.js', {
     getAdminxDetail: async () => JSON.parse(JSON.stringify(record)),
     updateAdminxRecord: async (_url, id, payload) => {
       calls.push({ id, payload: JSON.parse(JSON.stringify(payload)) })
-      record = { ...record, ...payload, name: payload.name.toUpperCase(), updatedAt: 'token-' + calls.length }
+      record = { ...record, ...payload, name: payload.name.toUpperCase(), updated_at: 'token-' + calls.length }
       return { closeModal: false, refreshGrid: false }
     },
     createAdminxRecord() {}, runAdminxAction() {}
@@ -1462,12 +1463,12 @@ test('CRUD edit submits only normalized changed values and original optimistic l
   fixture.formFields.value = [
     { field: 'name', type: 'text' },
     { field: 'status', type: 'switch' },
-    { field: 'updatedAt', type: 'hidden', optimisticLock: true, readonly: true },
+    { field: 'updated_at', type: 'hidden', optimisticLock: true, readonly: true },
     { field: 'quota', type: 'number', writeDenied: true },
     { field: 'cover', type: 'image' },
     { field: 'items', type: 'has_many' },
     { field: 'metadata', type: 'key_value' },
-    { field: 'period', type: 'date_range', props: { rangeFields: ['startAt', 'endAt'] } }
+    { field: 'period', type: 'date_range', props: { rangeFields: ['start_at', 'end_at'] } }
   ]
   const form = useAdminResourceForm(fixture)
   await form.handleEdit({ id: 1 })
@@ -1483,16 +1484,16 @@ test('CRUD edit submits only normalized changed values and original optimistic l
   fixture.formModel.name = 'changed'
   fixture.formModel.status = 0
   fixture.formModel.items[0].title = ''
-  fixture.formModel.endAt = ''
+  fixture.formModel.end_at = ''
   await form.handleSubmit()
   assert.deepEqual(calls, [{
-    id: 1, payload: { name: 'changed', status: 0, items: [{ id: 1, title: '' }], endAt: '', updatedAt: 'token' }
+    id: 1, payload: { name: 'changed', status: 0, items: [{ id: 1, title: '' }], end_at: '', updated_at: 'token' }
   }])
   assert.equal(fixture.formModel.name, 'CHANGED')
-  assert.equal(fixture.formModel.updatedAt, 'token-1')
+  assert.equal(fixture.formModel.updated_at, 'token-1')
   fixture.formModel.name = 'again'
   await form.handleSubmit()
-  assert.deepEqual(calls[1], { id: 1, payload: { name: 'again', updatedAt: 'token-1' } })
+  assert.deepEqual(calls[1], { id: 1, payload: { name: 'again', updated_at: 'token-1' } })
   await form.handleSubmit()
   assert.equal(calls.length, 2)
 })

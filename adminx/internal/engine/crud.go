@@ -125,7 +125,7 @@ func detailResponseFields(ctx context.Context, page pageconfig.Page, form *pagec
 	allowed := map[string]bool{"id": true}
 	seen := map[string]bool{}
 	add := func(field pageconfig.Field) {
-		name := pageconfig.ClientFieldName(field.Name)
+		name := field.Name
 		if seen[name] {
 			return
 		}
@@ -197,7 +197,7 @@ func readRecord(ctx context.Context, page pageconfig.Page, req *DetailInput, edi
 		} else {
 			allowed = map[string]bool{"id": true}
 			for _, field := range fields {
-				allowed[pageconfig.ClientFieldName(field.Name)] = true
+				allowed[field.Name] = true
 			}
 		}
 	} else {
@@ -211,7 +211,7 @@ func readRecord(ctx context.Context, page pageconfig.Page, req *DetailInput, edi
 		projectedForm := *formConfig
 		projectedForm.Fields = nil
 		for _, field := range formConfig.Fields {
-			if allowed[pageconfig.ClientFieldName(field.Name)] && access.CanView(ctx, field.Field) {
+			if allowed[field.Name] && access.CanView(ctx, field.Field) {
 				projectedForm.Fields = append(projectedForm.Fields, field)
 			}
 		}
@@ -237,7 +237,7 @@ func Create(ctx context.Context, page pageconfig.Page, req *CreateInput) (*Creat
 		return nil, err
 	}
 	ctx = access.WithFieldAuthorization(ctx)
-	if err := access.CheckFormFieldInput(ctx, page.Form(), map[string]any(*req)); err != nil {
+	if err := form.CheckInput(ctx, page.Form(), map[string]any(*req)); err != nil {
 		return nil, err
 	}
 	model, err := source.PageModel(ctx, page)
@@ -307,7 +307,7 @@ func updateRecord(ctx context.Context, page pageconfig.Page, req *UpdateInput, i
 		return nil, err
 	}
 	ctx = access.WithFieldAuthorization(ctx)
-	if err := access.CheckFormFieldInput(ctx, page.Form(), map[string]any(*req)); err != nil {
+	if err := form.CheckInput(ctx, page.Form(), map[string]any(*req)); err != nil {
 		return nil, err
 	}
 	model, err := source.PageModel(ctx, page)
@@ -418,7 +418,7 @@ func updateRecord(ctx context.Context, page pageconfig.Page, req *UpdateInput, i
 			locks = make(map[string]any)
 			for _, field := range configured.Fields {
 				if token, ok := data[pageconfig.FieldColumn(field.Field)]; ok && field.OptimisticLockValue {
-					locks[pageconfig.ClientFieldName(field.Name)] = token
+					locks[field.Name] = token
 				}
 			}
 		}
@@ -472,6 +472,9 @@ func updateRecord(ctx context.Context, page pageconfig.Page, req *UpdateInput, i
 
 // InlineUpdate 使用常规事务更新流程，并保持与完整表单相同的校验策略。
 func InlineUpdate(ctx context.Context, page pageconfig.Page, req *InlineUpdateInput) (*InlineUpdateOutput, error) {
+	if err := access.CheckFieldNames(req.Locks); err != nil {
+		return nil, err
+	}
 	if err := requirePageCapability(page, "Update"); err != nil {
 		return nil, err
 	}
@@ -491,13 +494,13 @@ func InlineUpdate(ctx context.Context, page pageconfig.Page, req *InlineUpdateIn
 		!access.GridColumnAllowed(ctx, access.GridPermissionFields(page.Grid()), column, true) {
 		return nil, access.FieldForbidden()
 	}
-	input := UpdateInput{pageconfig.ClientFieldName(field.Name): req.Value}
+	input := UpdateInput{field.Name: req.Value}
 	for _, lock := range page.Form().Fields {
 		if !lock.OptimisticLockValue {
 			continue
 		}
 		if value, ok := form.InputFieldValue(lock, req.Locks); ok {
-			input[pageconfig.ClientFieldName(lock.Name)] = value
+			input[lock.Name] = value
 		}
 	}
 	return updateRecord(ctx, page, &input, req.ID, true)
@@ -517,10 +520,10 @@ func updateFormInput(ctx context.Context, tx gdb.TX, page pageconfig.Page, item 
 		ignored := pageconfig.IgnoredFormFields(configured)
 		relations := map[string]bool{}
 		for _, field := range pageconfig.FormDataFields(configured) {
-			name := pageconfig.ClientFieldName(field.Name)
+			name := field.Name
 			column := pageconfig.FieldColumn(field.Field)
 			if field.OptimisticLockValue || field.Disabled || field.Readonly || pageconfig.IsDisplayOnlyField(field.Field) ||
-				ignored[name] || ignored[field.Name] || ignored[column] || !access.CanWrite(ctx, field.Field) {
+				ignored[name] || !access.CanWrite(ctx, field.Field) {
 				continue
 			}
 			if _, submitted := form.InputFieldValue(field, patch); submitted {

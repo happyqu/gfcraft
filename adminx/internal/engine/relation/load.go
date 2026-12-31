@@ -19,7 +19,7 @@ func LoadValuesTx(ctx context.Context, tx gdb.TX, page pageconfig.Page, record g
 		return nil
 	}
 	for _, field := range configured.Fields {
-		if allowed != nil && !allowed[pageconfig.ClientFieldName(field.Name)] {
+		if allowed != nil && !allowed[field.Name] {
 			continue
 		}
 		if field.Type != pageconfig.FormFieldHasMany && field.Type != pageconfig.FormFieldHasOne {
@@ -40,7 +40,7 @@ func LoadValuesTx(ctx context.Context, tx gdb.TX, page pageconfig.Page, record g
 			}
 			// NULL 不表示关联到所有外键为空的子记录。
 			if value == nil || value.IsNil() {
-				name := pageconfig.ClientFieldName(field.Name)
+				name := field.Name
 				if field.Type == pageconfig.FormFieldHasOne {
 					row[name] = nil
 				} else {
@@ -69,9 +69,9 @@ func LoadValuesTx(ctx context.Context, tx gdb.TX, page pageconfig.Page, record g
 
 		if field.Type == pageconfig.FormFieldHasOne {
 			if len(childRecords) > 0 {
-				row[pageconfig.ClientFieldName(field.Name)] = childRecords[0].Map()
+				row[field.Name] = childRecords[0].Map()
 			} else {
-				row[pageconfig.ClientFieldName(field.Name)] = nil
+				row[field.Name] = nil
 			}
 			continue
 		}
@@ -84,7 +84,7 @@ func LoadValuesTx(ctx context.Context, tx gdb.TX, page pageconfig.Page, record g
 			}
 			children = append(children, child)
 		}
-		row[pageconfig.ClientFieldName(field.Name)] = children
+		row[field.Name] = children
 	}
 	return nil
 }

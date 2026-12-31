@@ -2,6 +2,10 @@
 
 AdminX 让后台的表格页和表单页完全由 Go 代码声明：后端输出页面 Schema，前端 `AdminResource` / `AdminFormResource` 组件按 Schema 渲染，业务项目不写前端页面。
 
+## 字段命名规范
+
+AdminX 的业务字段名统一使用 `snake_case`，从 DAO 列常量、Builder、Schema、Grid/Filter/Form/Detail、Action、Hook、Resolver 到前端 model 和请求参数均使用声明原名；不再自动转换或兼容 camelCase。配置中的非法字段名（含条件、位置、布局及复合字段映射）会报错；请求中的非法业务字段名在进入 Hook 或 Action 处理器前被拒绝。Go 结构体属性与框架固定协议属性（如 `pageSize`、`visibleWhen`）保持原有规范。显式 SQL 列映射（如 `grid.Column("member_name").From("users.nickname")`）只在数据库边界生效，不会产生额外的请求字段名。`Submitted` / `Saving` 使用 `FormData`（业务字段名）；`Saved` / `Committed` 使用 `ModelData`（实际写入的数据库列名）。嵌套对象使用同样规则，如 `member_profile.mobile_number`；自定义 KeyValue 数据内部的用户键不转换。旧页面请同步修改业务字段名、模板、条件、Hook 和前端配置。
+
 ## 两类页面
 
 | 类型 | 接口 | 前端组件 | 默认行为 |
@@ -228,7 +232,7 @@ form.Column(12, func(f *adminx.Form) { ... })     // 24 栅格；也支持 1/2�
 表单顶部提示支持按字段条件切换，并可使用 `{{field}}` 读取当前表单值：
 
 ```go
-form.Tip("会员 {{memberPin}} 的号码将替换为新号码。").
+form.Tip("会员 {{member_pin}} 的号码将替换为新号码。").
 	Title("操作后：").
 	Type(adminx.TipType.Info).
 	VisibleWhen("operation", "=", "replace")
@@ -239,7 +243,7 @@ form.Tip("转出后当前会员可能自动注销。").
 	VisibleWhen("operation", "=", "transfer_out")
 ```
 
-默认提示位于表单顶部；`.Before("field")`、`.After("field")` 可将提示插入指定字段前后，跟随字段所在列、标签页或步骤；目标字段不可见时提示也不显示。占位符支持下划线字段名、camelCase 和嵌套路径（如 `{{profile.mobile}}`、`{{rows.0.name}}`），数组以顿号连接。多个 `VisibleWhen` 条件为 AND；`in` / `notIn` 用于单值集合匹配，`has` 用于多选包含判断。缺失字段或未知运算符不匹配。手动关闭仅对当前表单会话有效。
+默认提示位于表单顶部；`.Before("field")`、`.After("field")` 可将提示插入指定字段前后，跟随字段所在列、标签页或步骤；目标字段不可见时提示也不显示。占位符仅使用声明的 snake_case 字段名及嵌套路径（如 `{{profile.mobile}}`、`{{rows.0.name}}`），数组以顿号连接。多个 `VisibleWhen` 条件为 AND；`in` / `notIn` 用于单值集合匹配，`has` 用于多选包含判断。缺失字段或未知运算符不匹配。手动关闭仅对当前表单会话有效。
 
 `.Type(...)` 可使用 `adminx.TipType.Info`、`Success`、`Warning`、`Error`；`.Closable()` 和 `.ShowIcon()` 可按需开启。
 

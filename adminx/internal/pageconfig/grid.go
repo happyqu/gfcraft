@@ -2,7 +2,6 @@ package pageconfig
 
 import (
 	"context"
-	"strings"
 
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/util/gconv"
@@ -65,7 +64,7 @@ func NewGrid() *Grid {
 
 func (g *Grid) Column(name string, label ...string) *GridColumn {
 	column := &GridColumn{Field: newField(name, label...), ExportableValue: true}
-	if strings.EqualFold(name, "id") {
+	if name == "id" {
 		column.AutoWidth().Sortable()
 	}
 	g.Columns = append(g.Columns, column)
@@ -89,16 +88,21 @@ func (g *Grid) BatchAction(name, label string) *Action {
 }
 
 func (g *Grid) Resolver(field string, handler BatchResolverFunc) *Grid {
+	requireFieldNames(field)
 	g.Resolvers = append(g.Resolvers, BatchResolver{Field: field, Handler: handler})
 	return g
 }
 
 func (g *Grid) Search(fields ...string) *Grid {
+	requireFieldNames(fields...)
 	g.QuickSearch = append(g.QuickSearch, fields...)
 	return g
 }
 
 func (g *Grid) DefaultSort(field, direction string) *Grid {
+	if field != "" {
+		requireFieldNames(field)
+	}
 	g.DefaultSortBy = field
 	g.DefaultSortDir = direction
 	return g
@@ -525,7 +529,7 @@ func (c *GridColumn) Resolve(handler RowResolverFunc) *GridColumn {
 func (c *GridColumn) Display(handler func(value any, row Row) string) *GridColumn {
 	c.setProp("html", true)
 	c.Resolver = func(ctx context.Context, row Row) (any, error) {
-		return handler(row[clientFieldName(c.Name)], row), nil
+		return handler(row[c.Name], row), nil
 	}
 	return c
 }
@@ -533,7 +537,7 @@ func (c *GridColumn) Display(handler func(value any, row Row) string) *GridColum
 func (c *GridColumn) DisplayValue(handler func(value any, row Row) any) *GridColumn {
 	delete(c.Props, "html")
 	c.Resolver = func(ctx context.Context, row Row) (any, error) {
-		return handler(row[clientFieldName(c.Name)], row), nil
+		return handler(row[c.Name], row), nil
 	}
 	return c
 }

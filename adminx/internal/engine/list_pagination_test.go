@@ -20,7 +20,7 @@ func TestListOnDemandColumns(t *testing.T) {
 	grid := pageconfig.NewGrid().DeferredPagination()
 	grid.Column("id")
 	grid.Column("name").Hide()
-	grid.Column("status").OnDemand()
+	grid.Column("status_code").From("status").OnDemand()
 	page := &gridRegressionPage{
 		testPage: testPage{BasePage: pageconfig.NewBasePage("test").WithDao(runtimeTestDAO{model})},
 		grid:     grid,
@@ -32,8 +32,9 @@ func TestListOnDemandColumns(t *testing.T) {
 	}{
 		{nil, 1, true},
 		{[]string{""}, 1, true},
-		{[]string{"id", "status"}, 1, true},
+		{[]string{"id", "status_code"}, 1, true},
 		{[]string{"id", "other"}, 1, false},
+		{[]string{"id", "statusCode"}, 1, false},
 		{[]string{"id"}, 501, false},
 	} {
 		queries = nil

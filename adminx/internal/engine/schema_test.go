@@ -278,7 +278,7 @@ func TestDefaultSortPrefersExplicitQuery(t *testing.T) {
 		t.Fatalf("pageconfig.DefaultSort() = %q/%q, want created_at/desc", field, direction)
 	}
 	schema := schemaadmin.BuildGridSchema(nil, page, page.Grid())
-	if schema.DefaultSortBy != "createdAt" || schema.DefaultSortDir != direction {
+	if schema.DefaultSortBy != "created_at" || schema.DefaultSortDir != direction {
 		t.Fatalf("schema disagrees with effective query sort: %#v", schema)
 	}
 }
@@ -288,7 +288,7 @@ func TestSortableColumnAllowsClientDefaultSortField(t *testing.T) {
 		testPage: testPage{BasePage: pageconfig.NewBasePage("test:item").WithDao(testDao{table: "test_item"})},
 	}
 
-	column, ok := pageconfig.SortableColumn(page, "createdAt")
+	column, ok := pageconfig.SortableColumn(page, "created_at")
 	if !ok || column != "created_at" {
 		t.Fatalf("pageconfig.SortableColumn() = %q/%v, want created_at/true", column, ok)
 	}
@@ -328,7 +328,7 @@ func TestQueryDefaultSortUsesAliasForClientSortField(t *testing.T) {
 		testPage: testPage{BasePage: pageconfig.NewBasePage("test:item").WithDao(testDao{table: "test_item"})},
 	}
 
-	column, ok := pageconfig.SortableColumn(page, "createdAt")
+	column, ok := pageconfig.SortableColumn(page, "created_at")
 	if !ok || column != "item.created_at" {
 		t.Fatalf("pageconfig.SortableColumn(default sort) = %q/%v, want item.created_at/true", column, ok)
 	}
@@ -528,7 +528,6 @@ func TestBuildSchemaIncludesUsingDefaultAndDotGridColumn(t *testing.T) {
 func TestBuildGridSchemaUsesDefaultIDAutoWidthAndKeepsExplicitWidth(t *testing.T) {
 	grid := pageconfig.NewGrid()
 	grid.Column("id", "ID")
-	grid.Column("ID", "大写ID")
 	grid.Column("name", "名称")
 	grid.Column("code", "编码").Width(90)
 
@@ -536,14 +535,11 @@ func TestBuildGridSchemaUsesDefaultIDAutoWidthAndKeepsExplicitWidth(t *testing.T
 	if !schema.Columns[0].AutoWidth {
 		t.Fatal("default id autoWidth = false, want true")
 	}
-	if !schema.Columns[1].AutoWidth {
-		t.Fatal("uppercase id autoWidth = false, want true")
+	if schema.Columns[1].Width != 0 {
+		t.Fatalf("default name width = %d, want 0", schema.Columns[1].Width)
 	}
-	if schema.Columns[2].Width != 0 {
-		t.Fatalf("default name width = %d, want 0", schema.Columns[2].Width)
-	}
-	if schema.Columns[3].Width != 90 {
-		t.Fatalf("explicit width = %d, want 90", schema.Columns[3].Width)
+	if schema.Columns[2].Width != 90 {
+		t.Fatalf("explicit width = %d, want 90", schema.Columns[2].Width)
 	}
 }
 
@@ -627,7 +623,7 @@ func TestDividerFieldsSerializeForFormAndDetail(t *testing.T) {
 		t.Fatalf("form fields length = %d, want 3", len(formSchema.Fields))
 	}
 	divider := formSchema.Fields[1]
-	if divider.Type != pageconfig.FormFieldDivider || divider.Field != "Divider2" || divider.Label != "扩展信息" || divider.Help != "仅用于前端展示分组" {
+	if divider.Type != pageconfig.FormFieldDivider || divider.Field != "__divider_2" || divider.Label != "扩展信息" || divider.Help != "仅用于前端展示分组" {
 		t.Fatalf("form divider = %#v", divider)
 	}
 
@@ -639,7 +635,7 @@ func TestDividerFieldsSerializeForFormAndDetail(t *testing.T) {
 	if len(detailSchema.Fields) != 3 {
 		t.Fatalf("detail fields length = %d, want 3", len(detailSchema.Fields))
 	}
-	if detailSchema.Fields[1].Type != pageconfig.FormFieldDivider || detailSchema.Fields[1].Field != "Divider2" || detailSchema.Fields[1].Label != "更多信息" {
+	if detailSchema.Fields[1].Type != pageconfig.FormFieldDivider || detailSchema.Fields[1].Field != "__divider_2" || detailSchema.Fields[1].Label != "更多信息" {
 		t.Fatalf("detail divider = %#v", detailSchema.Fields[1])
 	}
 }
@@ -711,7 +707,7 @@ func TestSelectTableBuildsSource(t *testing.T) {
 	if !ok {
 		t.Fatal("dependsOn should be set")
 	}
-	if dependsOn["field"] != "tenantId" || dependsOn["foreignKey"] != "tenant_id" {
+	if dependsOn["field"] != "tenant_id" || dependsOn["foreignKey"] != "tenant_id" {
 		t.Fatalf("dependsOn = %#v", dependsOn)
 	}
 	if field.Props["searchable"] != true || field.Props["remote"] != true || field.Props["limit"] != 20 {
@@ -754,7 +750,7 @@ func TestSelectDependsOptionsAreSerializedByParentValue(t *testing.T) {
 		t.Fatalf("dependsOptions = %#v", options)
 	}
 	dependsOn, ok := field.Props["dependsOn"].(map[string]any)
-	if !ok || dependsOn["field"] != "activityId" {
+	if !ok || dependsOn["field"] != "activity_id" {
 		t.Fatalf("dependsOn = %#v", dependsOn)
 	}
 }
@@ -782,7 +778,7 @@ func TestAreaFieldSerializesTargetFields(t *testing.T) {
 
 func TestFormTipsSerializeConditionsAndOptions(t *testing.T) {
 	form := pageconfig.NewForm()
-	form.Tip("会员 {{memberPin}} 的号码将替换为 {{newMobile}}").
+	form.Tip("会员 {{member_pin}} 的号码将替换为 {{new_mobile}}").
 		Title("操作后：").
 		Type(pageconfig.TipTypeWarning).
 		Closable().
@@ -799,11 +795,11 @@ func TestFormTipsSerializeConditionsAndOptions(t *testing.T) {
 	}
 	tip := schema.Tips[0]
 	if tip.Type != pageconfig.TipTypeWarning || tip.Title != "操作后：" ||
-		tip.Content != "会员 {{memberPin}} 的号码将替换为 {{newMobile}}" ||
+		tip.Content != "会员 {{member_pin}} 的号码将替换为 {{new_mobile}}" ||
 		!tip.Closable || !tip.ShowIcon {
 		t.Fatalf("tip = %#v", tip)
 	}
-	if len(tip.VisibleWhen) != 1 || tip.VisibleWhen[0].Field != "operationType" ||
+	if len(tip.VisibleWhen) != 1 || tip.VisibleWhen[0].Field != "operation_type" ||
 		tip.VisibleWhen[0].Operator != "=" || tip.VisibleWhen[0].Value != "replace" {
 		t.Fatalf("tip condition = %#v", tip.VisibleWhen)
 	}
@@ -815,7 +811,7 @@ func TestFormTipsSerializeConditionsAndOptions(t *testing.T) {
 	}
 	for index, position := range []string{"before", "after"} {
 		item := schema.Tips[index+2]
-		if item.Position != position || item.Field != "newMobile" || item.ID == tip.ID {
+		if item.Position != position || item.Field != "new_mobile" || item.ID == tip.ID {
 			t.Fatalf("positioned tip = %#v", item)
 		}
 	}
@@ -842,7 +838,7 @@ func TestFormLayoutTabsSerializesClientFields(t *testing.T) {
 	if len(schema.Layout.Groups) != 2 {
 		t.Fatalf("groups length = %d, want 2", len(schema.Layout.Groups))
 	}
-	if schema.Layout.Groups[1].Fields[0] != "startAt" || schema.Layout.Groups[1].Fields[1] != "endAt" {
+	if schema.Layout.Groups[1].Fields[0] != "start_at" || schema.Layout.Groups[1].Fields[1] != "end_at" {
 		t.Fatalf("group fields = %#v, want client field names", schema.Layout.Groups[1].Fields)
 	}
 	if schema.Layout.Groups[1].Description != "配置表单生效时间" {
@@ -865,8 +861,8 @@ func TestFormLayoutColumnGroupsSerializeClientFields(t *testing.T) {
 	if schema.Layout.ColumnGroups[0].Span != 12 || schema.Layout.ColumnGroups[0].Fields[0] != "name" {
 		t.Fatalf("first column = %#v, want span 12 name", schema.Layout.ColumnGroups[0])
 	}
-	if schema.Layout.ColumnGroups[1].Span != 12 || schema.Layout.ColumnGroups[1].Fields[0] != "startAt" || schema.Layout.ColumnGroups[1].Fields[1] != "endAt" {
-		t.Fatalf("second column = %#v, want span 12 startAt/endAt", schema.Layout.ColumnGroups[1])
+	if schema.Layout.ColumnGroups[1].Span != 12 || schema.Layout.ColumnGroups[1].Fields[0] != "start_at" || schema.Layout.ColumnGroups[1].Fields[1] != "end_at" {
+		t.Fatalf("second column = %#v, want span 12 start_at/end_at", schema.Layout.ColumnGroups[1])
 	}
 }
 
@@ -943,7 +939,7 @@ func TestFormAndDetailExternalViewsSerializeClientQueryFields(t *testing.T) {
 	if formSchema.View == nil || formSchema.View.Target != pageconfig.LinkTargetIframe {
 		t.Fatalf("form view = %#v, want iframe view", formSchema.View)
 	}
-	if formSchema.View.Query["itemId"] != "itemId" {
+	if formSchema.View.Query["itemId"] != "item_id" {
 		t.Fatalf("form view query = %#v, want client field itemId", formSchema.View.Query)
 	}
 
@@ -979,7 +975,7 @@ func TestFileFieldsSerializeUploadProps(t *testing.T) {
 		t.Fatalf("fields length = %d, want 2", len(schema.Fields))
 	}
 	file := schema.Fields[0]
-	if file.Type != pageconfig.FormFieldFile || file.Field != "contractUrl" || !file.Required || !file.Removable {
+	if file.Type != pageconfig.FormFieldFile || file.Field != "contract_url" || !file.Required || !file.Removable {
 		t.Fatalf("file schema = %#v", file)
 	}
 	if file.Props["accept"] != ".pdf,.doc,.docx" || file.Props["maxSize"] != 20 || file.Props["buttonText"] != "上传合同" || file.Props["tip"] != "仅支持文档" {
@@ -1011,7 +1007,7 @@ func TestTransferFieldSerializesOptionsAndProps(t *testing.T) {
 		t.Fatalf("fields length = %d, want 1", len(schema.Fields))
 	}
 	field := schema.Fields[0]
-	if field.Type != pageconfig.FormFieldTransfer || field.Field != "roleIds" || !field.Required {
+	if field.Type != pageconfig.FormFieldTransfer || field.Field != "role_ids" || !field.Required {
 		t.Fatalf("transfer schema = %#v", field)
 	}
 	if len(field.Options) != 2 || field.Options[0].Label != "管理员" || field.Options[0].Value != 1 {
@@ -1055,5 +1051,27 @@ func TestExplicitOptionLimitOverridesGlobalDefault(t *testing.T) {
 	limit = optionLimit(context.Background(), field, map[string]any{"limit": 10})
 	if limit != 10 {
 		t.Fatalf("request limit = %d, want 10", limit)
+	}
+}
+
+func TestInvalidBusinessFieldReferencesFailAtDeclaration(t *testing.T) {
+	for name, configure := range map[string]func(){
+		"uppercase id": func() { pageconfig.NewGrid().Column("ID") },
+		"tip anchor": func() { pageconfig.NewForm().Tip("tip").After("memberId") },
+		"tip template": func() { pageconfig.NewForm().Tip("{{memberId}}") },
+		"condition": func() { pageconfig.NewForm().Text("name").VisibleWhen("memberId", "=", 1) },
+		"dependency": func() { pageconfig.NewForm().Select("city_id").DependsOn("provinceId") },
+		"range": func() { pageconfig.NewForm().DateRange("period").DateRangeFields("startAt", "end_at") },
+		"layout": func() { pageconfig.NewForm().Tab("base", "Base", "memberId") },
+		"filter": func() { pageconfig.NewFilter().DateRange("period").RangeParams("startAt", "end_at") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Fatal("invalid reference accepted")
+				}
+			}()
+			configure()
+		})
 	}
 }

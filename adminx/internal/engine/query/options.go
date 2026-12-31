@@ -99,7 +99,7 @@ func PageOptionsByField(ctx context.Context, page any, field pageconfig.Field, o
 	model = model.Fields(valueField, labelField)
 	if dependency, ok := field.Props["dependsOn"].(map[string]any); ok {
 		parentField := gconv.String(dependency["field"])
-		parentValue := params[pageconfig.ClientFieldName(parentField)]
+		parentValue := params[parentField]
 		if parentValue == nil || parentValue == "" {
 			return &dto.OptionsOutput{Options: pageconfig.Options{}}, nil
 		}
@@ -168,21 +168,21 @@ func findOptionSourceField(page pageconfig.Page, fieldName string) (pageconfig.F
 	}
 	if filter := page.Filter(); filter != nil {
 		for _, field := range filter.Fields {
-			if (pageconfig.ClientFieldName(field.Name) == fieldName || field.Name == fieldName) && hasOptionSource(field.Field) {
+			if field.Name == fieldName && hasOptionSource(field.Field) {
 				return field.Field, true
 			}
 		}
 	}
 	if form := page.Form(); form != nil {
 		for _, field := range form.Fields {
-			if (pageconfig.ClientFieldName(field.Name) == fieldName || field.Name == fieldName) && hasOptionSource(field.Field) {
+			if field.Name == fieldName && hasOptionSource(field.Field) {
 				return field.Field, true
 			}
 		}
 	}
 	if grid := page.Grid(); grid != nil {
 		for _, field := range grid.Columns {
-			if (pageconfig.ClientFieldName(field.Name) == fieldName || field.Name == fieldName) && hasOptionSource(field.Field) {
+			if field.Name == fieldName && hasOptionSource(field.Field) {
 				return field.Field, true
 			}
 		}
@@ -241,7 +241,7 @@ func findFormOptionPath(form *pageconfig.Form, fieldName string) (pageconfig.Fie
 		}
 		var matched *pageconfig.Field
 		for i := range fields {
-			if fields[i].Name == part || pageconfig.ClientFieldName(fields[i].Name) == part {
+			if fields[i].Name == part {
 				matched = &fields[i]
 				break
 			}

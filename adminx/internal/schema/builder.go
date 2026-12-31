@@ -93,8 +93,8 @@ func buildGridSchema(ctx context.Context, page pageconfig.Page, grid *pageconfig
 		BatchActions:   buildActionSchemas(ctx, page.Permission(), slices.Concat(grid.BatchActions, actionsByScope(page, pageconfig.ActionScopeBatch))),
 		Header:         buildGridSectionSchema(grid.HeaderValue),
 		Footer:         buildGridSectionSchema(grid.FooterValue),
-		QuickSearch:    clientFieldNames(grid.QuickSearch),
-		DefaultSortBy:  pageconfig.ClientFieldName(defaultSortBy),
+		QuickSearch:    grid.QuickSearch,
+		DefaultSortBy:  defaultSortBy,
 		DefaultSortDir: defaultSortDir,
 		PageSize:       grid.PageSize,
 		PageSizes:      grid.PageSizes,
@@ -202,7 +202,7 @@ func buildFormSchema(form *pageconfig.Form) FormSchema {
 		tips = append(tips, FormTipSchema{
 			ID:          "tip-" + strconv.Itoa(index),
 			Position:    tip.PositionValue,
-			Field:       pageconfig.ClientFieldName(tip.FieldValue),
+			Field:       tip.FieldValue,
 			Type:        tipType,
 			Title:       tip.TitleValue,
 			Content:     tip.ContentValue,
@@ -245,14 +245,14 @@ func buildFormLayoutSchema(layout *pageconfig.FormLayout) *FormLayoutSchema {
 			Key:         group.Key,
 			Title:       group.Title,
 			Description: group.Description,
-			Fields:      clientFieldNames(group.Fields),
+			Fields:      group.Fields,
 		})
 	}
 	columnGroups := make([]FormColumnSchema, 0, len(layout.ColumnGroups))
 	for _, column := range layout.ColumnGroups {
 		columnGroups = append(columnGroups, FormColumnSchema{
 			Span:   column.Span,
-			Fields: clientFieldNames(column.Fields),
+			Fields: column.Fields,
 		})
 	}
 	return &FormLayoutSchema{
@@ -369,7 +369,7 @@ func buildActionFormSchema(form *pageconfig.Form) *FormSchema {
 func buildFieldSchema(field pageconfig.Field) FieldSchema {
 	props := buildFieldProps(field)
 	return FieldSchema{
-		Field:     pageconfig.ClientFieldName(field.Name),
+		Field:     field.Name,
 		Label:     field.Label,
 		Column:    field.Column,
 		Alias:     field.Alias,
@@ -407,37 +407,10 @@ func buildFieldProps(field pageconfig.Field) map[string]any {
 			props["inactiveValue"] = 0
 		}
 	}
-	if dependency, ok := props["dependsOn"].(map[string]any); ok {
-		next := map[string]any{}
-		for key, value := range dependency {
-			next[key] = value
-		}
-		if parentField, ok := next["field"].(string); ok {
-			next["field"] = pageconfig.ClientFieldName(parentField)
-		}
-		props["dependsOn"] = next
-	}
-	if targetFields, ok := props["targetFields"].([]string); ok {
-		props["targetFields"] = clientFieldNames(targetFields)
-	}
-	if rangeFields, ok := props["rangeFields"].([]string); ok {
-		props["rangeFields"] = clientFieldNames(rangeFields)
-	}
 	if field.Type == pageconfig.FormFieldImage || field.Type == pageconfig.FormFieldImages {
 		props["cropper"] = mergeCropperProps(props["cropper"])
 	}
 	return props
-}
-
-func clientFieldNames(fields []string) []string {
-	if len(fields) == 0 {
-		return fields
-	}
-	result := make([]string, 0, len(fields))
-	for _, field := range fields {
-		result = append(result, pageconfig.ClientFieldName(field))
-	}
-	return result
 }
 
 func buildConditionsSchema(conditions []pageconfig.Condition) []pageconfig.Condition {
@@ -446,7 +419,6 @@ func buildConditionsSchema(conditions []pageconfig.Condition) []pageconfig.Condi
 	}
 	result := make([]pageconfig.Condition, 0, len(conditions))
 	for _, condition := range conditions {
-		condition.Field = pageconfig.ClientFieldName(condition.Field)
 		result = append(result, condition)
 	}
 	return result
@@ -458,7 +430,7 @@ func buildLinkQuerySchema(query map[string]string) map[string]string {
 	}
 	result := make(map[string]string, len(query))
 	for queryName, rowField := range query {
-		result[queryName] = pageconfig.ClientFieldName(rowField)
+		result[queryName] = rowField
 	}
 	return result
 }
@@ -504,7 +476,7 @@ func buildRequestSchema(ctx context.Context, page pageconfig.Page) Schema {
 			}
 		}
 		schema.Grid.Columns = columns
-		schema.Grid.QuickSearch = clientFieldNames(access.VisibleQuickSearch(ctx, page, grid))
+		schema.Grid.QuickSearch = access.VisibleQuickSearch(ctx, page, grid)
 		if !access.QueryFieldVisible(ctx, permissions, schema.Grid.DefaultSortBy) {
 			schema.Grid.DefaultSortBy, schema.Grid.DefaultSortDir = "", ""
 		}

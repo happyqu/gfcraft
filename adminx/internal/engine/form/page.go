@@ -8,6 +8,9 @@ import (
 
 // PrepareStandaloneData 为独立表单和 Action 表单准备已校验的提交数据。
 func PrepareStandaloneData(ctx context.Context, configured *pageconfig.Form, input map[string]any) (pageconfig.FormData, error) {
+	if err := CheckInput(ctx, configured, input); err != nil {
+		return nil, err
+	}
 	data := ClientFormData(configured, input)
 	if err := normalizeStandaloneUploads(ctx, configured, data); err != nil {
 		return nil, err
@@ -23,7 +26,7 @@ func normalizeStandaloneUploads(ctx context.Context, configured *pageconfig.Form
 		return nil
 	}
 	for _, field := range configured.Fields {
-		value, ok := FormFieldValue(ctx, pageconfig.ClientFieldName(field.Name), map[string]any(data))
+		value, ok := FormFieldValue(ctx, field.Name, map[string]any(data))
 		if !ok || !IsUploadFormField(field.Type) {
 			continue
 		}
@@ -31,7 +34,7 @@ func normalizeStandaloneUploads(ctx context.Context, configured *pageconfig.Form
 		if err != nil {
 			return err
 		}
-		data.Set(pageconfig.ClientFieldName(field.Name), normalized)
+		data.Set(field.Name, normalized)
 	}
 	return nil
 }

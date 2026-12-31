@@ -121,6 +121,7 @@ type EmbeddedField struct {
 }
 
 func newEmbeddedField(name, fieldType string, label ...string) *EmbeddedField {
+	RequireFieldName(name)
 	field := &EmbeddedField{
 		Name:  name,
 		Label: name,

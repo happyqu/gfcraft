@@ -42,10 +42,10 @@ func (p *ScheduleTaskPage) Grid() *adminx.Grid {
 	grid.Column(cols.LastStatus, "最近结果").Tag(scheduleStatusOptions()).Width(110)
 	grid.Column(cols.LastMessage, "最近消息").MinWidth(180).Hide()
 	grid.Column(cols.LastRunAt, "最近执行").Width(180)
-	grid.Column("requestId", "最近请求编号").Width(130).Copyable()
-	grid.Column("requestStatus", "请求状态").Tag(scheduleRequestStatusOptions()).Width(110)
-	grid.Column("requestMessage", "请求消息").MinWidth(220)
-	grid.Resolver("requestId", scheduleRequestRows)
+	grid.Column("request_id", "最近请求编号").Width(130).Copyable()
+	grid.Column("request_status", "请求状态").Tag(scheduleRequestStatusOptions()).Width(110)
+	grid.Column("request_message", "请求消息").MinWidth(220)
+	grid.Resolver("request_id", scheduleRequestRows)
 	grid.Column(cols.UpdatedAt, "更新时间").Width(180).Hide()
 	grid.DefaultSort(dao.SysScheduleTask.Columns().Id, "desc")
 	grid.RowAction("run", "立即执行").Type(adminx.ActionType.Primary).Icon("VideoPlay").Confirm("确认立即执行该计划任务？").Handle(scheduleRunAction)
@@ -160,9 +160,9 @@ func scheduleRequestRows(ctx context.Context, rows adminx.Rows) error {
 	}
 	for _, row := range rows {
 		if request, ok := requests[row.String("code")]; ok {
-			row.Set("requestId", request.ID)
-			row.Set("requestStatus", request.Status)
-			row.Set("requestMessage", request.Message)
+			row.Set("request_id", request.ID)
+			row.Set("request_status", request.Status)
+			row.Set("request_message", request.Message)
 		}
 	}
 	return nil

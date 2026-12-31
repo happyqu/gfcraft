@@ -18,7 +18,7 @@ func ResolveStorageFields(ctx context.Context, page pageconfig.Page, row map[str
 func ResolveFormStorageFields(ctx context.Context, formFields []*pageconfig.FormField, fields []pageconfig.Field, row map[string]any) error {
 	for _, field := range fields {
 		if isStorageField(field.Type) {
-			name := pageconfig.ClientFieldName(field.Name)
+			name := field.Name
 			value, err := storageView(ctx, row[name])
 			if err != nil {
 				return err
@@ -30,7 +30,7 @@ func ResolveFormStorageFields(ctx context.Context, formFields []*pageconfig.Form
 		if !isNestedField(field.Type) {
 			continue
 		}
-		name := pageconfig.ClientFieldName(field.Name)
+		name := field.Name
 		value, err := resolveNestedStorage(ctx, field, row[name])
 		if err != nil {
 			return err
@@ -84,7 +84,7 @@ func resolveNestedObject(ctx context.Context, field *pageconfig.FormField, value
 		items = columns
 	}
 	for _, child := range items {
-		name := pageconfig.ClientFieldName(gconv.String(child["name"]))
+		name := gconv.String(child["name"])
 		childType := gconv.String(child["type"])
 		if isStorageField(childType) {
 			resolved, err := storageView(ctx, value[name])

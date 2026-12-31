@@ -41,13 +41,13 @@ func TestExplicitEmptyFieldAccessDenies(t *testing.T) {
 			filter := pageconfig.NewFilter()
 			filter.Number("stock").FilterAccess(tc.access)
 			filter.DateRange("created_at").FilterAccess(tc.access)
-			filter.Number("price").Between().RangeParams("minPrice", "maxPrice").FilterAccess(tc.access)
+			filter.Number("price").Between().RangeParams("min_price", "max_price").FilterAccess(tc.access)
 			for _, values := range []map[string]any{
 				{"stock": 1},
 				{"created_at_start": "2026-01-01"},
 				{"created_at_end": "2026-01-31"},
-				{"minPrice": 0},
-				{"maxPrice": 100},
+				{"min_price": 0},
+				{"max_price": 100},
 			} {
 				input := &dto.ListInput{Filters: values}
 				if err := query.CheckFilterPermissions(ctx, filter, input); err == nil {
@@ -151,7 +151,23 @@ func TestFormTipsFollowAnchorViewPermission(t *testing.T) {
 	if len(result.Fields) != 1 || len(result.Tips) != 2 {
 		t.Fatalf("unexpected authorized form: %+v", result)
 	}
-	if result.Tips[0].ID != "tip-0" || result.Tips[1].ID != "tip-2" || result.Tips[1].Field != "publicName" {
+	if result.Tips[0].ID != "tip-0" || result.Tips[1].ID != "tip-2" || result.Tips[1].Field != "public_name" {
 		t.Fatalf("tip anchors or IDs changed during authorization: %+v", result.Tips)
+	}
+}
+
+func TestMappedFormFieldRejectsProtectedSourceNames(t *testing.T) {
+	ctx := access.WithTestAuthorizer(context.Background(), func(string) bool { return false }, func([]string) bool { return false })
+	form := pageconfig.NewForm()
+	form.Text("display_name").WriteAccess(pageconfig.Permission("test:write"))
+	form.Fields[0].Column = "private_name"
+	form.Fields[0].Alias = "private_alias"
+	for _, name := range []string{"display_name", "private_name", "private_alias", "displayName"} {
+		if err := access.CheckFormFieldInput(ctx, form, map[string]any{name: "value"}); err == nil {
+			t.Errorf("protected or invalid key accepted: %s", name)
+		}
+	}
+	if err := access.CheckFormFieldInput(ctx, form, map[string]any{"custom_note": "valid"}); err != nil {
+		t.Fatal(err)
 	}
 }

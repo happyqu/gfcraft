@@ -52,9 +52,6 @@ func SubmitForm(ctx context.Context, page pageconfig.AdminFormPage, input map[st
 	}
 	ctx = access.WithFieldAuthorization(ctx)
 	configured := page.Form()
-	if err := access.CheckFormFieldInput(ctx, configured, input); err != nil {
-		return nil, err
-	}
 	data, err := form.PrepareStandaloneData(ctx, configured, input)
 	if err != nil {
 		return nil, err

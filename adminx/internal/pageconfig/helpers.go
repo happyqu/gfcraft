@@ -12,11 +12,6 @@ func NewDividerField(index int, title ...string) Field {
 	return newDividerField(index, title...)
 }
 
-// ClientFieldName 将数据库字段名转换为前端使用的 camelCase 名称。
-func ClientFieldName(column string) string {
-	return clientFieldName(column)
-}
-
 // FieldColumn 返回字段实际对应的数据库列名。
 func FieldColumn(field Field) string {
 	if field.Column != "" {
@@ -75,7 +70,7 @@ func InlineFormField(form *Form, column *GridColumn) *FormField {
 		}
 		if field.Disabled || field.Readonly || field.OptimisticLockValue || IsDisplayOnlyField(field.Field) ||
 			IsRelationalField(field.Field) || FieldColumn(field.Field) == "id" ||
-			ignored[field.Name] || ignored[ClientFieldName(field.Name)] || ignored[FieldColumn(field.Field)] {
+			ignored[field.Name] {
 			return nil
 		}
 		return field
@@ -124,24 +119,19 @@ func RowActionConditionFields(page Page) []Field {
 			if name == "" {
 				continue
 			}
-			key := clientFieldName(name)
-			if seen[key] {
+			if seen[name] {
 				continue
 			}
-			seen[key] = true
+			seen[name] = true
 			fields = append(fields, NewField(name))
 		}
 	}
 	return fields
 }
 
-// FieldMatches 判断字段是否与前端字段名、数据库字段名或别名匹配。
+// FieldMatches matches the declared business name, not a SQL column alias.
 func FieldMatches(field Field, name string) bool {
-	if name == "" {
-		return false
-	}
-	name = clientFieldName(name)
-	return clientFieldName(field.Name) == name || clientFieldName(field.Column) == name || clientFieldName(field.Alias) == name
+	return name != "" && field.Name == name
 }
 
 // FormDataFields 展开复合表单控件对应的实际数据字段。
@@ -162,14 +152,13 @@ func IgnoredFormFields(form *Form) map[string]bool {
 	}
 	for _, field := range form.IgnoredFields {
 		ignored[field] = true
-		ignored[clientFieldName(field)] = true
 	}
 	for _, field := range form.Fields {
-		if !(ignored[field.Name] || ignored[clientFieldName(field.Name)] || ignored[FieldColumn(field.Field)]) {
+		if !ignored[field.Name] {
 			continue
 		}
 		for _, name := range mappedFormTargets(field) {
-			ignored[name], ignored[clientFieldName(name)] = true, true
+			ignored[name] = true
 		}
 	}
 	return ignored

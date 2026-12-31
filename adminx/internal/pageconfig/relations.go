@@ -9,6 +9,7 @@ func NewRelations() *Relations {
 }
 
 func (r *Relations) BelongsTo(name string, dao any) *Relation {
+	requireFieldNames(name)
 	relation := &Relation{Name: name, Dao: dao, Type: "belongs_to"}
 	r.Items = append(r.Items, relation)
 	return relation

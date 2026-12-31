@@ -60,6 +60,7 @@ func (f *Form) Transfer(name string, label ...string) *fields.FormTransfer {
 }
 
 func (f *Form) Area(provinceField, cityField, districtField string, label ...string) *fields.FormArea {
+	requireFieldNames(provinceField, cityField, districtField)
 	field := f.add(provinceField, FormFieldCascader, label...)
 	field.SetProp("targetFields", []string{provinceField, cityField, districtField})
 	field.SetProp("area", true)
@@ -180,6 +181,7 @@ func (f *Form) HasOne(name string, label ...string) *fields.FormHasOne {
 }
 
 func (f *Form) Ignore(fields ...string) *Form {
+	requireFieldNames(fields...)
 	f.IgnoredFields = append(f.IgnoredFields, fields...)
 	return f
 }
@@ -245,6 +247,8 @@ func (f *Form) Step(key, title string, fields ...string) *Form {
 }
 
 func (f *Form) VisibleWhen(field, operator string, value any, names ...string) *Form {
+	requireFieldNames(field)
+	requireFieldNames(names...)
 	for _, name := range names {
 		if formField := f.findField(name); formField != nil {
 			formField.AddVisibleWhen(field, operator, value)
@@ -317,6 +321,7 @@ func (l *FormLayout) Columns(columns int) *FormLayout {
 }
 
 func (l *FormLayout) Group(key, title string, fields ...string) *FormLayout {
+	requireFieldNames(fields...)
 	l.Groups = append(l.Groups, FormGroup{
 		Key:    key,
 		Title:  title,
@@ -326,6 +331,7 @@ func (l *FormLayout) Group(key, title string, fields ...string) *FormLayout {
 }
 
 func (l *FormLayout) Column(width any, fields ...string) *FormLayout {
+	requireFieldNames(fields...)
 	span := normalizeFormColumnSpan(width)
 	if span <= 0 {
 		return l
@@ -579,6 +585,7 @@ func (f *FormField) SetRemovable() {
 }
 
 func (f *FormField) AddVisibleWhen(field, operator string, value any) {
+	requireFieldNames(field)
 	f.VisibleWhen = append(f.VisibleWhen, Condition{Field: field, Operator: operator, Value: value})
 }
 

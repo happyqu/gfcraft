@@ -36,7 +36,7 @@ func TestRecursiveOptionPathsForResourcesAndPureForms(t *testing.T) {
 		}
 	}
 	page := &optionPathTestPage{BasePage: pageconfig.NewBasePage("test"), form: form}
-	for _, path := range []string{"categoryId", "category_id", "items.spec_values.spec_id", "items.specValues.specId", "profile.specValues.specId", "metadata.specValues.specId"} {
+	for _, path := range []string{"category_id", "items.spec_values.spec_id", "profile.spec_values.spec_id", "metadata.spec_values.spec_id"} {
 		for _, lookup := range []func() (pageconfig.Field, bool){
 			func() (pageconfig.Field, bool) { return findOptionSourceField(page, path) },
 			func() (pageconfig.Field, bool) { return findFormOptionSourceField(form, path) },
@@ -47,7 +47,7 @@ func TestRecursiveOptionPathsForResourcesAndPureForms(t *testing.T) {
 			}
 		}
 	}
-	for _, path := range []string{"", "items..spec_id", "items.specValues.specId.extra", "items.specValues.unknown", "categoryId.name", ".items", "items.specValues."} {
+	for _, path := range []string{"", "categoryId", "items.specValues.specId", "items..spec_id", "items.spec_values.spec_id.extra", "items.spec_values.unknown", "category_id.name", ".items", "items.spec_values."} {
 		if _, ok := findOptionSourceField(page, path); ok {
 			t.Fatalf("undeclared source found: %s", path)
 		}

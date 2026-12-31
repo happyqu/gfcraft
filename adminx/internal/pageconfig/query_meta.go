@@ -28,7 +28,7 @@ func SortableColumn(page Page, fieldName string) (string, bool) {
 		return "", false
 	}
 	for _, column := range grid.Columns {
-		if clientFieldName(column.Name) == fieldName || FieldColumn(column.Field) == fieldName {
+		if column.Name == fieldName {
 			return QueryMainColumn(page, column.Field), column.SortableValue || IsDefaultSortField(grid.DefaultSortBy, fieldName)
 		}
 	}
@@ -43,7 +43,7 @@ func IsDefaultSortField(defaultSortBy, fieldName string) bool {
 	if defaultSortBy == "" || fieldName == "" {
 		return false
 	}
-	return defaultSortBy == fieldName || clientFieldName(defaultSortBy) == fieldName
+	return defaultSortBy == fieldName
 }
 
 // QueryMainColumn 返回字段在主查询中的列名。

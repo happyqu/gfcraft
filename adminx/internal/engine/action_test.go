@@ -139,3 +139,24 @@ func TestExecuteBoundGlobalAction(t *testing.T) {
 		t.Fatalf("ExecuteAction() = %#v, %v", result, err)
 	}
 }
+
+func TestActionRejectsCamelCaseBeforeHandler(t *testing.T) {
+	for _, withForm := range []bool{false, true} {
+		called := false
+		action := pageconfig.NewAction("probe", "Probe").Handler(func(ctx context.Context, req *pageconfig.ActionRequest) (*pageconfig.ActionResult, error) {
+			called = true
+			return &pageconfig.ActionResult{}, nil
+		})
+		if withForm {
+			configured := pageconfig.NewForm()
+			configured.Text("member_id")
+			action.Form(configured)
+		}
+		if _, err := ExecuteAction(context.Background(), action, pageconfig.ActionRequest{Payload: map[string]any{"memberId": 1}}); err == nil || called {
+			t.Fatalf("invalid field reached handler: withForm=%t", withForm)
+		}
+		if _, err := ExecuteAction(context.Background(), action, pageconfig.ActionRequest{Payload: map[string]any{"member_id": 1, "custom_note": "valid"}}); err != nil || !called {
+			t.Fatalf("valid fields rejected: %v", err)
+		}
+	}
+}

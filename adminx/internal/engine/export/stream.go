@@ -97,14 +97,14 @@ func streamExportColumns(page pageconfig.Page, configured *pageconfig.Export, re
 	if grid := page.Grid(); grid != nil {
 		for _, column := range grid.Columns {
 			if !column.ExportableValue {
-				blocked[pageconfig.ClientFieldName(column.Name)] = true
+				blocked[column.Name] = true
 			}
 		}
 	}
 	if configured != nil && len(configured.Columns) > 0 {
 		var columns []*pageconfig.ExportColumn
 		for _, column := range configured.Columns {
-			if !blocked[pageconfig.ClientFieldName(column.Name)] {
+			if !blocked[column.Name] {
 				columns = append(columns, column)
 			}
 		}
@@ -121,9 +121,9 @@ func streamExportColumns(page pageconfig.Page, configured *pageconfig.Export, re
 	}
 	if grid := page.Grid(); grid != nil {
 		for _, column := range grid.Columns {
-			if blocked[pageconfig.ClientFieldName(column.Name)] ||
+			if blocked[column.Name] ||
 				(len(selected) == 0 && column.HiddenValue) ||
-				(len(selected) > 0 && !selected[pageconfig.ClientFieldName(column.Name)]) {
+				(len(selected) > 0 && !selected[column.Name]) {
 				continue
 			}
 			columns = append(columns, &pageconfig.ExportColumn{Field: column.Field})
@@ -261,7 +261,7 @@ func writeStreamCSV(ctx context.Context, output io.Writer, page pageconfig.Page,
 		for _, row := range rows {
 			values := make([]string, len(columns))
 			for index, column := range columns {
-				value := row[pageconfig.ClientFieldName(column.Name)]
+				value := row[column.Name]
 				for _, option := range column.Options {
 					if gconv.String(option.Value) == gconv.String(value) {
 						value = option.Label

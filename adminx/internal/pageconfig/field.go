@@ -3,7 +3,8 @@ package pageconfig
 import (
 	"fmt"
 	"strconv"
-	"strings"
+
+	"github.com/happyqu/gfcraft/adminx/internal/fields"
 )
 
 const (
@@ -152,7 +153,7 @@ const (
 )
 
 // Field 保存列表、搜索、表单和详情字段真正共用的元信息。
-// Name 使用数据库列名，Schema 输出时转换为前端字段名。
+// Name 是各层共用的业务字段名；Column 只用于显式数据库映射。
 type Field struct {
 	ViewAccessRule     *FieldAccess
 	WriteAccessRule    *FieldAccess
@@ -168,7 +169,12 @@ type Field struct {
 	Props              map[string]any
 }
 
+func requireFieldNames(names ...string) {
+	fields.RequireFieldName(names...)
+}
+
 func newField(name string, label ...string) Field {
+	fields.RequireFieldName(name)
 	field := Field{
 		Name:  name,
 		Label: name,
@@ -189,20 +195,6 @@ func newDividerField(index int, title ...string) Field {
 		field.Label = title[0]
 	}
 	return field
-}
-
-func clientFieldName(column string) string {
-	if !strings.Contains(column, "_") {
-		return column
-	}
-	parts := strings.Split(column, "_")
-	for i := 1; i < len(parts); i++ {
-		if parts[i] == "" {
-			continue
-		}
-		parts[i] = strings.ToUpper(parts[i][:1]) + parts[i][1:]
-	}
-	return strings.Join(parts, "")
 }
 
 func (f *Field) setType(fieldType string) {
@@ -259,6 +251,7 @@ func (f *Field) SetSource(table, valueField, labelField string) {
 }
 
 func (f *Field) setDependency(parentField string, foreignKey ...string) {
+	requireFieldNames(parentField)
 	dependency := map[string]any{
 		"field": parentField,
 	}

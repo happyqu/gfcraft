@@ -48,13 +48,13 @@ func TestGridDisplayResolvesCurrentValueAndRow(t *testing.T) {
 		return "<span style='color:blue'>" + fmt.Sprint(value) + "</span>"
 	})
 	grid.Column("full_name", "姓名").Display(func(value any, row pageconfig.Row) string {
-		return row.String("firstName") + " " + row.String("lastName")
+		return row.String("first_name") + " " + row.String("last_name")
 	})
 	page := &displayTestPage{grid: grid}
 	rows := []map[string]any{{
 		"title":     "标题A",
-		"firstName": "Ada",
-		"lastName":  "Lovelace",
+		"first_name": "Ada",
+		"last_name":  "Lovelace",
 	}}
 
 	if err := applyGridResolvers(context.Background(), page, rows); err != nil {
@@ -63,8 +63,8 @@ func TestGridDisplayResolvesCurrentValueAndRow(t *testing.T) {
 	if rows[0]["title"] != "<span style='color:blue'>标题A</span>" {
 		t.Fatalf("title = %v", rows[0]["title"])
 	}
-	if rows[0]["fullName"] != "Ada Lovelace" {
-		t.Fatalf("fullName = %v", rows[0]["fullName"])
+	if rows[0]["full_name"] != "Ada Lovelace" {
+		t.Fatalf("full_name = %v", rows[0]["full_name"])
 	}
 }
 
@@ -108,7 +108,7 @@ func TestListProjectionKeepsRowActionConditionDependencies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rows[0]["statusLabel"] != "启用" || rows[0]["status"] != 1 {
+	if rows[0]["status_label"] != "启用" || rows[0]["status"] != 1 {
 		t.Fatalf("列表行模型未保留操作条件字段: %#v", rows[0])
 	}
 
@@ -124,8 +124,8 @@ func TestListProjectionKeepsDeclaredColumnsAndConcurrencyTokens(t *testing.T) {
 	grid.Column("name")
 	grid.Column("internal_status").Hide()
 	grid.Column("summary").Resolve(func(_ context.Context, row pageconfig.Row) (any, error) {
-		row.Set("resolverPrivate", "not a declared column")
-		return row.String("formOnly") + ":" + row.String("detailOnly"), nil
+		row.Set("resolver_private", "not a declared column")
+		return row.String("form_only") + ":" + row.String("detail_only"), nil
 	})
 	form := pageconfig.NewForm()
 	form.Password("secret")
@@ -143,12 +143,12 @@ func TestListProjectionKeepsDeclaredColumnsAndConcurrencyTokens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]any{"id": 7, "name": "visible", "summary": "form:detail", "internalStatus": 1, "updatedAt": "client-token"}
+	want := map[string]any{"id": 7, "name": "visible", "summary": "form:detail", "internal_status": 1, "updated_at": "client-token"}
 	if !reflect.DeepEqual(rows[0], want) {
 		t.Fatalf("list response = %#v, want %#v", rows[0], want)
 	}
 	hydrated := NormalizeRecord(page, row)
-	if hydrated["formOnly"] != "form" || hydrated["detailOnly"] != "detail" {
+	if hydrated["form_only"] != "form" || hydrated["detail_only"] != "detail" {
 		t.Fatalf("detail hydration changed: %#v", hydrated)
 	}
 }
@@ -196,11 +196,11 @@ func TestExportOnlyFieldsDoNotAppearInList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, found := list[0]["exportOnly"]; found {
+	if _, found := list[0]["export_only"]; found {
 		t.Fatal("export-only field leaked into list")
 	}
 	exported, err := NormalizeBatch(context.Background(), page, gdb.Result{row}, ExportFields(page))
-	if err != nil || exported[0]["exportOnly"] != "private export column" {
+	if err != nil || exported[0]["export_only"] != "private export column" {
 		t.Fatalf("export fields = %#v, %v", exported, err)
 	}
 }

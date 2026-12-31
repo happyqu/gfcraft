@@ -97,8 +97,8 @@ func TestUserGridLabels(t *testing.T) {
 		value         any
 		label, color  string
 	}{
-		{"frozen_label", "isFrozen", 0, "正常", "primary"},
-		{"frozen_label", "isFrozen", "1", "已冻结", "danger"},
+		{"frozen_label", "is_frozen", 0, "正常", "primary"},
+		{"frozen_label", "is_frozen", "1", "已冻结", "danger"},
 		{"status_label", "status", 1, "启用", "primary"},
 		{"status_label", "status", "0", "已注销", "danger"},
 	} {

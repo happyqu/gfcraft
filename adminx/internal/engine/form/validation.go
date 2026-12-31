@@ -32,7 +32,7 @@ func AllowedFormData(ctx context.Context, page pageconfig.Page, data map[string]
 		if pageconfig.FieldColumn(field.Field) == "id" {
 			continue
 		}
-		if ignored[pageconfig.ClientFieldName(field.Name)] || ignored[field.Name] || ignored[pageconfig.FieldColumn(field.Field)] {
+		if ignored[field.Name] {
 			continue
 		}
 		if field.OptimisticLockValue || pageconfig.IsRelationalField(field.Field) {
@@ -56,7 +56,7 @@ func AllowedFormData(ctx context.Context, page pageconfig.Page, data map[string]
 	return result, nil
 }
 
-// NormalizeSubmittedData 将已提交值同步到客户端名、字段名和数据库列名。
+// NormalizeSubmittedData collects declared multipart fields under their exact business names.
 func NormalizeSubmittedData(ctx context.Context, page pageconfig.Page, data pageconfig.FormData) {
 	configured := page.Form()
 	if configured == nil {
@@ -67,9 +67,7 @@ func NormalizeSubmittedData(ctx context.Context, page pageconfig.Page, data page
 		if !ok {
 			continue
 		}
-		data.Set(pageconfig.ClientFieldName(field.Name), value)
 		data.Set(field.Name, value)
-		data.Set(pageconfig.FieldColumn(field.Field), value)
 	}
 }
 
@@ -109,7 +107,7 @@ func validateFormFields(ctx context.Context, tx gdb.TX, page pageconfig.Page, co
 		if pageconfig.IsDisplayOnlyField(field.Field) || field.Disabled || field.Readonly {
 			continue
 		}
-		if ignored[pageconfig.ClientFieldName(field.Name)] || ignored[field.Name] || ignored[pageconfig.FieldColumn(field.Field)] {
+		if ignored[field.Name] {
 			continue
 		}
 		value, ok := SubmittedFieldValue(ctx, field, data)
@@ -280,10 +278,5 @@ func runFormValidators(ctx context.Context, configured *pageconfig.Form, data pa
 
 // SubmittedFieldValue 按表单字段读取请求体或上传文件中的提交值。
 func SubmittedFieldValue(ctx context.Context, field *pageconfig.FormField, data map[string]any) (any, bool) {
-	for _, name := range []string{pageconfig.ClientFieldName(field.Name), field.Name, pageconfig.FieldColumn(field.Field)} {
-		if value, ok := FormFieldValue(ctx, name, data); ok {
-			return value, true
-		}
-	}
-	return nil, false
+	return FormFieldValue(ctx, field.Name, data)
 }

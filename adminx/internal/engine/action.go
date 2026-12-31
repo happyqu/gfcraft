@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 
+	"github.com/happyqu/gfcraft/adminx/internal/access"
 	"github.com/happyqu/gfcraft/adminx/internal/engine/form"
 	"github.com/happyqu/gfcraft/adminx/internal/engine/source"
 	"github.com/happyqu/gfcraft/adminx/internal/pageconfig"
@@ -28,11 +29,14 @@ func ExecutePageAction(ctx context.Context, page pageconfig.Page, action *pageco
 	}
 	ctx = upload.WithUploadResource(ctx, request.Resource)
 	if action.FormValue != nil {
+		ctx = access.WithFieldAuthorization(ctx)
 		data, err := form.PrepareStandaloneData(ctx, action.FormValue, request.Payload)
 		if err != nil {
 			return nil, err
 		}
 		request.Payload = data
+	} else if err := access.CheckFieldNames(request.Payload); err != nil {
+		return nil, err
 	}
 	request.Action = action.Name
 	request.Scope = action.ScopeValue
