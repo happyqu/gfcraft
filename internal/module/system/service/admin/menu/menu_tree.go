@@ -4,13 +4,13 @@ package menu
 
 import (
 	"context"
-	"strconv"
 
 	"github.com/gogf/gf/v2/frame/g"
 
 	v1 "github.com/happyqu/gfcraft/api/admin/system/v1"
 	"github.com/happyqu/gfcraft/internal/dao"
 	"github.com/happyqu/gfcraft/internal/model/entity"
+	"github.com/happyqu/gfcraft/internal/module/system/service/admin/access"
 	coreCasbin "github.com/happyqu/gfcraft/internal/service/casbin"
 	"github.com/happyqu/gfcraft/utils/exception"
 )
@@ -51,22 +51,10 @@ func List(ctx context.Context, req *v1.MenuListReq) (res *v1.MenuListRes, err er
 func UserMenu(ctx context.Context, req *v1.UserMenuReq, disabledModules []string) (res *v1.UserMenuRes, err error) {
 	res = &v1.UserMenuRes{DisabledModules: disabledModules}
 
-	session := g.RequestFromCtx(ctx).Session
-	userIdStr := session.MustGet("userId").String()
-	g.Log().Debug(ctx, "Session中的用户ID:", userIdStr)
-
-	if userIdStr == "" {
-		g.Log().Error(ctx, "用户未登录，session为空")
-		return nil, exception.Error("用户未登录", 401)
-	}
-
-	userId, err := strconv.Atoi(userIdStr)
+	userId, err := access.CurrentUserID(ctx)
 	if err != nil {
-		g.Log().Error(ctx, "用户ID转换失败:", userIdStr, err)
-		return nil, exception.Error("用户ID无效", 401)
+		return nil, err
 	}
-
-	g.Log().Debug(ctx, "解析后的用户ID:", userId)
 
 	roleData, err := dao.SysUserRole.Ctx(ctx).
 		LeftJoin("sys_role", "sys_role.id = sys_user_role.role_id").

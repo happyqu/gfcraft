@@ -2,33 +2,31 @@ package middleware
 
 import (
 	"context"
-	"strconv"
+	"errors"
 
 	"github.com/gogf/gf/v2/net/ghttp"
-	"github.com/gogf/gf/v2/util/gconv"
 
 	"github.com/happyqu/gfcraft/handler"
 	"github.com/happyqu/gfcraft/internal/dao"
 	"github.com/happyqu/gfcraft/internal/model/entity"
+	"github.com/happyqu/gfcraft/internal/module/system/service/admin/credential"
 	"github.com/happyqu/gfcraft/internal/module/system/service/admin/password"
 	coreCasbin "github.com/happyqu/gfcraft/internal/service/casbin"
 	"github.com/happyqu/gfcraft/utils/exception"
 	"github.com/happyqu/gfcraft/utils/hashutil"
 )
 
-type adminSubjectContextKey struct{}
-type adminUserIDContextKey struct{}
-
 // AuthenticatedAdminSubject 返回后台鉴权中间件确认的当前账号主体。
 func AuthenticatedAdminSubject(ctx context.Context) string {
-	subject, _ := ctx.Value(adminSubjectContextKey{}).(string)
-	return subject
+	if id := AuthenticatedAdminUserID(ctx); id > 0 {
+		return coreCasbin.AdminSubject(id)
+	}
+	return ""
 }
 
 // AuthenticatedAdminUserID 返回后台鉴权中间件确认的当前账号ID。
 func AuthenticatedAdminUserID(ctx context.Context) int {
-	userID, _ := ctx.Value(adminUserIDContextKey{}).(int)
-	return userID
+	return credential.FromContext(ctx).UserID
 }
 
 type SubjectResolver func(r *ghttp.Request) (string, bool)
@@ -95,74 +93,51 @@ func Require(permission string, resolveSubject SubjectResolver) ghttp.HandlerFun
 func adminSubject(r *ghttp.Request) (string, bool) {
 	// A preceding login or permission middleware may already have verified
 	// this request. Reuse only the authenticated request context; subsequent
-	// HTTP requests still check the session, account status and password version.
+	// HTTP requests still check the token, account status and password version.
 	if subject := AuthenticatedAdminSubject(r.Context()); subject != "" {
 		return subject, true
 	}
-	userId, ok := currentUserId(r)
+	identity, ok := currentIdentity(r)
 	if !ok {
 		return "", false
 	}
-	subject := coreCasbin.AdminSubject(userId)
-	ctx := context.WithValue(r.Context(), adminSubjectContextKey{}, subject)
-	ctx = context.WithValue(ctx, adminUserIDContextKey{}, userId)
-	r.SetCtx(ctx)
+	subject := coreCasbin.AdminSubject(identity.UserID)
+	r.SetCtx(credential.WithIdentity(r.Context(), identity))
 	return subject, true
 }
 
-func currentUserId(r *ghttp.Request) (int, bool) {
+func currentIdentity(r *ghttp.Request) (credential.Identity, bool) {
 	token := r.Header.Get("X-Token")
-	if token == "" {
-		handler.WriteError(r, exception.Error("未登录", 401))
-		return 0, false
+	identity, err := credential.Lookup(r.Context(), token)
+	if errors.Is(err, credential.ErrInvalid) {
+		handler.WriteError(r, exception.Error("登录已过期，请重新登录", 401))
+		return credential.Identity{}, false
 	}
-
-	session, err := r.Session.Data()
 	if err != nil {
 		handler.WriteError(r, exception.Error("登录会话不可用，请稍后重试", 503))
-		return 0, false
-	}
-	sessionToken := gconv.String(session["token"])
-	if sessionToken == "" || sessionToken != token {
-		handler.WriteError(r, exception.Error("登录已过期", 401))
-		return 0, false
+		return credential.Identity{}, false
 	}
 
-	userIdStr := gconv.String(session["userId"])
-	if userIdStr == "" {
-		handler.WriteError(r, exception.Error("未登录", 401))
-		return 0, false
-	}
-
-	userId, err := strconv.Atoi(userIdStr)
-	if err != nil || userId <= 0 {
-		handler.WriteError(r, exception.Error("用户ID无效", 401))
-		return 0, false
-	}
-
-	// 每次请求检查账号状态，使禁用和删除立即阻断已有会话。
+	// 每次请求检查账号状态，使禁用和删除立即阻断已有凭据。
 	var user *entity.SysUser
-	err = dao.SysUser.Ctx(r.Context()).Fields("id", "password", "password_changed_at", "created_at").Where("id", userId).Where("status", 1).Where("is_frozen", 0).Scan(&user)
+	err = dao.SysUser.Ctx(r.Context()).Fields("id", "password", "password_changed_at", "created_at").Where("id", identity.UserID).Where("status", 1).Where("is_frozen", 0).Scan(&user)
 	if err != nil {
-		// 数据库故障属于内部错误：用 Wrap 保留原因，响应侧统一显示"系统错误"，不向前端透出细节。
 		handler.WriteError(r, exception.Wrap(err, "账号状态检查失败"))
-		return 0, false
+		return credential.Identity{}, false
 	}
-	if user == nil || gconv.String(session["passwordVersion"]) != hashutil.SHA256(user.Password) {
-		r.Session.Remove("token")
-		r.Session.Remove("userId")
-		r.Session.Remove("passwordVersion")
+	if user == nil || identity.PasswordVersion != hashutil.SHA256(user.Password) {
+		_, _ = credential.Revoke(r.Context(), token)
 		handler.WriteError(r, exception.Error("账号状态或密码已变化，请重新登录", 401))
-		return 0, false
+		return credential.Identity{}, false
 	}
 	required, err := password.ChangeRequired(r.Context(), user)
 	if err != nil {
 		handler.WriteError(r, err)
-		return 0, false
+		return credential.Identity{}, false
 	}
 	if required {
 		handler.WriteError(r, exception.Error("请重新登录并修改密码", 401))
-		return 0, false
+		return credential.Identity{}, false
 	}
-	return userId, true
+	return identity, true
 }

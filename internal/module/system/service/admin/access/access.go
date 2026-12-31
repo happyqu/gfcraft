@@ -7,20 +7,16 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/gogf/gf/v2/frame/g"
 	"github.com/happyqu/gfcraft/internal/dao"
 	"github.com/happyqu/gfcraft/internal/model/entity"
+	"github.com/happyqu/gfcraft/internal/module/system/service/admin/credential"
 	coreCasbin "github.com/happyqu/gfcraft/internal/service/casbin"
 	"github.com/happyqu/gfcraft/utils/exception"
 	"github.com/happyqu/gfcraft/utils/hashutil"
 )
 
 func CurrentUserID(ctx context.Context) (int, error) {
-	r := g.RequestFromCtx(ctx)
-	if r == nil {
-		return 0, exception.Error("未登录", 401)
-	}
-	id := r.Session.MustGet("userId").Int()
+	id := credential.FromContext(ctx).UserID
 	if id <= 0 {
 		return 0, exception.Error("未登录", 401)
 	}
@@ -46,10 +42,10 @@ func CheckOperation(ctx context.Context, permissions ...string) error {
 		return err
 	}
 	var actor *entity.SysUser
-	if err = dao.SysUser.Ctx(ctx).Fields("id", "password").Where("id", id).Where("status", 1).Scan(&actor); err != nil {
+	if err = dao.SysUser.Ctx(ctx).Fields("id", "password").Where("id", id).Where("status", 1).Where("is_frozen", 0).Scan(&actor); err != nil {
 		return err
 	}
-	if actor == nil || g.RequestFromCtx(ctx).Session.MustGet("passwordVersion").String() != hashutil.SHA256(actor.Password) {
+	if actor == nil || credential.FromContext(ctx).PasswordVersion != hashutil.SHA256(actor.Password) {
 		return exception.Error("账号状态或密码已变化，请重新登录", 401)
 	}
 	grants, err := coreCasbin.EffectivePermissionsFor(ctx, coreCasbin.AdminSubject(id))

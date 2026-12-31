@@ -2,8 +2,6 @@ package auth
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"time"
 
@@ -14,6 +12,7 @@ import (
 	"github.com/happyqu/gfcraft/config"
 	"github.com/happyqu/gfcraft/handler"
 	"github.com/happyqu/gfcraft/internal/dao"
+	"github.com/happyqu/gfcraft/internal/module/system/service/admin/credential"
 	adminOperationLog "github.com/happyqu/gfcraft/internal/module/system/service/admin/operationlog"
 	"github.com/happyqu/gfcraft/internal/module/system/service/admin/password"
 	coreCasbin "github.com/happyqu/gfcraft/internal/service/casbin"
@@ -142,7 +141,7 @@ func CompleteLogin(request *ghttp.Request, account *LoginAccount) (*v1.LoginRes,
 	if !account.valid() {
 		return nil, exception.Error("账号无效或不可用", 401)
 	}
-	if request == nil || request.Session == nil {
+	if request == nil {
 		return nil, exception.Error("登录会话不可用")
 	}
 	ctx := request.Context()
@@ -204,21 +203,15 @@ func CompleteLogin(request *ghttp.Request, account *LoginAccount) (*v1.LoginRes,
 	if _, err = dao.SysUser.Ctx(ctx).Where("id", user.Id).Where("password", user.Password).Where("is_frozen", 0).WhereGT("login_failures", 0).Data("login_failures", 0).Update(); err != nil {
 		return nil, err
 	}
-	var tokenBytes [16]byte
-	if _, err = rand.Read(tokenBytes[:]); err != nil {
-		return nil, err
+	// 签发成功后才返回 Token。替换浏览器当前持有的旧凭据，不依赖 Cookie。
+	token, err := credential.Issue(ctx, credential.Identity{
+		UserID: user.Id, Username: user.Username, PasswordVersion: current.PasswordVersion(),
+	})
+	if err != nil {
+		return nil, exception.Error("登录会话不可用，请稍后重试", 503)
 	}
-	token := hex.EncodeToString(tokenBytes[:])
-
-	// 保持现有会话字段及有效期行为，不在 Session 中保存密码哈希本身。
-	if err := config.PersistSession(request, g.Map{
-		"token":           token,
-		"userId":          user.Id,
-		"passwordVersion": current.PasswordVersion(),
-		"username":        user.Username,
-		"nickname":        user.Nickname,
-		"session_ttl":     time.Now().Add(time.Hour * 24),
-	}); err != nil {
+	if _, err := credential.Revoke(ctx, request.Header.Get("X-Token")); err != nil {
+		_, _ = credential.Revoke(ctx, token)
 		return nil, exception.Error("登录会话不可用，请稍后重试", 503)
 	}
 	return &v1.LoginRes{Token: token, UserInfo: userInfo}, nil
@@ -230,13 +223,14 @@ func Logout(ctx context.Context, req *v1.LogoutReq) (res *v1.LogoutRes, err erro
 	startedAt := time.Now()
 	request := g.RequestFromCtx(ctx)
 
-	session := request.Session
-	userId := session.MustGet("userId").Int()
-	username := session.MustGet("username").String()
-	session.Remove("token")
-	session.Remove("userId")
-	session.Remove("username")
-	session.Remove("nickname")
+	identity, err := credential.Revoke(ctx, request.Header.Get("X-Token"))
+	if err != nil {
+		return nil, exception.Error("登录会话不可用，请稍后重试", 503)
+	}
+	if identity.UserID <= 0 {
+		return res, nil
+	}
+	userId, username := identity.UserID, identity.Username
 
 	logInput := &adminOperationLog.CreateInput{
 		UserId:       userId,

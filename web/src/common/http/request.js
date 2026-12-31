@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { normalizeAPIBaseURL, isAPIOrigin } from './api-url.js'
 import { ElMessage } from 'element-plus/es/components/message/index'
 
 function responseMessage(data, fallback = '请求失败') {
@@ -43,12 +44,17 @@ const service = axios.create({
   timeout: 15000
 })
 
+// 在创建路由前配置。相对地址仍沿用原有同源网关规则。
+export function configureRequest(apiBaseURL = '/api') {
+  service.defaults.baseURL = normalizeAPIBaseURL(apiBaseURL)
+}
+
 // 请求拦截器
 service.interceptors.request.use(
   config => {
     // 添加token
     const token = localStorage.getItem('token')
-    if (token) {
+    if (token && isAPIOrigin(service.getUri(config), service.defaults.baseURL, window.location.href)) {
       config.headers['X-Token'] = token
     }
     return config

@@ -7,14 +7,16 @@ import (
 
 	"github.com/gogf/gf/v2/net/ghttp"
 
+	"github.com/happyqu/gfcraft/internal/module/system/service/admin/credential"
 	coreCasbin "github.com/happyqu/gfcraft/internal/service/casbin"
 )
 
 func TestAdminSubjectReusesAuthenticatedRequestContext(t *testing.T) {
 	const userID = 17
 	want := coreCasbin.AdminSubject(userID)
-	ctx := context.WithValue(context.Background(), adminSubjectContextKey{}, want)
-	ctx = context.WithValue(ctx, adminUserIDContextKey{}, userID)
+	ctx := credential.WithIdentity(context.Background(), credential.Identity{
+		UserID: userID, Username: "admin", PasswordVersion: "version",
+	})
 	request := &ghttp.Request{Request: httptest.NewRequest("GET", "/admin/example", nil).WithContext(ctx)}
 
 	// No session or database is needed once this request has been authenticated.

@@ -5,9 +5,11 @@ import { createPinia } from 'pinia'
 import App from './App.vue'
 import { createAdminRouter } from './app/router'
 import { loadAdminTheme } from './common/styles/theme'
+import { configureRequest } from './common/http/request'
 
 // 每个页面只挂载一个 GFCraft 管理后台。
 export function createAdminApp(options = {}) {
+  configureRequest(options.apiBaseURL)
   const app = createApp(App)
   const pinia = createPinia()
   // 路由校验期间只预取模块，守卫通过后再应用样式和注册组件。

@@ -2,7 +2,6 @@ package user
 
 import (
 	"context"
-	"strconv"
 	"time"
 
 	"github.com/gogf/gf/v2/database/gdb"
@@ -412,14 +411,9 @@ func Permissions(ctx context.Context, req *v1.UserPermissionsReq) (res *v1.UserP
 func CurrentPermissions(ctx context.Context, req *v1.UserCurrentPermissionsReq) (res *v1.UserCurrentPermissionsRes, err error) {
 	res = &v1.UserCurrentPermissionsRes{}
 
-	userIdStr := g.RequestFromCtx(ctx).Session.MustGet("userId").String()
-	if userIdStr == "" {
-		return nil, exception.Error("用户未登录", 401)
-	}
-
-	userId, err := strconv.Atoi(userIdStr)
+	userId, err := access.CurrentUserID(ctx)
 	if err != nil {
-		return nil, exception.Error("用户ID无效", 401)
+		return nil, err
 	}
 
 	permissions, err := coreCasbin.PermissionsFor(ctx, coreCasbin.AdminSubject(userId))
@@ -473,14 +467,9 @@ func ChangePassword(ctx context.Context, req *v1.UserChangePasswordReq) (res *v1
 func CurrentChangePassword(ctx context.Context, req *v1.UserCurrentChangePasswordReq) (res *v1.UserCurrentChangePasswordRes, err error) {
 	res = &v1.UserCurrentChangePasswordRes{}
 
-	userIdStr := g.RequestFromCtx(ctx).Session.MustGet("userId").String()
-	if userIdStr == "" {
-		return nil, exception.Error("用户未登录", 401)
-	}
-
-	userId, err := strconv.Atoi(userIdStr)
+	userId, err := access.CurrentUserID(ctx)
 	if err != nil {
-		return nil, exception.Error("用户ID无效", 401)
+		return nil, err
 	}
 
 	var user *entity.SysUser

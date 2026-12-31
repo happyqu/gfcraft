@@ -68,7 +68,11 @@ dashboard 选项接受自定义 Vue 页面组件或异步加载函数。需要�
 
 ## 代理
 
-框架请求实例使用 /api 作为浏览器 API 前缀。开发环境将 /api/admin 请求代理到 Go 服务的 /admin 路由（剥离首个 /api）；生产环境保持相同网关规则。上传文件由 nginx 或存储服务提供，不由 Go HTTP 服务静态托管。
+默认使用 /api 作为浏览器 API 前缀。开发环境将 /api/admin 请求代理到 Go 服务的 /admin 路由（剥离首个 /api）；生产环境保持相同网关规则。
+
+独立前后端部署时可设置 `mountAdmin('#app', { apiBaseURL: 'https://api.example.com' })`，或由业务入口传入 `import.meta.env.VITE_API_BASE_URL`。直连 Go 的后台路由为 /admin，不要额外加 /api；使用云网关时按网关实际前缀设置。业务自定义页面应使用框架导出的 request。跨域时后端必须配置准确的 `server.cors.allowedOrigins`，不要使用通配符。
+
+上传文件由 nginx 或存储服务提供，不由 Go HTTP 服务静态托管。前后端独立时为存储磁盘配置浏览器可以访问的 HTTPS `publicBaseURL`，或使用 OSS 的签名 URL；不要把相对 /upload 路径指向错误的静态站点。静态托管需要将前端路由回退到 index.html。
 
 ## 验证
 
