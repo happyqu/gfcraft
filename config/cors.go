@@ -26,7 +26,9 @@ func CORSMiddleware(ctx context.Context) (ghttp.HandlerFunc, error) {
 	}
 	return func(r *ghttp.Request) {
 		if status := applyCORS(r.Response.Header(), r.Request, origins); status != 0 {
-			r.Response.WriteStatusExit(status)
+			// 预检 204 不写入状态说明文本，也不进入业务路由。
+			r.Response.WriteHeader(status)
+			r.Exit()
 			return
 		}
 		r.Middleware.Next()

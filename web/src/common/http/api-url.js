@@ -1,7 +1,10 @@
 // API 地址只接受同源绝对路径或 HTTP(S) URL，不接受协议相对地址。
 export function normalizeAPIBaseURL(value = '/api') {
   const base = String(value).trim()
-  if (base.startsWith('/') && !base.startsWith('//') && !/[\\?#]/.test(base)) {
+  if (/[\\?#\u0000-\u0020\u007f]/.test(base)) {
+    throw new Error('Invalid apiBaseURL: unexpected URL characters')
+  }
+  if (base.startsWith('/') && !base.startsWith('//')) {
     return base
   }
   if (/^https?:\/\//i.test(base)) {

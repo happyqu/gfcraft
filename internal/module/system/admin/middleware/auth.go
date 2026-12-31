@@ -16,19 +16,17 @@ import (
 	"github.com/happyqu/gfcraft/utils/hashutil"
 )
 
-type adminSubjectContextKey struct{}
-type adminUserIDContextKey struct{}
-
 // AuthenticatedAdminSubject 返回后台鉴权中间件确认的当前账号主体。
 func AuthenticatedAdminSubject(ctx context.Context) string {
-	subject, _ := ctx.Value(adminSubjectContextKey{}).(string)
-	return subject
+	if id := AuthenticatedAdminUserID(ctx); id > 0 {
+		return coreCasbin.AdminSubject(id)
+	}
+	return ""
 }
 
 // AuthenticatedAdminUserID 返回后台鉴权中间件确认的当前账号ID。
 func AuthenticatedAdminUserID(ctx context.Context) int {
-	userID, _ := ctx.Value(adminUserIDContextKey{}).(int)
-	return userID
+	return credential.FromContext(ctx).UserID
 }
 
 type SubjectResolver func(r *ghttp.Request) (string, bool)
@@ -95,7 +93,7 @@ func Require(permission string, resolveSubject SubjectResolver) ghttp.HandlerFun
 func adminSubject(r *ghttp.Request) (string, bool) {
 	// A preceding login or permission middleware may already have verified
 	// this request. Reuse only the authenticated request context; subsequent
-	// HTTP requests still check the session, account status and password version.
+	// HTTP requests still check the token, account status and password version.
 	if subject := AuthenticatedAdminSubject(r.Context()); subject != "" {
 		return subject, true
 	}
@@ -104,10 +102,7 @@ func adminSubject(r *ghttp.Request) (string, bool) {
 		return "", false
 	}
 	subject := coreCasbin.AdminSubject(identity.UserID)
-	ctx := credential.WithIdentity(r.Context(), identity)
-	ctx = context.WithValue(ctx, adminSubjectContextKey{}, subject)
-	ctx = context.WithValue(ctx, adminUserIDContextKey{}, identity.UserID)
-	r.SetCtx(ctx)
+	r.SetCtx(credential.WithIdentity(r.Context(), identity))
 	return subject, true
 }
 

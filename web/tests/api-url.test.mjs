@@ -7,7 +7,7 @@ test('API base defaults to the existing gateway and accepts independent endpoint
   assert.equal(normalizeAPIBaseURL('/gateway/api'), '/gateway/api')
   assert.equal(normalizeAPIBaseURL('https://api.example.com'), 'https://api.example.com/')
   assert.equal(normalizeAPIBaseURL('https://api.example.com/prefix'), 'https://api.example.com/prefix')
-  for (const invalid of ['', '//evil.example', '/\\evil.example', 'ftp://api.example.com', 'https://user:pass@api.example.com', 'https://api.example.com?q=x']) {
+  for (const invalid of ['', '//evil.example', '/\\evil.example', 'ftp://api.example.com', 'https://user:pass@api.example.com', 'https://api.example.com?q=x', '/\t/evil.example', '/\n/evil.example', 'https://api.example.com/#', 'https://api.example.com/?']) {
     assert.throws(() => normalizeAPIBaseURL(invalid))
   }
 })

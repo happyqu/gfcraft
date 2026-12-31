@@ -35,7 +35,7 @@ func CheckLoginIP(r *ghttp.Request) error {
 }
 
 // CompleteLogin 在所有业务认证因子及安全策略通过后调用。
-// 它签发框架兼容的 Session 和 Token，并返回用户信息与权限。
+// 它签发由 Redis 管理的后台 Token，并返回用户信息与权限，不依赖 Cookie。
 // 它不会自动验证密码、验证码或调用 IP / 限流策略。
 func CompleteLogin(r *ghttp.Request, account *LoginAccount) (*LoginResult, error) {
 	return adminAuth.CompleteLogin(r, account)
