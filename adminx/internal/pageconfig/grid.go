@@ -2,7 +2,6 @@ package pageconfig
 
 import (
 	"context"
-	"strings"
 
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/util/gconv"
@@ -65,7 +64,7 @@ func NewGrid() *Grid {
 
 func (g *Grid) Column(name string, label ...string) *GridColumn {
 	column := &GridColumn{Field: newField(name, label...), ExportableValue: true}
-	if strings.EqualFold(name, "id") {
+	if name == "id" {
 		column.AutoWidth().Sortable()
 	}
 	g.Columns = append(g.Columns, column)

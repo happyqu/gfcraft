@@ -528,7 +528,6 @@ func TestBuildSchemaIncludesUsingDefaultAndDotGridColumn(t *testing.T) {
 func TestBuildGridSchemaUsesDefaultIDAutoWidthAndKeepsExplicitWidth(t *testing.T) {
 	grid := pageconfig.NewGrid()
 	grid.Column("id", "ID")
-	grid.Column("ID", "大写ID")
 	grid.Column("name", "名称")
 	grid.Column("code", "编码").Width(90)
 
@@ -536,14 +535,11 @@ func TestBuildGridSchemaUsesDefaultIDAutoWidthAndKeepsExplicitWidth(t *testing.T
 	if !schema.Columns[0].AutoWidth {
 		t.Fatal("default id autoWidth = false, want true")
 	}
-	if !schema.Columns[1].AutoWidth {
-		t.Fatal("uppercase id autoWidth = false, want true")
+	if schema.Columns[1].Width != 0 {
+		t.Fatalf("default name width = %d, want 0", schema.Columns[1].Width)
 	}
-	if schema.Columns[2].Width != 0 {
-		t.Fatalf("default name width = %d, want 0", schema.Columns[2].Width)
-	}
-	if schema.Columns[3].Width != 90 {
-		t.Fatalf("explicit width = %d, want 90", schema.Columns[3].Width)
+	if schema.Columns[2].Width != 90 {
+		t.Fatalf("explicit width = %d, want 90", schema.Columns[2].Width)
 	}
 }
 
@@ -1060,6 +1056,7 @@ func TestExplicitOptionLimitOverridesGlobalDefault(t *testing.T) {
 
 func TestInvalidBusinessFieldReferencesFailAtDeclaration(t *testing.T) {
 	for name, configure := range map[string]func(){
+		"uppercase id": func() { pageconfig.NewGrid().Column("ID") },
 		"tip anchor": func() { pageconfig.NewForm().Tip("tip").After("memberId") },
 		"tip template": func() { pageconfig.NewForm().Tip("{{memberId}}") },
 		"condition": func() { pageconfig.NewForm().Text("name").VisibleWhen("memberId", "=", 1) },
