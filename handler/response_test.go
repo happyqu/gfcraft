@@ -17,19 +17,13 @@ func (domainError) Code() int       { return 72005 }
 func (domainError) Message() string { return "请求无效" }
 func (domainError) Detail() any     { return "missing header" }
 
-// 编译期断言：exception 包构造的业务错误与本包声明的 ServiceError 方法集必须一致。
-// 两份接口是重复声明（见 response.go 注释），此断言保证它们不会悄悄漂移。
-var (
-	_ ServiceError           = domainError{}
-	_ exception.ServiceError = domainError{}
-)
+var _ exception.ServiceError = domainError{}
 
-// TestExceptionErrorSatisfiesHandlerServiceError 守住跨包契约：
-// exception 包产出的业务错误必须能被本包分派，否则业务码会静默退化为 50000。
-func TestExceptionErrorSatisfiesHandlerServiceError(t *testing.T) {
-	var serviceErr ServiceError
+// TestFailByErrorDispatchesExceptionServiceError 确保响应层直接从 exception 接口取业务码。
+func TestFailByErrorDispatchesExceptionServiceError(t *testing.T) {
+	var serviceErr exception.ServiceError
 	if !errors.As(exception.Error("余额不足", 72001), &serviceErr) {
-		t.Fatal("exception 构造的业务错误未满足 handler.ServiceError")
+		t.Fatal("exception 构造的业务错误未满足 exception.ServiceError")
 	}
 	if serviceErr.Code() != 72001 || serviceErr.Message() != "余额不足" {
 		t.Fatalf("code=%d message=%q", serviceErr.Code(), serviceErr.Message())
