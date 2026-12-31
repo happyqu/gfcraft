@@ -15,7 +15,7 @@ func TestAdminTokenLifetime(t *testing.T) {
 	t.Cleanup(func() { cfg.SetAdapter(previous) })
 	for _, tc := range []struct {
 		name, content string
-		want time.Duration
+		want          time.Duration
 	}{
 		{"default", "{}", 2*time.Hour},
 		{"independent", `{"session":{"lifetime":86400}}`, 2*time.Hour},
@@ -29,12 +29,18 @@ func TestAdminTokenLifetime(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, err := gcfg.NewAdapterContent(tc.content)
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			cfg.SetAdapter(a)
 			got, err := AdminTokenLifetime(t.Context())
 			if tc.want == 0 {
-				if err == nil || !strings.Contains(err.Error(), "adminx.login.tokenLifetime") { t.Fatalf("invalid lifetime accepted: %v, %v", got, err) }
-			} else if err != nil || got != tc.want { t.Fatalf("lifetime = %v, %v; want %v", got, err, tc.want) }
+				if err == nil || !strings.Contains(err.Error(), "adminx.login.tokenLifetime") {
+					t.Fatalf("invalid lifetime accepted: %v, %v", got, err)
+				}
+			} else if err != nil || got != tc.want {
+				t.Fatalf("lifetime = %v, %v; want %v", got, err, tc.want)
+			}
 		})
 	}
 }

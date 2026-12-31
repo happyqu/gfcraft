@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 
 	"github.com/happyqu/gfcraft/handler"
@@ -126,7 +127,7 @@ func currentIdentity(r *ghttp.Request) (credential.Identity, bool) {
 		return credential.Identity{}, false
 	}
 	if user == nil || identity.PasswordVersion != hashutil.SHA256(user.Password) {
-		_, _ = credential.Revoke(r.Context(), token)
+		revokeInvalidCredential(r.Context(), token)
 		handler.WriteError(r, exception.Error("账号状态或密码已变化，请重新登录", 401))
 		return credential.Identity{}, false
 	}
@@ -136,9 +137,16 @@ func currentIdentity(r *ghttp.Request) (credential.Identity, bool) {
 		return credential.Identity{}, false
 	}
 	if required {
-		_, _ = credential.Revoke(r.Context(), token)
+		revokeInvalidCredential(r.Context(), token)
 		handler.WriteError(r, exception.Error("请重新登录并修改密码", 401))
 		return credential.Identity{}, false
 	}
 	return identity, true
+}
+
+// 已判定账号不可用时始终拒绝请求；撤销失败应记录，不能静默忽略。
+func revokeInvalidCredential(ctx context.Context, token string) {
+	if _, err := credential.Revoke(ctx, token); err != nil {
+		g.Log().Error(ctx, exception.Wrap(err, "撤销失效后台凭据失败"))
+	}
 }
