@@ -34,7 +34,7 @@ jobs:
         env:
           ADMINX_MYSQL_TEST_DSN: root:ci@tcp(127.0.0.1:3306)/
   web:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: web
