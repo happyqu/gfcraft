@@ -1,0 +1,43 @@
+<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><div id="app"></div><script type="module">
+import {createApp,h,computed,reactive,ref} from 'vue'
+import ElementPlus from 'element-plus'
+import 'element-plus/dist/index.css'
+import '/src/common/styles/main.css'
+import Form from '/src/platform/adminx/components/AdminResourceForm.vue'
+import * as utils from '/src/platform/adminx/utils/admin-resource-utils.js'
+
+const model = reactive({mode:'show',memberPin:'00123',detail:'number',status:0,profile:{mobile_number:'138'},roles:['admin']})
+const fields = [
+  {field:'mode',label:'模式',type:'text'},
+  {field:'memberPin',label:'会员编号',type:'text'},
+  {field:'detail',label:'号码',type:'text',visibleWhen:[{field:'mode',operator:'=',value:'show'}]},
+  {field:'status',label:'状态',type:'text'}
+]
+const tips = [
+  {id:'a',type:'info',content:'Conditional A',closable:true,visibleWhen:[{field:'mode',operator:'=',value:'show'}]},
+  {id:'b',type:'info',content:'Always B',closable:true},
+  {id:'dynamic',type:'warning',title:'Member: ',content:'{{member_pin}} / {{profile.mobileNumber}} / {{roles}} / {{status}}'},
+  {id:'before',type:'success',position:'before',field:'detail',content:'Before detail'},
+  {id:'after',type:'warning',position:'after',field:'detail',content:'After detail',closable:true},
+  {id:'private',type:'warning',position:'after',field:'missing',content:'Missing anchor'},
+  {id:'roles',type:'info',content:'Admin selected',visibleWhen:[{field:'roles',operator:'has',value:'admin'}]}
+]
+const layout = ref({type:'default'})
+const schema = computed(()=>({fields,tips,layout:layout.value}))
+const visibleFields = computed(()=>fields.filter(field=>utils.isFieldVisible(field,model)))
+const formRef = ref(null)
+const mobile = ref(false)
+window.tipModel=model
+window.tipLayout=layout
+window.setTipLayout=value=>{layout.value=value}
+window.setTipMobile=value=>{mobile.value=value}
+window.newTipSession=()=>{formRef.value.resetTips();model.memberPin='00456'}
+window.nextTipStep=()=>formRef.value.nextStep()
+window.tipPayload=()=>utils.buildSubmitPayload(fields,model)
+createApp({render(){return h('main',{style:'max-width:900px;margin:auto;padding:20px'},h(Form,{
+ ref:formRef,formSchema:schema.value,fields:visibleFields.value,model,
+ rules:{},isMobile:mobile.value,labelPosition:mobile.value?'top':'right',
+ getUploadAction:()=>'/admin/tip-test/upload',getFormFieldProps:utils.getFormFieldProps,getFormComponent:utils.getFormComponent,
+ isAreaField:utils.isAreaField,isOptionField:utils.isOptionField,getRemoteMethod:()=>undefined,isSelectLoading:()=>false,getFieldOptions:f=>f.options||[]
+}))}}).use(ElementPlus).mount('#app')
+</script></html>

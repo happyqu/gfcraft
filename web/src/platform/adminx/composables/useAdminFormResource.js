@@ -1,3 +1,4 @@
+import { isFieldVisible } from '../utils/form-conditions'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -115,6 +116,7 @@ export function useAdminFormResource() {
   }
 
   const resetFormModel = () => {
+    formRef.value?.resetTips?.()
     Object.keys(formModel).forEach(key => {
       delete formModel[key]
     })
@@ -468,59 +470,6 @@ function normalizeSubmitValue(field, value) {
   }
   if (field.type === 'transfer' && typeof value === 'string') {
     try { return JSON.parse(value) } catch { return value.split(',').map(item => item.trim()).filter(Boolean) }
-  }
-  return value
-}
-
-function isFieldVisible(field, model) {
-  return isVisibleByConditions(field.visibleWhen || [], model)
-}
-
-function isVisibleByConditions(conditions, row) {
-  return conditions.every(condition => compareCondition(row[condition.field], condition.operator, condition.value))
-}
-
-function compareCondition(actual, operator, expected) {
-  const actualValue = normalizeConditionValue(actual)
-  const expectedValue = normalizeConditionValue(expected)
-  switch (operator) {
-    case '=':
-    case '==':
-    case 'eq':
-      return String(actualValue) === String(expectedValue)
-    case '!=':
-    case '<>':
-    case 'ne':
-      return String(actualValue) !== String(expectedValue)
-    case '>':
-      return Number(actualValue) > Number(expectedValue)
-    case '>=':
-      return Number(actualValue) >= Number(expectedValue)
-    case '<':
-      return Number(actualValue) < Number(expectedValue)
-    case '<=':
-      return Number(actualValue) <= Number(expectedValue)
-    case 'in':
-      return Array.isArray(expectedValue) && expectedValue.map(item => String(normalizeConditionValue(item))).includes(String(actualValue))
-    default:
-      return true
-  }
-}
-
-function normalizeConditionValue(value) {
-  if (value && typeof value === 'object') {
-    if ('value' in value) {
-      return value.value
-    }
-    if ('Val' in value) {
-      return value.Val
-    }
-  }
-  if (typeof value === 'boolean') {
-    return value ? 1 : 0
-  }
-  if (typeof value === 'string' && value.trim() !== '' && !Number.isNaN(Number(value))) {
-    return Number(value)
   }
   return value
 }

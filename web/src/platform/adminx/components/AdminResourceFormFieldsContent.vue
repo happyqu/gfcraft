@@ -1,168 +1,187 @@
 <template>
   <div class="admin-resource-form-fields-content">
-    <el-form-item
-      v-for="field in fields"
-      :key="field.field"
-      :label="field.type === 'divider' ? '' : field.label"
-      :prop="isSubmitIgnoredField(field) ? undefined : field.field"
-      :class="{ 'is-full': isFullField(field), 'is-json-block': isJsonBlock(field), 'is-divider': field.type === 'divider', 'is-display': field.type === 'display' }"
-    >
-      <el-divider v-if="field.type === 'divider'" :content-position="field.props?.contentPosition || 'left'">
-        {{ field.label }}
-      </el-divider>
-      <template v-else>
-        <div class="admin-field-control-row">
-          <div v-if="field.type === 'display'" class="admin-display-field">
-            <div
-              v-if="field.props?.html"
-              class="admin-display-field__html"
-              v-html="getDisplayContent(field)"
-            />
-            <div v-else class="admin-display-field__text">{{ getDisplayContent(field) }}</div>
-          </div>
-          <AdminImageInput
-            v-else-if="field.type === 'image'"
-            v-model="model[field.field]"
-            :action="getUploadAction(field)"
-            lazy
-            :removable="field.removable"
-            v-bind="getFormFieldProps(field)"
-          />
-          <AdminImagesInput
-            v-else-if="field.type === 'images'"
-            v-model="model[field.field]"
-            :action="getUploadAction(field)"
-            lazy
-            :removable="field.removable"
-            v-bind="getFormFieldProps(field)"
-          />
-          <AdminFileInput
-            v-else-if="field.type === 'file' || field.type === 'files'"
-            v-model="model[field.field]"
-            :action="getUploadAction(field)"
-            :removable="field.removable"
-            v-bind="getFormFieldProps(field)"
-          />
-          <AdminTransferInput
-            v-else-if="field.type === 'transfer'"
-            v-model="model[field.field]"
-            :options="getFieldOptions(field, model, scope)"
-            v-bind="getFormFieldProps(field)"
-          />
-          <AdminAreaCascader
-            v-else-if="isAreaField(field)"
-            :field="field"
-            :model="model"
-            :control-props="getFormFieldProps(field)"
-          />
-          <AdminCascaderInput
-            v-else-if="field.type === 'cascader'"
-            v-model="model[field.field]"
-            :field="field"
-            :options="getFieldOptions(field, model, scope)"
-            :control-props="getFormFieldProps(field)"
-          />
-          <AdminDateRangeInput
-            v-else-if="isDateRangeField(field)"
-            :field="field"
-            :model="model"
-            :picker-props="getFormFieldProps(field)"
-          />
-          <div v-else-if="field.type === 'checkbox'" class="admin-checkbox-field">
-            <div
-              v-if="field.props?.checkAll && getCheckboxOptions(field).length > 1"
-              class="admin-checkbox-toolbar"
-            >
-              <el-checkbox
-                :disabled="getFormFieldProps(field).disabled || !getEnabledCheckboxOptions(field).length"
-                :model-value="isCheckboxAllChecked(field)"
-                :indeterminate="isCheckboxIndeterminate(field)"
-                @change="checked => handleCheckboxCheckAll(field, checked)"
-              >
-                全选
-              </el-checkbox>
-            </div>
-            <el-checkbox-group
-              v-model="model[field.field]"
-              class="admin-checkbox-group"
-              v-bind="getFormFieldProps(field)"
-            >
-              <el-checkbox
-                v-for="option in getCheckboxOptions(field)"
-                :key="String(option.value)"
-                :value="option.value"
-                :disabled="option.disabled"
-              >
-                {{ option.label }}
-              </el-checkbox>
-            </el-checkbox-group>
-          </div>
-          <AdminKeyValueInput
-            v-else-if="field.type === 'key_value'"
-            v-model="model[field.field]"
-            v-bind="getFormFieldProps(field)"
-          />
-          <AdminEmbedsInput
-            v-else-if="field.type === 'embeds'"
-            v-model="model[field.field]"
-            :upload-action="getUploadAction(field)"
-            v-bind="getFormFieldProps(field)"
-          />
-          <AdminListInput
-            v-else-if="field.type === 'list'"
-            v-model="model[field.field]"
-            v-bind="getFormFieldProps(field)"
-          />
-          <AdminTableInput
-            v-else-if="field.type === 'table'"
-            v-model="model[field.field]"
-            :upload-action="getUploadAction(field)"
-            :field-name="field.field"
-            :option-base-url="optionBaseUrl"
-            v-bind="getFormFieldProps(field)"
-          />
-          <AdminHasManyInput
-            v-else-if="field.type === 'has_many'"
-            v-model="model[field.field]"
-            :upload-action="getUploadAction(field)"
-            :field-name="field.field"
-            :parent-model="model"
-            :option-base-url="optionBaseUrl"
-            v-bind="getFormFieldProps(field)"
-          />
-          <AdminHasOneInput
-            v-else-if="field.type === 'has_one'"
-            v-model="model[field.field]"
-            :upload-action="getUploadAction(field)"
-            v-bind="getFormFieldProps(field)"
-          />
-          <component
-            :is="getFormComponent(field)"
-            v-else
-            v-model="model[field.field]"
-            v-bind="getFormFieldProps(field)"
-            :remote-method="getRemoteMethod(field, model, scope)"
-            :loading="isSelectLoading(field, scope)"
-          >
-            <template v-if="isOptionField(field)">
-              <el-option
-                v-for="option in getFieldOptions(field, model, scope)"
-                :key="String(option.value)"
-                :label="option.label"
-                :value="option.value"
-                :disabled="option.disabled"
+    <template v-for="field in fields" :key="field.field">
+      <div v-if="tipLayout?.before.get(field.field)?.length" class="admin-resource-form-inline-tips">
+        <AdminFormTip
+          v-for="tip in tipLayout.before.get(field.field)"
+          :key="tip.renderKey"
+          :tip="tip"
+          :model="model"
+          @close="dismissTip?.(tip.id)"
+        />
+      </div>
+      <el-form-item
+        :label="field.type === 'divider' ? '' : field.label"
+        :prop="isSubmitIgnoredField(field) ? undefined : field.field"
+        :class="{ 'is-full': isFullField(field), 'is-json-block': isJsonBlock(field), 'is-divider': field.type === 'divider', 'is-display': field.type === 'display' }"
+      >
+        <el-divider v-if="field.type === 'divider'" :content-position="field.props?.contentPosition || 'left'">
+          {{ field.label }}
+        </el-divider>
+        <template v-else>
+          <div class="admin-field-control-row">
+            <div v-if="field.type === 'display'" class="admin-display-field">
+              <div
+                v-if="field.props?.html"
+                class="admin-display-field__html"
+                v-html="getDisplayContent(field)"
               />
-            </template>
-          </component>
-        </div>
-        <div v-if="field.help" class="form-field-help">{{ field.help }}</div>
-      </template>
-    </el-form-item>
+              <div v-else class="admin-display-field__text">{{ getDisplayContent(field) }}</div>
+            </div>
+            <AdminImageInput
+              v-else-if="field.type === 'image'"
+              v-model="model[field.field]"
+              :action="getUploadAction(field)"
+              lazy
+              :removable="field.removable"
+              v-bind="getFormFieldProps(field)"
+            />
+            <AdminImagesInput
+              v-else-if="field.type === 'images'"
+              v-model="model[field.field]"
+              :action="getUploadAction(field)"
+              lazy
+              :removable="field.removable"
+              v-bind="getFormFieldProps(field)"
+            />
+            <AdminFileInput
+              v-else-if="field.type === 'file' || field.type === 'files'"
+              v-model="model[field.field]"
+              :action="getUploadAction(field)"
+              :removable="field.removable"
+              v-bind="getFormFieldProps(field)"
+            />
+            <AdminTransferInput
+              v-else-if="field.type === 'transfer'"
+              v-model="model[field.field]"
+              :options="getFieldOptions(field, model, scope)"
+              v-bind="getFormFieldProps(field)"
+            />
+            <AdminAreaCascader
+              v-else-if="isAreaField(field)"
+              :field="field"
+              :model="model"
+              :control-props="getFormFieldProps(field)"
+            />
+            <AdminCascaderInput
+              v-else-if="field.type === 'cascader'"
+              v-model="model[field.field]"
+              :field="field"
+              :options="getFieldOptions(field, model, scope)"
+              :control-props="getFormFieldProps(field)"
+            />
+            <AdminDateRangeInput
+              v-else-if="isDateRangeField(field)"
+              :field="field"
+              :model="model"
+              :picker-props="getFormFieldProps(field)"
+            />
+            <div v-else-if="field.type === 'checkbox'" class="admin-checkbox-field">
+              <div
+                v-if="field.props?.checkAll && getCheckboxOptions(field).length > 1"
+                class="admin-checkbox-toolbar"
+              >
+                <el-checkbox
+                  :disabled="getFormFieldProps(field).disabled || !getEnabledCheckboxOptions(field).length"
+                  :model-value="isCheckboxAllChecked(field)"
+                  :indeterminate="isCheckboxIndeterminate(field)"
+                  @change="checked => handleCheckboxCheckAll(field, checked)"
+                >
+                  全选
+                </el-checkbox>
+              </div>
+              <el-checkbox-group
+                v-model="model[field.field]"
+                class="admin-checkbox-group"
+                v-bind="getFormFieldProps(field)"
+              >
+                <el-checkbox
+                  v-for="option in getCheckboxOptions(field)"
+                  :key="String(option.value)"
+                  :value="option.value"
+                  :disabled="option.disabled"
+                >
+                  {{ option.label }}
+                </el-checkbox>
+              </el-checkbox-group>
+            </div>
+            <AdminKeyValueInput
+              v-else-if="field.type === 'key_value'"
+              v-model="model[field.field]"
+              v-bind="getFormFieldProps(field)"
+            />
+            <AdminEmbedsInput
+              v-else-if="field.type === 'embeds'"
+              v-model="model[field.field]"
+              :upload-action="getUploadAction(field)"
+              v-bind="getFormFieldProps(field)"
+            />
+            <AdminListInput
+              v-else-if="field.type === 'list'"
+              v-model="model[field.field]"
+              v-bind="getFormFieldProps(field)"
+            />
+            <AdminTableInput
+              v-else-if="field.type === 'table'"
+              v-model="model[field.field]"
+              :upload-action="getUploadAction(field)"
+              :field-name="field.field"
+              :option-base-url="optionBaseUrl"
+              v-bind="getFormFieldProps(field)"
+            />
+            <AdminHasManyInput
+              v-else-if="field.type === 'has_many'"
+              v-model="model[field.field]"
+              :upload-action="getUploadAction(field)"
+              :field-name="field.field"
+              :parent-model="model"
+              :option-base-url="optionBaseUrl"
+              v-bind="getFormFieldProps(field)"
+            />
+            <AdminHasOneInput
+              v-else-if="field.type === 'has_one'"
+              v-model="model[field.field]"
+              :upload-action="getUploadAction(field)"
+              v-bind="getFormFieldProps(field)"
+            />
+            <component
+              :is="getFormComponent(field)"
+              v-else
+              v-model="model[field.field]"
+              v-bind="getFormFieldProps(field)"
+              :remote-method="getRemoteMethod(field, model, scope)"
+              :loading="isSelectLoading(field, scope)"
+            >
+              <template v-if="isOptionField(field)">
+                <el-option
+                  v-for="option in getFieldOptions(field, model, scope)"
+                  :key="String(option.value)"
+                  :label="option.label"
+                  :value="option.value"
+                  :disabled="option.disabled"
+                />
+              </template>
+            </component>
+          </div>
+          <div v-if="field.help" class="form-field-help">{{ field.help }}</div>
+        </template>
+      </el-form-item>
+      <div v-if="tipLayout?.after.get(field.field)?.length" class="admin-resource-form-inline-tips">
+        <AdminFormTip
+          v-for="tip in tipLayout.after.get(field.field)"
+          :key="tip.renderKey"
+          :tip="tip"
+          :model="model"
+          @close="dismissTip?.(tip.id)"
+        />
+      </div>
+    </template>
   </div>
 </template>
 
 <script setup>
 import { defineAsyncComponent } from 'vue'
+import AdminFormTip from './AdminFormTip.vue'
 import AdminCascaderInput from './AdminCascaderInput.vue'
 import AdminDateRangeInput from './AdminDateRangeInput.vue'
 import AdminFileInput from './AdminFileInput.vue'
@@ -193,6 +212,8 @@ const props = defineProps({
     type: String,
     default: 'form'
   },
+  tipLayout: Object,
+  dismissTip: Function,
   getUploadAction: Function,
   getFormFieldProps: Function,
   getFormComponent: Function,
@@ -269,6 +290,19 @@ const handleCheckboxCheckAll = (field, checked) => {
 @border-light: #f0f0f0;
 @text-title: rgba(0, 0, 0, .88);
 @text-label: rgba(0, 0, 0, .55);
+
+.admin-resource-form-inline-tips {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 18px;
+  min-width: 0;
+
+  &:empty {
+    display: none;
+  }
+}
 
 .admin-resource-form-fields-content {
   display: contents;

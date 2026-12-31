@@ -239,6 +239,8 @@ form.Tip("转出后当前会员可能自动注销。").
 	VisibleWhen("operation", "=", "transfer_out")
 ```
 
+默认提示位于表单顶部；`.Before("field")`、`.After("field")` 可将提示插入指定字段前后，跟随字段所在列、标签页或步骤；目标字段不可见时提示也不显示。占位符支持下划线字段名、camelCase 和嵌套路径（如 `{{profile.mobile}}`、`{{rows.0.name}}`），数组以顿号连接。多个 `VisibleWhen` 条件为 AND；`in` / `notIn` 用于单值集合匹配，`has` 用于多选包含判断。缺失字段或未知运算符不匹配。手动关闭仅对当前表单会话有效。
+
 `.Type(...)` 可使用 `adminx.TipType.Info`、`Success`、`Warning`、`Error`；`.Closable()` 和 `.ShowIcon()` 可按需开启。
 
 ### 复合字段

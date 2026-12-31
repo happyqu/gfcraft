@@ -3,6 +3,7 @@ package schema
 import (
 	"context"
 	"slices"
+	"strconv"
 
 	"github.com/gogf/gf/v2/frame/g"
 
@@ -190,7 +191,7 @@ func buildFormSchema(form *pageconfig.Form) FormSchema {
 		})
 	}
 	tips := make([]FormTipSchema, 0, len(form.Tips))
-	for _, tip := range form.Tips {
+	for index, tip := range form.Tips {
 		if tip == nil {
 			continue
 		}
@@ -199,6 +200,9 @@ func buildFormSchema(form *pageconfig.Form) FormSchema {
 			tipType = pageconfig.TipTypeInfo
 		}
 		tips = append(tips, FormTipSchema{
+			ID:          "tip-" + strconv.Itoa(index),
+			Position:    tip.PositionValue,
+			Field:       pageconfig.ClientFieldName(tip.FieldValue),
 			Type:        tipType,
 			Title:       tip.TitleValue,
 			Content:     tip.ContentValue,
@@ -596,5 +600,17 @@ func authorizedFormSchema(ctx context.Context, form *pageconfig.Form, schema For
 		fields = append(fields, item)
 	}
 	schema.Fields = fields
+	allowed := make(map[string]bool, len(fields))
+	for _, field := range fields {
+		allowed[field.Field] = true
+	}
+	tips := schema.Tips[:0]
+	for _, tip := range schema.Tips {
+		if tip.Position != "" && !allowed[tip.Field] {
+			continue
+		}
+		tips = append(tips, tip)
+	}
+	schema.Tips = tips
 	return schema
 }
