@@ -185,7 +185,7 @@ func TestInlineTransactionalPipeline(t *testing.T) {
 			})
 			req := &InlineUpdateInput{ID: 1, Field: "name", Value: "changed", Locks: map[string]any{"status": 1}}
 			if scenario == "success" {
-				req.Locks["updatedAt"] = "2025-01-01 00:00:00"
+				req.Locks["updated_at"] = "2025-01-01 00:00:00"
 			}
 			if scenario == "required" {
 				req.Value = ""
@@ -213,7 +213,7 @@ func TestInlineTransactionalPipeline(t *testing.T) {
 				if result.Message != "hook saved" || result.RefreshGrid == nil || *result.RefreshGrid {
 					t.Fatalf("hook response lost: %#v", result)
 				}
-				if scenario == "success" && (writtenToken == "" || result.Locks["updatedAt"] != writtenToken || len(result.Locks) != 1) {
+				if scenario == "success" && (writtenToken == "" || result.Locks["updated_at"] != writtenToken || len(result.Locks) != 1) {
 					t.Fatalf("written token %q, returned locks %v", writtenToken, result.Locks)
 				}
 			} else {

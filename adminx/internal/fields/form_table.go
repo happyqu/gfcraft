@@ -125,6 +125,7 @@ type TableColumn struct {
 }
 
 func newTableColumn(name, columnType string, label ...string) *TableColumn {
+	RequireFieldName(name)
 	column := &TableColumn{
 		Name:  name,
 		Label: name,

@@ -26,7 +26,7 @@ func TestCascaderSchemasPreserveTreesAndModes(t *testing.T) {
 	form.Area("province", "city", "district", "地区")
 	schema := schemaadmin.BuildFormSchema(form)
 	field := schema.Fields[0]
-	if field.Type != pageconfig.FormFieldCascader || field.Field != "categoryId" || !field.Required || field.Default != 0 || field.Placeholder != "请选择分类" || field.Props["checkStrictly"] != true || field.Props["filterable"] != true || field.Props["showAllLevels"] != false {
+	if field.Type != pageconfig.FormFieldCascader || field.Field != "category_id" || !field.Required || field.Default != 0 || field.Placeholder != "请选择分类" || field.Props["checkStrictly"] != true || field.Props["filterable"] != true || field.Props["showAllLevels"] != false {
 		t.Fatalf("cascader field=%#v", field)
 	}
 	if !reflect.DeepEqual(field.Options, options) || schema.Fields[1].Props["multiple"] != true || schema.Fields[2].Props["area"] != true {
@@ -45,7 +45,7 @@ func TestAreaReadsAndWritesThreeDeclaredColumns(t *testing.T) {
 	form := pageconfig.NewForm()
 	form.Area("province_code", "city_code", "district_code", "省市区").Required()
 	page := &areaRuntimePage{form: form}
-	data := map[string]any{"provinceCode": "11", "cityCode": "1101", "districtCode": "110101", "forged": "ignored"}
+	data := map[string]any{"province_code": "11", "city_code": "1101", "district_code": "110101", "forged": "ignored"}
 	if err := validateFormFields(ctx, page, form, data, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -58,10 +58,10 @@ func TestAreaReadsAndWritesThreeDeclaredColumns(t *testing.T) {
 		t.Fatalf("area writes=%#v", clean)
 	}
 	row := normalizeRecord(page, gdb.Record{"province_code": gvar.New("11"), "city_code": gvar.New("1101"), "district_code": gvar.New("110101")})
-	if row["provinceCode"] != "11" || row["cityCode"] != "1101" || row["districtCode"] != "110101" {
+	if row["province_code"] != "11" || row["city_code"] != "1101" || row["district_code"] != "110101" {
 		t.Fatalf("area read=%#v", row)
 	}
-	delete(data, "districtCode")
+	delete(data, "district_code")
 	if err := validateFormFields(ctx, page, form, data, 0); err == nil {
 		t.Fatal("required district was not checked")
 	}
@@ -70,7 +70,7 @@ func TestAreaReadsAndWritesThreeDeclaredColumns(t *testing.T) {
 	for key := range data {
 		data[key] = ""
 	}
-	data["districtCode"] = ""
+	data["district_code"] = ""
 	clean, err = allowedFormData(ctx, page, data)
 	if err != nil || len(clean) != 3 || clean["city_code"] != "" || clean["district_code"] != "" {
 		t.Fatalf("clear area=%#v, %v", clean, err)
@@ -78,7 +78,7 @@ func TestAreaReadsAndWritesThreeDeclaredColumns(t *testing.T) {
 
 	form.Fields[0].Disabled = true
 	stripped := clientFormData(form, data)
-	if _, ok := stripped["cityCode"]; ok {
+	if _, ok := stripped["city_code"]; ok {
 		t.Fatalf("disabled area input=%#v", stripped)
 	}
 	clean, err = allowedFormData(ctx, page, data)
@@ -97,7 +97,7 @@ func TestSpecialRegionAreaInputUsesThreeColumns(t *testing.T) {
 		{"澳门特别行政区", "花地瑪堂區"},
 	} {
 		t.Run(test.province, func(t *testing.T) {
-			input := map[string]any{"provinceName": test.province, "cityName": test.province, "districtName": test.district}
+			input := map[string]any{"province_name": test.province, "city_name": test.province, "district_name": test.district}
 			data := clientFormData(form, input)
 			if err := validateFormFields(ctx, page, form, map[string]any(data), 0); err != nil {
 				t.Fatal(err)
@@ -110,7 +110,7 @@ func TestSpecialRegionAreaInputUsesThreeColumns(t *testing.T) {
 			if !reflect.DeepEqual(clean, want) {
 				t.Fatalf("area=%#v", clean)
 			}
-			if input["cityName"] != test.province || input["districtName"] != test.district {
+			if input["city_name"] != test.province || input["district_name"] != test.district {
 				t.Fatal("input was mutated")
 			}
 			// Canonical database-column input stays canonical on another submission.
@@ -122,10 +122,10 @@ func TestSpecialRegionAreaInputUsesThreeColumns(t *testing.T) {
 		})
 	}
 	for _, data := range []map[string]any{
-		{"provinceName": "香港特别行政区", "cityName": "中西區", "districtName": ""},
-		{"provinceName": "香港特别行政区", "cityName": "香港特别行政区", "districtName": ""},
-		{"provinceName": "北京市", "cityName": "市辖区", "districtName": ""},
-		{"provinceName": "澳门特别行政区", "cityName": "", "districtName": ""},
+		{"province_name": "香港特别行政区", "city_name": "中西區", "district_name": ""},
+		{"province_name": "香港特别行政区", "city_name": "香港特别行政区", "district_name": ""},
+		{"province_name": "北京市", "city_name": "市辖区", "district_name": ""},
+		{"province_name": "澳门特别行政区", "city_name": "", "district_name": ""},
 	} {
 		if err := validateFormFields(ctx, page, form, map[string]any(clientFormData(form, data)), 0); err == nil {
 			t.Fatalf("incomplete area accepted: %#v", data)

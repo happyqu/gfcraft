@@ -37,7 +37,7 @@ func (p *UserPage) Grid() *adminx.Grid {
 	// 标签显示中文，编辑开关仍从原始字段读取 0/1。
 	grid.Column("frozen_label", "登录冻结").
 		DisplayValue(func(_ any, row adminx.Row) any {
-			return map[string]string{"0": "正常", "1": "已冻结"}[gconv.String(row["isFrozen"])]
+			return map[string]string{"0": "正常", "1": "已冻结"}[gconv.String(row["is_frozen"])]
 		}).
 		Label(map[string]string{"正常": adminx.TagType.Primary, "已冻结": adminx.TagType.Danger}).Width(100)
 	grid.Column("status_label", "状态").
@@ -85,11 +85,11 @@ func (p *UserPage) Query() *adminx.Query {
 			"sys_user.email",
 			"sys_user.phone",
 			"sys_user.status",
-			"sys_user.is_frozen",
+			"sys_user.isFrozen",
 			"sys_user.login_failures",
 			"sys_user.created_at",
 			"sys_user.updated_at",
-			"sys_user.password_changed_at",
+			"sys_user.passwordChangedAt",
 			"(SELECT GROUP_CONCAT(ur.role_id ORDER BY ur.role_id) FROM sys_user_role ur WHERE ur.user_id = sys_user.id AND ur.deleted_at IS NULL) AS role_ids",
 			"(SELECT GROUP_CONCAT(r.name ORDER BY ur.role_id SEPARATOR ', ') FROM sys_user_role ur INNER JOIN sys_role r ON r.id = ur.role_id WHERE ur.user_id = sys_user.id AND ur.deleted_at IS NULL AND r.deleted_at IS NULL) AS role_names",
 		).
@@ -159,7 +159,7 @@ func userCreateForm(passwordPolicy password.Policy) *adminx.Form {
 	form.Email(cols.Email, "邮箱").
 		Regex(`^$|^[^@\s]+@[^@\s]+\.[^@\s]+$`, "邮箱格式不正确")
 	form.Text(cols.Phone, "电话")
-	form.Select("roleIds", "角色").
+	form.Select("role_ids", "角色").
 		From(dao.SysRole.Table(), roleCols.Id, roleCols.Name).
 		Multiple()
 	form.Switch(cols.Status, "注销").ActiveValue(0).InactiveValue(1).Default(1)
@@ -176,7 +176,7 @@ func userEditForm() *adminx.Form {
 	form.Email(cols.Email, "邮箱").
 		Regex(`^$|^[^@\s]+@[^@\s]+\.[^@\s]+$`, "邮箱格式不正确")
 	form.Text(cols.Phone, "电话")
-	form.Select("roleIds", "角色").
+	form.Select("role_ids", "角色").
 		From(dao.SysRole.Table(), roleCols.Id, roleCols.Name).
 		Multiple()
 	form.Datetime(cols.PasswordChangedAt, "密码修改时间").
@@ -189,10 +189,10 @@ func userEditForm() *adminx.Form {
 
 func userPasswordForm(passwordPolicy password.Policy) *adminx.Form {
 	form := adminx.NewForm()
-	addUserPasswordField(form, "newPassword", "新密码", passwordPolicy)
-	form.Password("confirmPassword", "确认密码").Required()
+	addUserPasswordField(form, "new_password", "新密码", passwordPolicy)
+	form.Password("confirm_password", "确认密码").Required()
 	form.Validator(func(ctx context.Context, data adminx.FormData) error {
-		if data.String("newPassword") != data.String("confirmPassword") {
+		if data.String("new_password") != data.String("confirm_password") {
 			return exception.Error("两次输入的密码不一致")
 		}
 		return nil
@@ -220,7 +220,7 @@ func userCreateAction(ctx context.Context, req *adminx.ActionRequest) (*adminx.A
 		Email:    gconv.String(req.Payload["email"]),
 		Phone:    gconv.String(req.Payload["phone"]),
 		Status:   status,
-		RoleIds:  parseIDList(req.Payload["roleIds"]),
+		RoleIds:  parseIDList(req.Payload["role_ids"]),
 	}); err != nil {
 		return nil, err
 	}
@@ -229,7 +229,7 @@ func userCreateAction(ctx context.Context, req *adminx.ActionRequest) (*adminx.A
 
 func userEditAction(ctx context.Context, req *adminx.ActionRequest) (*adminx.ActionResult, error) {
 	var isFrozen *int
-	if value, ok := req.Payload["isFrozen"]; ok {
+	if value, ok := req.Payload["is_frozen"]; ok {
 		raw := gconv.String(value)
 		if raw != "0" && raw != "1" {
 			return nil, exception.Error("登录冻结状态无效")
@@ -238,7 +238,7 @@ func userEditAction(ctx context.Context, req *adminx.ActionRequest) (*adminx.Act
 		isFrozen = &frozen
 	}
 	var passwordChangedAt *string
-	if value, ok := req.Payload["passwordChangedAt"]; ok {
+	if value, ok := req.Payload["password_changed_at"]; ok {
 		raw := gconv.String(value)
 		passwordChangedAt = &raw
 	}
@@ -251,7 +251,7 @@ func userEditAction(ctx context.Context, req *adminx.ActionRequest) (*adminx.Act
 		Email:             gconv.String(req.Payload["email"]),
 		Phone:             gconv.String(req.Payload["phone"]),
 		Status:            gconv.Int(req.Payload["status"]),
-		RoleIds:           parseIDList(req.Payload["roleIds"]),
+		RoleIds:           parseIDList(req.Payload["role_ids"]),
 	}); err != nil {
 		return nil, err
 	}
@@ -261,7 +261,7 @@ func userEditAction(ctx context.Context, req *adminx.ActionRequest) (*adminx.Act
 func userChangePasswordAction(ctx context.Context, req *adminx.ActionRequest) (*adminx.ActionResult, error) {
 	if _, err := adminUser.ChangePassword(ctx, &v1.UserChangePasswordReq{
 		Id:          req.ID,
-		NewPassword: gconv.String(req.Payload["newPassword"]),
+		NewPassword: gconv.String(req.Payload["new_password"]),
 	}); err != nil {
 		return nil, err
 	}

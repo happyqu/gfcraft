@@ -71,13 +71,13 @@ try {
   await alert('Member: 00456 / 139 / editor / 0').waitFor({state:'visible'})
 
   await page.evaluate(()=>window.setTipLayout({type:'default',columnGroups:[
-    {span:12,fields:['mode','memberPin']},{span:12,fields:['detail','status']}
+    {span:12,fields:['mode','member_pin']},{span:12,fields:['detail','status']}
   ]}))
   await page.locator('.admin-resource-form-column').nth(1).waitFor({state:'visible'})
   await checkOrder()
   assert.equal(await page.locator('.admin-resource-form-column').nth(1).locator('.el-alert').count(),2)
 
-  const groups=[{key:'basic',title:'Basic',fields:['mode','memberPin']},{key:'more',title:'More',fields:['detail','status']}]
+  const groups=[{key:'basic',title:'Basic',fields:['mode','member_pin']},{key:'more',title:'More',fields:['detail','status']}]
   await page.evaluate(groups=>window.setTipLayout({type:'tabs',groups}),groups)
   await page.getByRole('tab',{name:'More'}).click()
   await checkOrder()
@@ -94,7 +94,7 @@ try {
   await checkOrder()
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true)
   const payload=await page.evaluate(()=>window.tipPayload())
-  assert.deepEqual(Object.keys(payload).sort(),['detail','memberPin','mode','status'])
+  assert.deepEqual(Object.keys(payload).sort(),['detail','member_pin','mode','status'])
   assert.deepEqual(errors,[])
   console.log('PASS: Form Tip identity, dismissal, interpolation, conditions, placement, layouts and mobile')
 } finally {

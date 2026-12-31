@@ -34,7 +34,7 @@ func TestProtectedFormInput(t *testing.T) {
 	form.Text("name").Readonly().Required()
 	form.Text("cron").Required()
 	p := &runtimeTestPage{form: form}
-	input := map[string]any{"id": 999, "taskCode": "forged", "task_code": "forged", "name": "forged", "cron": "valid"}
+	input := map[string]any{"id": 999, "task_code": "forged", "name": "forged", "cron": "valid"}
 	data := clientFormData(form, input)
 	if !reflect.DeepEqual(data, pageconfig.FormData{"cron": "valid"}) {
 		t.Fatalf("client data = %#v", data)
@@ -55,8 +55,8 @@ func TestReadonlyOptimisticLockTokenIsRetainedForPredicate(t *testing.T) {
 	form := pageconfig.NewForm()
 	form.Hidden("updated_at").OptimisticLock()
 	form.Fields[0].Readonly = true
-	data := clientFormData(form, map[string]any{"updatedAt": "2026-10-14 10:00:00"})
-	if data["updatedAt"] != "2026-10-14 10:00:00" {
+	data := clientFormData(form, map[string]any{"updated_at": "2026-10-14 10:00:00"})
+	if data["updated_at"] != "2026-10-14 10:00:00" {
 		t.Fatal("readonly optimistic lock token must remain available for the WHERE predicate")
 	}
 	allowed, err := allowedFormData(context.Background(), &runtimeTestPage{form: form}, map[string]any(data))

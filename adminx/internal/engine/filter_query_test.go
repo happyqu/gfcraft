@@ -43,23 +43,23 @@ func TestFilterPredicatesBuildBoundSQL(t *testing.T) {
 		{"less equal", func(f *pageconfig.Filter) { f.Number("price").Lte() }, map[string]any{"price": 12}, []string{"<="}, []any{12}, false},
 		{"suffix", func(f *pageconfig.Filter) { f.Text("name").EndsWith() }, map[string]any{"name": "tail"}, []string{"LIKE"}, []any{"%tail"}, false},
 		{"not in", func(f *pageconfig.Filter) { f.Select("status").NotIn() }, map[string]any{"status": []int{0, 2}}, []string{"NOT IN"}, []any{0, 2}, false},
-		{"cascader single", func(f *pageconfig.Filter) { f.Cascader("category_id") }, map[string]any{"categoryId": 0}, []string{"="}, []any{0}, false},
-		{"cascader multiple", func(f *pageconfig.Filter) { f.Cascader("category_id").Multiple() }, map[string]any{"categoryId": []int{0, 2}}, []string{"IN"}, []any{0, 2}, false},
-		{"cascader back to single", func(f *pageconfig.Filter) { f.Cascader("category_id").Multiple().Multiple(false) }, map[string]any{"categoryId": 2}, []string{"="}, []any{2}, false},
-		{"cascader rejects paths", func(f *pageconfig.Filter) { f.Cascader("category_id").Multiple() }, map[string]any{"categoryId": []any{[]int{1, 2}}}, nil, nil, true},
+		{"cascader single", func(f *pageconfig.Filter) { f.Cascader("category_id") }, map[string]any{"category_id": 0}, []string{"="}, []any{0}, false},
+		{"cascader multiple", func(f *pageconfig.Filter) { f.Cascader("category_id").Multiple() }, map[string]any{"category_id": []int{0, 2}}, []string{"IN"}, []any{0, 2}, false},
+		{"cascader back to single", func(f *pageconfig.Filter) { f.Cascader("category_id").Multiple().Multiple(false) }, map[string]any{"category_id": 2}, []string{"="}, []any{2}, false},
+		{"cascader rejects paths", func(f *pageconfig.Filter) { f.Cascader("category_id").Multiple() }, map[string]any{"category_id": []any{[]int{1, 2}}}, nil, nil, true},
 		{"numeric range", func(f *pageconfig.Filter) { f.Number("price").Between() }, map[string]any{"price_start": 0, "price_end": 12}, []string{">=", "<="}, []any{0, 12}, false},
 		{"upper bound", func(f *pageconfig.Filter) { f.Number("price").Between().RangeParams("min", "max") }, map[string]any{"max": 0}, []string{"<="}, []any{0}, false},
 		{"lower bound", func(f *pageconfig.Filter) { f.Number("price").Between() }, map[string]any{"price": []any{0, nil}}, []string{">="}, []any{0}, false},
-		{"date equality", func(f *pageconfig.Filter) { f.Date("created_at") }, map[string]any{"createdAt": "2026-11-03"}, []string{">=", "<"}, []any{"2026-11-03", "2026-11-04"}, false},
-		{"date exclusion", func(f *pageconfig.Filter) { f.Date("created_at").NotEqual() }, map[string]any{"createdAt": "2026-11-03"}, []string{"OR", "<", ">="}, []any{"2026-11-03", "2026-11-04"}, false},
+		{"date equality", func(f *pageconfig.Filter) { f.Date("created_at") }, map[string]any{"created_at": "2026-11-03"}, []string{">=", "<"}, []any{"2026-11-03", "2026-11-04"}, false},
+		{"date exclusion", func(f *pageconfig.Filter) { f.Date("created_at").NotEqual() }, map[string]any{"created_at": "2026-11-03"}, []string{"OR", "<", ">="}, []any{"2026-11-03", "2026-11-04"}, false},
 		{"inclusive date range", func(f *pageconfig.Filter) { f.DateRange("created_at") }, map[string]any{"created_at_start": "2026-10-31", "created_at_end": "2026-11-03"}, []string{">=", "<"}, []any{"2026-10-31", "2026-11-04"}, false},
 		{"datetime range", func(f *pageconfig.Filter) { f.DatetimeRange("created_at") }, map[string]any{"created_at_end": "2026-11-03 18:00:00"}, []string{"<="}, []any{"2026-11-03 18:00:00"}, false},
-		{"time equality", func(f *pageconfig.Filter) { f.Time("open_at").Format("HH:mm") }, map[string]any{"openAt": "00:00:00"}, []string{"="}, []any{"00:00:00"}, false},
+		{"time equality", func(f *pageconfig.Filter) { f.Time("open_at").Format("HH:mm") }, map[string]any{"open_at": "00:00:00"}, []string{"="}, []any{"00:00:00"}, false},
 		{"time range", func(f *pageconfig.Filter) { f.TimeRange("open_at") }, map[string]any{"open_at_start": "08:30:00", "open_at_end": "18:00:00"}, []string{">=", "<="}, []any{"08:30:00", "18:00:00"}, false},
 		{"time upper bound", func(f *pageconfig.Filter) { f.Time("open_at").Between().RangeParams("start", "end") }, map[string]any{"end": "09:00:00"}, []string{"<="}, []any{"09:00:00"}, false},
-		{"invalid time", func(f *pageconfig.Filter) { f.Time("open_at") }, map[string]any{"openAt": "24:00:00"}, nil, nil, true},
+		{"invalid time", func(f *pageconfig.Filter) { f.Time("open_at") }, map[string]any{"open_at": "24:00:00"}, nil, nil, true},
 		{"reverse time range", func(f *pageconfig.Filter) { f.TimeRange("open_at") }, map[string]any{"open_at_start": "22:00:00", "open_at_end": "02:00:00"}, nil, nil, true},
-		{"invalid calendar day", func(f *pageconfig.Filter) { f.Date("created_at") }, map[string]any{"createdAt": "2026-02-30"}, nil, nil, true},
+		{"invalid calendar day", func(f *pageconfig.Filter) { f.Date("created_at") }, map[string]any{"created_at": "2026-02-30"}, nil, nil, true},
 		{"reverse numeric range", func(f *pageconfig.Filter) { f.Number("price").Between() }, map[string]any{"price_start": 10, "price_end": 0}, nil, nil, true},
 		{"reverse date range", func(f *pageconfig.Filter) { f.DateRange("created_at") }, map[string]any{"created_at_start": "2026-11-04", "created_at_end": "2026-11-03"}, nil, nil, true},
 		{"invalid number", func(f *pageconfig.Filter) { f.Number("price").Gte() }, map[string]any{"price": "NaN"}, nil, nil, true},
@@ -148,7 +148,7 @@ func TestQuickSearchAndScopePreserveOuterConditions(t *testing.T) {
 
 func TestFilterSchemaControlsAndDefaults(t *testing.T) {
 	f := pageconfig.NewFilter().Expand().Columns(2)
-	f.Number("price").Between().RangeParams("minPrice", "maxPrice").Default([]int{0, 10}).Placeholder("金额").Help("单位：分")
+	f.Number("price").Between().RangeParams("min_price", "max_price").Default([]int{0, 10}).Placeholder("金额").Help("单位：分")
 	f.Datetime("created_at").Between()
 	f.Radio("status").Options(pageconfig.OptionItems(0, "禁用", 1, "启用")).Default(0)
 	f.Checkbox("kind").Options(pageconfig.OptionItems(1, "A", 2, "B"))

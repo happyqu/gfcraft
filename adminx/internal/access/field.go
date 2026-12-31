@@ -88,7 +88,7 @@ func GridColumnAllowed(ctx context.Context, restricted []pageconfig.Field, colum
 	}
 	for _, rule := range restricted {
 		if !strings.EqualFold(pageconfig.FieldColumn(rule), pageconfig.FieldColumn(field)) &&
-			pageconfig.ClientFieldName(rule.Name) != pageconfig.ClientFieldName(field.Name) {
+			rule.Name != field.Name {
 			continue
 		}
 		if !CanView(ctx, rule) || (write && !CanWrite(ctx, rule)) {
@@ -121,20 +121,11 @@ func PagePermissionFields(page pageconfig.Page) []pageconfig.Field {
 // QueryFieldVisible 判断查询字段是否允许客户端指定。
 func QueryFieldVisible(ctx context.Context, fields []pageconfig.Field, name string) bool {
 	for _, field := range fields {
-		if pageconfig.FieldMatches(field, name) && !CanView(ctx, field) {
+		if (pageconfig.FieldMatches(field, name) || pageconfig.FieldColumn(field) == name || (field.Alias != "" && field.Alias == name)) && !CanView(ctx, field) {
 			return false
 		}
 	}
 	return true
-}
-
-func inputFieldValue(field *pageconfig.FormField, data map[string]any) (any, bool) {
-	for _, key := range []string{pageconfig.ClientFieldName(field.Name), field.Name, pageconfig.FieldColumn(field.Field)} {
-		if value, ok := data[key]; ok {
-			return value, true
-		}
-	}
-	return nil, false
 }
 
 // CheckFormFieldInput 拒绝客户端提交无权修改的字段。
@@ -150,20 +141,13 @@ func CheckFormFieldInput(ctx context.Context, form *pageconfig.Form, input map[s
 		}
 		for _, candidate := range candidates {
 			if pageconfig.FieldColumn(candidate.Field) == pageconfig.FieldColumn(field) {
-				if _, exists := inputFieldValue(candidate, input); exists {
+				if _, exists := input[candidate.Name]; exists {
 					return FieldForbidden()
 				}
 			}
 		}
-		for _, key := range []string{field.Name, pageconfig.FieldColumn(field), field.Alias} {
-			if key == "" {
-				continue
-			}
-			_, raw := input[key]
-			_, client := input[pageconfig.ClientFieldName(key)]
-			if raw || client {
-				return FieldForbidden()
-			}
+		if _, exists := input[field.Name]; exists {
+			return FieldForbidden()
 		}
 	}
 	return nil
@@ -180,7 +164,7 @@ func inlineFormField(form *pageconfig.Form, column *pageconfig.GridColumn) *page
 		}
 		if field.Disabled || field.Readonly || field.OptimisticLockValue || pageconfig.IsDisplayOnlyField(field.Field) ||
 			pageconfig.IsRelationalField(field.Field) || pageconfig.FieldColumn(field.Field) == "id" ||
-			ignored[field.Name] || ignored[pageconfig.ClientFieldName(field.Name)] || ignored[pageconfig.FieldColumn(field.Field)] {
+			ignored[field.Name] {
 			return nil
 		}
 		return field
@@ -207,9 +191,9 @@ func FormResponseFields(ctx context.Context, form *pageconfig.Form) map[string]b
 		if !CanView(ctx, field.Field) {
 			continue
 		}
-		fields[pageconfig.ClientFieldName(field.Name)] = true
+		fields[field.Name] = true
 		for _, name := range pageconfig.MappedFormTargets(field) {
-			fields[pageconfig.ClientFieldName(name)] = true
+			fields[name] = true
 		}
 	}
 	return fields
@@ -219,7 +203,7 @@ func FormResponseFields(ctx context.Context, form *pageconfig.Form) map[string]b
 func ProjectFields(row map[string]any, allowed map[string]bool) map[string]any {
 	projected := make(map[string]any, len(allowed))
 	for name, value := range row {
-		if allowed[pageconfig.ClientFieldName(name)] {
+		if allowed[name] {
 			projected[name] = value
 		}
 	}

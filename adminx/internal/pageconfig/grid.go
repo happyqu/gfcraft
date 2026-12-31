@@ -525,7 +525,7 @@ func (c *GridColumn) Resolve(handler RowResolverFunc) *GridColumn {
 func (c *GridColumn) Display(handler func(value any, row Row) string) *GridColumn {
 	c.setProp("html", true)
 	c.Resolver = func(ctx context.Context, row Row) (any, error) {
-		return handler(row[clientFieldName(c.Name)], row), nil
+		return handler(row[c.Name], row), nil
 	}
 	return c
 }
@@ -533,7 +533,7 @@ func (c *GridColumn) Display(handler func(value any, row Row) string) *GridColum
 func (c *GridColumn) DisplayValue(handler func(value any, row Row) any) *GridColumn {
 	delete(c.Props, "html")
 	c.Resolver = func(ctx context.Context, row Row) (any, error) {
-		return handler(row[clientFieldName(c.Name)], row), nil
+		return handler(row[c.Name], row), nil
 	}
 	return c
 }

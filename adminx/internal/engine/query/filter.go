@@ -59,7 +59,7 @@ func ApplyFilters(ctx context.Context, model *gdb.Model, page pageconfig.Page, f
 		return model, nil
 	}
 	for _, field := range filter.Fields {
-		value := req.Filters[pageconfig.ClientFieldName(field.Name)]
+		value := req.Filters[field.Name]
 		if field.Operator == pageconfig.FilterBetween {
 			start, end, rangeErr := filterRangeValues(field, req)
 			if rangeErr != nil {
@@ -183,7 +183,7 @@ func filterRangeValues(field *pageconfig.FilterField, req *dto.ListInput) (any, 
 		params = pageconfig.DefaultRangeParams(field.Name)
 	}
 	start, end := req.Filters[gconv.String(params["start"])], req.Filters[gconv.String(params["end"])]
-	if pair, ok := req.Filters[pageconfig.ClientFieldName(field.Name)]; ok && !pageconfig.IsEmptyValue(pair) && start == nil && end == nil {
+	if pair, ok := req.Filters[field.Name]; ok && !pageconfig.IsEmptyValue(pair) && start == nil && end == nil {
 		values := reflect.ValueOf(pair)
 		if (values.Kind() != reflect.Array && values.Kind() != reflect.Slice) || values.Len() != 2 {
 			return nil, nil, exception.Errorf("%s的范围必须包含起始值和结束值", field.Label)
@@ -392,7 +392,7 @@ func CheckFilterPermissions(ctx context.Context, filter *pageconfig.Filter, req 
 		if access.CanView(ctx, field.Field) {
 			continue
 		}
-		keys := []string{field.Name, pageconfig.ClientFieldName(field.Name)}
+		keys := []string{field.Name}
 		if field.Operator == pageconfig.FilterBetween {
 			params, ok := field.Props["rangeParams"].(map[string]any)
 			if !ok {

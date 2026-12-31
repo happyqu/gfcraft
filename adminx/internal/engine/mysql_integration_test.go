@@ -166,7 +166,7 @@ func TestMySQLCRUDGroupsAndRollback(t *testing.T) {
 	p := fixturePage(writeDB)
 	ctx := context.Background()
 	mustExec(t, otherDB, "INSERT INTO parents(id,name) VALUES(1,'other-database')")
-	req := CreateInput{"name": "parent", "tenantId": 2, "profile": map[string]any{"name": "profile", "tenant_id": 2}, "items": []any{map[string]any{"name": "item", "tenant_id": 2}}}
+	req := CreateInput{"name": "parent", "tenant_id": 2, "profile": map[string]any{"name": "profile", "tenant_id": 2}, "items": []any{map[string]any{"name": "item", "tenant_id": 2}}}
 	result, err := Create(ctx, p, &req)
 	if err != nil {
 		t.Fatal(err)
@@ -232,7 +232,7 @@ func TestMySQLQuerySourcesRelationsAndOptions(t *testing.T) {
 	mustExec(t, readDB, "INSERT INTO profiles(name,parent_id) VALUES('read-profile',1)")
 	p.query = pageconfig.NewQuery(integrationDAO{readDB, "parents"}).Table("archive").Alias("a").DefaultSort("id", "asc")
 	p.relations = pageconfig.NewRelations()
-	p.relations.BelongsTo("category", integrationDAO{readDB, "categories"}).LocalKey("categoryId").Display("name")
+	p.relations.BelongsTo("category", integrationDAO{readDB, "categories"}).LocalKey("category_id").Display("name")
 	ctx := context.Background()
 	list, err := GetList(ctx, p, &ListInput{PageSize: 100})
 	if err != nil {
@@ -248,11 +248,11 @@ func TestMySQLQuerySourcesRelationsAndOptions(t *testing.T) {
 	if _, leaked := detail.Record["profile"].(map[string]any)["tenant_id"]; leaked {
 		t.Fatal("undeclared child fields must not be returned")
 	}
-	options, err := GetOptions(ctx, p, "categoryId", nil)
+	options, err := GetOptions(ctx, p, "category_id", nil)
 	if err != nil || len(options.Options) != 1 || options.Options[0].Label != "read-category" {
 		t.Fatalf("options source/scope = %#v, %v", options, err)
 	}
-	filtered, err := GetList(ctx, p, &ListInput{Filters: map[string]any{"categoryId": []any{2}}})
+	filtered, err := GetList(ctx, p, &ListInput{Filters: map[string]any{"category_id": []any{2}}})
 	if err != nil || filtered.Total != 0 {
 		t.Fatalf("IN filter did not execute: %#v, %v", filtered, err)
 	}
@@ -693,7 +693,7 @@ func TestMySQLDirtyUpdateWritesOnlyChangedColumnsAndChildren(t *testing.T) {
 	assertWrites("parents", 1)
 	assertWrites("profiles", 0)
 	assertWrites("items", 0)
-	update(UpdateInput{"name": "current", "categoryId": 8})
+	update(UpdateInput{"name": "current", "category_id": 8})
 	assertWrites("parents", 1)
 	update(UpdateInput{"items": []any{
 		map[string]any{"id": 1, "name": "item"},
@@ -727,7 +727,7 @@ func TestMySQLDirtyUpdateWritesOnlyChangedColumnsAndChildren(t *testing.T) {
 	update(UpdateInput{"name": "hooked"})
 	value, err := db.Model("parents").WherePri(1).Value("category_id")
 	if err != nil || value.Int() != 9 {
-		t.Fatalf("hook alias change lost: %v, %v", value, err)
+		t.Fatalf("hook field change lost: %v, %v", value, err)
 	}
 	assertWrites("parents", 2)
 }
@@ -756,7 +756,7 @@ func TestMySQLDirtyRelationAdvancesTimestampLock(t *testing.T) {
 		return value.String()
 	}
 	save := func(name, lock string) error {
-		input := UpdateInput{"updatedAt": lock, "items": []any{map[string]any{"id": 1, "name": name}}}
+		input := UpdateInput{"updated_at": lock, "items": []any{map[string]any{"id": 1, "name": name}}}
 		_, err := Update(ctx, p, &input, 1)
 		return err
 	}

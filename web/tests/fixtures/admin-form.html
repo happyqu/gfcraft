@@ -11,10 +11,10 @@ const image={name:'cover',label:'图片',type:'image',props:{removable:true}}
 const category={name:'category',label:'分类',type:'select',options:[{label:'图书',value:'books'}]}
 const fields=[
  {field:'code',label:'配置编码',type:'text',required:true,help:'示例 upload_images'},
- {field:'fileTypes',label:'允许文件类型',type:'checkbox',required:true,options:[{label:'图片',value:'image'}]},
- {field:'activeTime',label:'生效时间',type:'date_range',required:true,props:{rangeFields:['startAt','endAt']}},
- {field:'remindAt',label:'提醒时刻',type:'time',props:{valueFormat:'HH:mm'}},
- {field:'businessHours',label:'营业时段',type:'time_range',props:{valueFormat:'HH:mm',rangeFields:['openAt','closeAt']}},
+ {field:'file_types',label:'允许文件类型',type:'checkbox',required:true,options:[{label:'图片',value:'image'}]},
+ {field:'active_time',label:'生效时间',type:'date_range',required:true,props:{rangeFields:['start_at','end_at']}},
+ {field:'remind_at',label:'提醒时刻',type:'time',props:{valueFormat:'HH:mm'}},
+ {field:'business_hours',label:'营业时段',type:'time_range',props:{valueFormat:'HH:mm',rangeFields:['open_at','close_at']}},
  {field:'settings',label:'配置',type:'embeds',props:{fields:[image,{name:'title',label:'标题',type:'text'}]}},
  {field:'rows',label:'表格',type:'table',props:{min:1,columns:[image]}},
  {field:'children',label:'子记录',type:'has_many',props:{min:1,fields:[image,category,{name:'photos',label:'嵌套表格',type:'table',props:{columns:[image]}}]}},
@@ -23,9 +23,9 @@ const fields=[
  {field:'colors',label:'颜色',type:'checkbox',props:{checkAll:true},options:[{label:'蓝',value:'blue'},{label:'绿',value:'green'}]}
 ]
 const file=name=>({ref:`local://upload/resources/test/media/images/20261209/${name}.png`,url:`/upload/images/${name}.png`})
-const model=reactive({code:'',fileTypes:[],remindAt:'08:30:00',settings:{cover:file('embeds')},rows:[{cover:file('table')}],children:[{cover:file('many'),photos:[{cover:file('nested')}]}],profile:{cover:file('one')}})
-initDateRangeModel(fields.find(field=>field.field==='activeTime'),model,{startAt:'2026-11-01',endAt:'2026-11-03'})
-initDateRangeModel(fields.find(field=>field.field==='businessHours'),model,{openAt:'09:00',closeAt:'18:00'})
+const model=reactive({code:'',file_types:[],remind_at:'08:30:00',settings:{cover:file('embeds')},rows:[{cover:file('table')}],children:[{cover:file('many'),photos:[{cover:file('nested')}]}],profile:{cover:file('one')}})
+initDateRangeModel(fields.find(field=>field.field==='active_time'),model,{start_at:'2026-11-01',end_at:'2026-11-03'})
+initDateRangeModel(fields.find(field=>field.field==='business_hours'),model,{open_at:'09:00',close_at:'18:00'})
 model.children[0].category=model.profile.category='books'
 model.formats=['text']
 model.colors=[]
@@ -41,8 +41,8 @@ createApp({setup:useResponsive,render(){return h('main',{style:'max-width:900px;
    {required:true,message:'配置编码不能为空',trigger:'blur'},
    {pattern:/^[a-z_]+$/,message:'请使用小写字母或下划线',trigger:'blur'}
   ],
-  fileTypes:[{required:true,message:'请选择允许文件类型',trigger:'change'}],
-  activeTime:[{required:true,message:'请选择时间',trigger:'change'}]
+  file_types:[{required:true,message:'请选择允许文件类型',trigger:'change'}],
+  active_time:[{required:true,message:'请选择时间',trigger:'change'}]
  },
  getUploadAction:()=>'/admin/form-test/upload',getFormFieldProps:utils.getFormFieldProps,getFormComponent:utils.getFormComponent,isAreaField:utils.isAreaField,isOptionField:utils.isOptionField,getRemoteMethod:()=>undefined,isSelectLoading:()=>false,getFieldOptions:f=>f.options||[],optionBaseUrl:'/admin/form-test'
 }))}}).use(ElementPlus).mount('#app')

@@ -27,8 +27,6 @@ func ClientFormData(form *pageconfig.Form, input map[string]any) pageconfig.Form
 		for _, field := range fields {
 			if ((field.Disabled || field.Readonly) && !field.OptimisticLockValue) || pageconfig.IsDisplayOnlyField(field.Field) {
 				delete(data, field.Name)
-				delete(data, pageconfig.ClientFieldName(field.Name))
-				delete(data, pageconfig.FieldColumn(field.Field))
 			}
 		}
 	}
@@ -170,21 +168,16 @@ func NestedObjectList(field *pageconfig.FormField, raw any) ([]map[string]any, e
 	}
 }
 
-// InputFieldValue 按客户端名、字段名和数据库列名读取提交值。
+// InputFieldValue reads only the declared business field name.
 func InputFieldValue(field *pageconfig.FormField, data map[string]any) (any, bool) {
-	for _, key := range []string{pageconfig.ClientFieldName(field.Name), field.Name, pageconfig.FieldColumn(field.Field)} {
-		if value, ok := data[key]; ok {
-			return value, true
-		}
-	}
-	return nil, false
+	value, ok := data[field.Name]
+	return value, ok
 }
 
 // RelationInput 判断关联字段是否实际提交并返回其值。
 func RelationInput(form *pageconfig.Form, field *pageconfig.FormField, data map[string]any) (any, bool) {
 	ignored := pageconfig.IgnoredFormFields(form)
-	if field.Disabled || field.Readonly || ignored[field.Name] ||
-		ignored[pageconfig.ClientFieldName(field.Name)] || ignored[pageconfig.FieldColumn(field.Field)] {
+	if field.Disabled || field.Readonly || ignored[field.Name] {
 		return nil, false
 	}
 	return InputFieldValue(field, data)

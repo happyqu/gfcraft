@@ -25,7 +25,7 @@ func newTestAdminFormPage() *testAdminFormPage {
 		value: pageconfig.FormData{
 			"name":           "已保存名称",
 			"enabled":        1,
-			"displayContent": "示例内容",
+			"display_content": "示例内容",
 			"secret":         "不应返回",
 		},
 	}
@@ -34,7 +34,7 @@ func newTestAdminFormPage() *testAdminFormPage {
 func (p *testAdminFormPage) Form() *pageconfig.Form {
 	form := pageconfig.NewForm()
 	form.Text("name", "名称").Default("默认名称").Required()
-	form.Display("displayContent", "纯显示").With(func(value any) string {
+	form.Display("display_content", "纯显示").With(func(value any) string {
 		return "<strong>" + fmt.Sprint(value) + "</strong>"
 	})
 	form.Switch("enabled", "启用").Default(0)
@@ -71,8 +71,8 @@ func TestGetFormValue(t *testing.T) {
 	if res.Value.String("name") != "已保存名称" {
 		t.Fatalf("name = %q, want 已保存名称", res.Value.String("name"))
 	}
-	if res.Value.String("displayContent") != "<strong>示例内容</strong>" {
-		t.Fatalf("displayContent = %q, want rendered html", res.Value.String("displayContent"))
+	if res.Value.String("display_content") != "<strong>示例内容</strong>" {
+		t.Fatalf("display_content = %q, want rendered html", res.Value.String("display_content"))
 	}
 	if _, exists := res.Value["secret"]; exists {
 		t.Fatalf("undeclared form value returned: %#v", res.Value)

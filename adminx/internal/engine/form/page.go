@@ -23,7 +23,7 @@ func normalizeStandaloneUploads(ctx context.Context, configured *pageconfig.Form
 		return nil
 	}
 	for _, field := range configured.Fields {
-		value, ok := FormFieldValue(ctx, pageconfig.ClientFieldName(field.Name), map[string]any(data))
+		value, ok := FormFieldValue(ctx, field.Name, map[string]any(data))
 		if !ok || !IsUploadFormField(field.Type) {
 			continue
 		}
@@ -31,7 +31,7 @@ func normalizeStandaloneUploads(ctx context.Context, configured *pageconfig.Form
 		if err != nil {
 			return err
 		}
-		data.Set(pageconfig.ClientFieldName(field.Name), normalized)
+		data.Set(field.Name, normalized)
 	}
 	return nil
 }

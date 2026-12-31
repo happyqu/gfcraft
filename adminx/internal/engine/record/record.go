@@ -26,14 +26,14 @@ func NormalizeRecords(ctx context.Context, page pageconfig.Page, records []gdb.R
 		restricted := access.GridPermissionFields(grid)
 		for _, column := range grid.Columns {
 			if access.GridColumnAllowed(ctx, restricted, column, false) {
-				allowed[pageconfig.ClientFieldName(column.Name)] = true
+				allowed[column.Name] = true
 			}
 		}
 	}
 	if configured := page.Form(); configured != nil {
 		for _, field := range configured.Fields {
 			if field.OptimisticLockValue && access.CanView(ctx, field.Field) && access.QueryFieldVisible(ctx, permissions, field.Name) {
-				allowed[pageconfig.ClientFieldName(field.Name)] = true
+				allowed[field.Name] = true
 			}
 		}
 	}
@@ -41,7 +41,7 @@ func NormalizeRecords(ctx context.Context, page pageconfig.Page, records []gdb.R
 		if !access.QueryFieldVisible(ctx, permissions, field.Name) {
 			continue
 		}
-		name := pageconfig.ClientFieldName(field.Name)
+		name := field.Name
 		for _, row := range rows {
 			if _, ok := row[name]; !ok {
 				return nil, exception.Errorf("行操作显示条件字段 %s 未加载到列表行模型，请检查 Query.Select 或字段映射", field.Name)
@@ -94,15 +94,14 @@ func NormalizeFields(fields []pageconfig.Field, item gdb.Record) map[string]any 
 }
 
 type binding struct {
-	name       string
-	column     string
-	clientName string
+	name   string
+	column string
 }
 
 func compileBindings(fields []pageconfig.Field) []binding {
 	bindings := make([]binding, 0, len(fields))
 	for _, field := range fields {
-		bindings = append(bindings, binding{field.Name, pageconfig.FieldColumn(field), pageconfig.ClientFieldName(field.Name)})
+		bindings = append(bindings, binding{field.Name, pageconfig.FieldColumn(field)})
 	}
 	return bindings
 }
@@ -111,11 +110,11 @@ func normalizeBindings(fields []binding, item gdb.Record) map[string]any {
 	row := map[string]any{}
 	for _, field := range fields {
 		if value, ok := item[field.column]; ok {
-			row[field.clientName] = value.Val()
+			row[field.name] = value.Val()
 			continue
 		}
 		if value, ok := item[field.name]; ok {
-			row[field.clientName] = value.Val()
+			row[field.name] = value.Val()
 		}
 	}
 	return row
@@ -142,7 +141,7 @@ func applyGridResolvers(ctx context.Context, page pageconfig.Page, list []map[st
 		if column.Resolver == nil {
 			continue
 		}
-		fieldName := pageconfig.ClientFieldName(column.Name)
+		fieldName := column.Name
 		for _, row := range rows {
 			value, err := column.Resolver(ctx, row)
 			if err != nil {
@@ -172,7 +171,7 @@ func ApplyDisplayFormValues(configured *pageconfig.Form, target map[string]any, 
 		if field.Type != pageconfig.FormFieldDisplay || field.DisplayFormatter == nil {
 			continue
 		}
-		name := pageconfig.ClientFieldName(field.Name)
+		name := field.Name
 		value, ok := firstDisplayFieldValue(field, target, sources...)
 		if !ok {
 			value = nil
@@ -182,7 +181,7 @@ func ApplyDisplayFormValues(configured *pageconfig.Form, target map[string]any, 
 }
 
 func firstDisplayFieldValue(field *pageconfig.FormField, target map[string]any, sources ...map[string]any) (any, bool) {
-	keys := []string{pageconfig.ClientFieldName(field.Name), field.Name, pageconfig.FieldColumn(field.Field)}
+	keys := []string{field.Name, pageconfig.FieldColumn(field.Field)}
 	for _, key := range keys {
 		if value, ok := target[key]; ok {
 			return value, true
@@ -205,14 +204,12 @@ func PageFields(page pageconfig.Page) []pageconfig.Field {
 
 func pageFields(page pageconfig.Page, conditionFields []pageconfig.Field) []pageconfig.Field {
 	seen := map[string]bool{}
-	clients := map[string]bool{}
 	fields := []pageconfig.Field{}
 	add := func(field pageconfig.Field) {
 		if pageconfig.IsDisplayOnlyField(field) || seen[field.Name] {
 			return
 		}
 		seen[field.Name] = true
-		clients[pageconfig.ClientFieldName(field.Name)] = true
 		fields = append(fields, field)
 	}
 	if grid := page.Grid(); grid != nil {
@@ -221,7 +218,7 @@ func pageFields(page pageconfig.Page, conditionFields []pageconfig.Field) []page
 		}
 	}
 	for _, field := range conditionFields {
-		if clients[pageconfig.ClientFieldName(field.Name)] {
+		if seen[field.Name] {
 			continue
 		}
 		add(field)
@@ -312,22 +309,20 @@ func LoadBelongsTo(ctx context.Context, page pageconfig.Page, records []gdb.Reco
 				labels[owner.String()] = label.Val()
 			}
 		}
-		name := pageconfig.ClientFieldName(relation.Name)
+		name := relation.Name
 		for index, row := range rows {
 			label := labels[gconv.String(values[index])]
 			row[name] = label
-			row[name+"."+pageconfig.ClientFieldName(relation.DisplayFieldValue)] = label
-			row[name+"."+pageconfig.ClientFieldName(ownerKey)] = values[index]
+			row[name+"."+relation.DisplayFieldValue] = label
+			row[name+"."+ownerKey] = values[index]
 		}
 	}
 	return nil
 }
 
 func relationRecordValue(item gdb.Record, key string) (any, bool) {
-	for name, value := range item {
-		if name == key || pageconfig.ClientFieldName(name) == pageconfig.ClientFieldName(key) {
-			return value.Val(), true
-		}
+	if value, ok := item[key]; ok {
+		return value.Val(), true
 	}
 	return nil, false
 }

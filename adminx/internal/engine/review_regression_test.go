@@ -35,7 +35,7 @@ func TestNullParentKeyLoadsEmptyRelations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	items, ok := row["lineItems"].([]map[string]any)
+	items, ok := row["line_items"].([]map[string]any)
 	if profile, found := row["profile"]; !found || profile != nil || !ok || items == nil || len(items) != 0 {
 		t.Fatalf("unexpected empty relations: %#v", row)
 	}
@@ -46,7 +46,7 @@ func TestNullParentKeyLoadsEmptyRelations(t *testing.T) {
 		return gdb.Result{{"id": gvar.New(7)}}, nil
 	})
 	err = relation.LoadValuesTx(context.Background(), childLookupTx{model: model}, page, gdb.Record{"code": gvar.New(0)}, row, 1, nil)
-	if err != nil || row["profile"] == nil || len(row["lineItems"].([]map[string]any)) != 1 {
+	if err != nil || row["profile"] == nil || len(row["line_items"].([]map[string]any)) != 1 {
 		t.Fatalf("zero key relations: %#v, err=%v", row, err)
 	}
 }
@@ -109,51 +109,49 @@ func TestFormResultExplicitFalseSurvivesJSONAndMerge(t *testing.T) {
 	}
 }
 
-func TestUpdateHookDeleteRemovesAllAliases(t *testing.T) {
+func TestUpdateHookDeleteRemovesBusinessField(t *testing.T) {
 	form := pageconfig.NewForm()
 	form.Text("display_name")
 	form.Fields[0].Column = "nickname"
 	form.Text("note")
-	for _, key := range []string{"displayName", "display_name", "nickname"} {
-		data := pageconfig.FormData{"displayName": "edited", "display_name": "edited", "nickname": "edited", "note": "keep"}
-		baseline, err := snapshotUpdateData(data)
-		if err != nil {
-			t.Fatal(err)
-		}
-		data.Delete(key)
-		writes, err := updateWriteData(form, baseline, data, map[string]any{"displayName": "edited", "note": "keep"})
-		if err != nil || len(writes) != 1 || writes["note"] != "keep" || len(data) != 1 || data["note"] != "keep" {
-			t.Fatalf("Delete(%q): writes=%v data=%v err=%v", key, writes, data, err)
-		}
-	}
-}
-
-func TestInlineWritesTrackAliasesAndNestedHookChanges(t *testing.T) {
-	form := pageconfig.NewForm()
-	form.Text("display_name")
-	form.Text("other_name")
-	form.Embeds("metadata")
-	data := pageconfig.FormData{"displayName": "edited", "display_name": "edited", "otherName": "saved", "other_name": "saved", "metadata": map[string]any{"title": "saved"}}
+	data := pageconfig.FormData{"display_name": "edited", "note": "keep"}
 	baseline, err := snapshotUpdateData(data)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A submitted hook can use SQL names and modify an additional column.
+	data.Delete("display_name")
+	writes, err := updateWriteData(form, baseline, data, map[string]any{"display_name": "edited", "note": "keep"})
+	if err != nil || len(writes) != 1 || writes["note"] != "keep" || len(data) != 1 {
+		t.Fatalf("writes=%v data=%v err=%v", writes, data, err)
+	}
+}
+
+func TestInlineWritesTrackBusinessFieldsAndNestedHookChanges(t *testing.T) {
+	form := pageconfig.NewForm()
+	form.Text("display_name")
+	form.Text("other_name")
+	form.Embeds("metadata")
+	data := pageconfig.FormData{"display_name": "edited", "other_name": "saved", "metadata": map[string]any{"title": "saved"}}
+	baseline, err := snapshotUpdateData(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A submitted hook can modify another declared business field.
 	data.Set("display_name", "submitted")
 	data.Set("other_name", "changed")
-	writes, err := updateWriteData(form, baseline, data, map[string]any{"displayName": "edited"})
-	if err != nil || writes["displayName"] != "submitted" || writes["otherName"] != "changed" {
+	writes, err := updateWriteData(form, baseline, data, map[string]any{"display_name": "edited"})
+	if err != nil || writes["display_name"] != "submitted" || writes["other_name"] != "changed" {
 		t.Fatalf("submitted writes=%#v, err=%v", writes, err)
 	}
 	baseline, err = snapshotUpdateData(data)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A saving hook can modify that alias again or mutate a nested object in place.
+	// A saving hook can modify that field again or mutate a nested object in place.
 	data.Set("display_name", "saving")
 	data["metadata"].(map[string]any)["title"] = "nested change"
 	writes, err = updateWriteData(form, baseline, data, writes)
-	if err != nil || writes["displayName"] != "saving" || writes["otherName"] != "changed" || writes["metadata"].(map[string]any)["title"] != "nested change" {
+	if err != nil || writes["display_name"] != "saving" || writes["other_name"] != "changed" || writes["metadata"].(map[string]any)["title"] != "nested change" {
 		t.Fatalf("saving writes=%#v, err=%v", writes, err)
 	}
 }
@@ -182,8 +180,8 @@ func TestInlineHydratesFormWithoutTrustingDatabaseLockTokens(t *testing.T) {
 	if _, err := applyOptimisticLocks(context.Background(), p, model, input); err == nil {
 		t.Fatal("DB snapshot silently supplied missing client token")
 	}
-	input, err = updateFormInput(context.Background(), nil, p, record, 1, map[string]any{"name": "changed", "updatedAt": "old-token"})
-	if err != nil || input["updatedAt"] != "old-token" {
+	input, err = updateFormInput(context.Background(), nil, p, record, 1, map[string]any{"name": "changed", "updated_at": "old-token"})
+	if err != nil || input["updated_at"] != "old-token" {
 		t.Fatalf("client token lost: %#v, %v", input, err)
 	}
 }

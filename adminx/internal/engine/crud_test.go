@@ -85,7 +85,7 @@ func TestSavingHookCanReadCustomFieldAndMutateSubmitData(t *testing.T) {
 	}
 }
 
-func TestSubmittedDataNormalizesClientFieldNamesBeforeHook(t *testing.T) {
+func TestSubmittedDataKeepsSingleBusinessFieldBeforeHook(t *testing.T) {
 	page := &snakeHookPage{
 		hooks: pageconfig.NewHooks().Submitted(func(ctx context.Context, tx gdb.TX, data pageconfig.FormData) error {
 			if data.Int("max_runtime_seconds") != 120 {
@@ -95,8 +95,11 @@ func TestSubmittedDataNormalizesClientFieldNamesBeforeHook(t *testing.T) {
 		}),
 	}
 
-	submitted := pageconfig.FormData{"maxRuntimeSeconds": float64(120)}
+	submitted := pageconfig.FormData{"max_runtime_seconds": float64(120)}
 	normalizeSubmittedData(context.Background(), page, submitted)
+	if len(submitted) != 1 {
+		t.Fatalf("unexpected aliases: %#v", submitted)
+	}
 	if err := runSubmittedHook(context.Background(), nil, page, submitted); err != nil {
 		t.Fatalf("runSubmittedHook() error = %v", err)
 	}
@@ -120,7 +123,7 @@ func TestAllowedFormDataSkipsOptimisticLockFields(t *testing.T) {
 	page := &lockTestPage{}
 	data, err := allowedFormData(context.Background(), page, map[string]any{
 		"name":      "测试",
-		"updatedAt": "2026-06-01 10:00:00",
+		"updated_at": "2026-06-01 10:00:00",
 	})
 	if err != nil {
 		t.Fatalf("allowedFormData() error = %v", err)

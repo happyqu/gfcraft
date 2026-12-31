@@ -93,7 +93,7 @@ func (p *OperationLogPage) Actions() *adminx.Actions {
 
 func operationLogClearForm() *adminx.Form {
 	form := adminx.NewForm()
-	form.Number("keepCount", "保留数量").
+	form.Number("keep_count", "保留数量").
 		Default(1000).
 		Required().
 		Help("保留最近多少条日志，其余记录物理删除")
@@ -101,7 +101,7 @@ func operationLogClearForm() *adminx.Form {
 }
 
 func operationLogClearAction(ctx context.Context, req *adminx.ActionRequest) (*adminx.ActionResult, error) {
-	keepCount := gconv.Int(req.Payload["keepCount"])
+	keepCount := gconv.Int(req.Payload["keep_count"])
 	if keepCount <= 0 {
 		return nil, exception.Error("保留数量必须大于 0")
 	}

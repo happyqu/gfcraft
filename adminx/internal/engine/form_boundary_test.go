@@ -29,7 +29,7 @@ func TestMappedDateRangeReadWriteAndValidation(t *testing.T) {
 	form := pageconfig.NewForm()
 	form.DateTimeRange("active_time").DateRangeFields("start_at", "end_at").Required()
 	p := &formBoundaryPage{form: form}
-	input := map[string]any{"startAt": "2026-11-01 00:00:00", "endAt": "2026-11-03 00:00:00"}
+	input := map[string]any{"start_at": "2026-11-01 00:00:00", "end_at": "2026-11-03 00:00:00"}
 	if err := validateFormData(ctx, p, form, input, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -37,23 +37,23 @@ func TestMappedDateRangeReadWriteAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := gdb.Map{"start_at": input["startAt"], "end_at": input["endAt"]}
+	want := gdb.Map{"start_at": input["start_at"], "end_at": input["end_at"]}
 	if !reflect.DeepEqual(clean, want) {
 		t.Fatalf("mapped writes=%#v", clean)
 	}
-	row := normalizeRecord(p, gdb.Record{"start_at": gvar.New(input["startAt"]), "end_at": gvar.New(input["endAt"])})
+	row := normalizeRecord(p, gdb.Record{"start_at": gvar.New(input["start_at"]), "end_at": gvar.New(input["end_at"])})
 	if !reflect.DeepEqual(row, input) {
 		t.Fatalf("mapped read=%#v", row)
 	}
 	schema := schemaadmin.BuildFormSchema(form)
-	if !reflect.DeepEqual(schema.Fields[0].Props["rangeFields"], []string{"startAt", "endAt"}) {
+	if !reflect.DeepEqual(schema.Fields[0].Props["rangeFields"], []string{"start_at", "end_at"}) {
 		t.Fatalf("schema=%#v", schema.Fields[0])
 	}
-	if err := validateFormData(ctx, p, form, map[string]any{"startAt": input["startAt"]}, 0); err == nil {
+	if err := validateFormData(ctx, p, form, map[string]any{"start_at": input["start_at"]}, 0); err == nil {
 		t.Fatal("missing upper bound accepted")
 	}
 	form.Fields[0].Disabled = true
-	stripped := clientFormData(form, map[string]any{"activeTime": []any{1, 2}, "startAt": input["startAt"], "end_at": input["endAt"]})
+	stripped := clientFormData(form, map[string]any{"active_time": []any{1, 2}, "start_at": input["start_at"], "end_at": input["end_at"]})
 	if len(stripped) != 0 {
 		t.Fatalf("disabled range leaked: %#v", stripped)
 	}
@@ -77,11 +77,11 @@ func TestTimeFormFormatsAndMappedFields(t *testing.T) {
 			t.Fatalf("wrong time schema: %#v", field)
 		}
 	}
-	if !reflect.DeepEqual(schema.Fields[1].Props["rangeFields"], []string{"openAt", "closeAt"}) {
+	if !reflect.DeepEqual(schema.Fields[1].Props["rangeFields"], []string{"open_at", "close_at"}) {
 		t.Fatalf("wrong time range mapping: %#v", schema.Fields[1])
 	}
 	p := &formBoundaryPage{form: form}
-	input := map[string]any{"remindAt": "09:00", "openAt": "00:00", "closeAt": "18:30"}
+	input := map[string]any{"remind_at": "09:00", "open_at": "00:00", "close_at": "18:30"}
 	if err := validateFormData(ctx, p, form, input, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestTimeFormFormatsAndMappedFields(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(clean, gdb.Map{"remind_at": "09:00", "open_at": "00:00", "close_at": "18:30"}) {
 		t.Fatalf("wrong time writes: %#v, %v", clean, err)
 	}
-	delete(input, "closeAt")
+	delete(input, "close_at")
 	if err := validateFormData(ctx, p, form, input, 0); err == nil {
 		t.Fatal("missing upper time bound accepted")
 	}

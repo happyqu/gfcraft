@@ -1,13 +1,8 @@
 // Read literal model keys first (including dotted keys), then walk nested paths.
 // Only own properties are accepted; the 'in' check tracks missing Vue reactive keys.
-const camelCase = key => key.replace(/_+([a-zA-Z0-9])/g, (_, char) => char.toUpperCase())
-const snakeCase = key => key.replace(/[A-Z]/g, char => '_' + char.toLowerCase())
-
 function readKey(model, key) {
   if (model == null || typeof model !== 'object') return { found: false }
-  for (const name of new Set([key, camelCase(key), snakeCase(key)])) {
-    if (name in model && Object.hasOwn(model, name)) return { found: true, value: model[name] }
-  }
+  if (key in model && Object.hasOwn(model, key)) return { found: true, value: model[key] }
   return { found: false }
 }
 
