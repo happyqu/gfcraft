@@ -80,13 +80,21 @@ server:
 
 仅接受完整 HTTP(S) origin（协议、主机及非默认端口），不支持通配符、路径或 `null`。框架处理预检并暴露 Content-Disposition，不开放跨域 Cookie。跨域并非权限校验的替代。
 
+### 后台登录
+
+| 键 | 默认 | 说明 |
+| --- | --- | --- |
+| `adminx.login.tokenLifetime` | `7200`（秒） | 后台 Token 闲置有效期，允许 1～7200 的整数秒；独立于业务 Session |
+
+后台使用 X-Token 和 Redis，不依赖 Cookie。鉴权请求原子读取并限频刷新 TTL，续期间隔为有效期的 1/24（最多 5 分钟），因此默认实际闲置有效期约为 115～120 分钟。续期在 Redis 凭据读取时完成，随后仍检查账号状态和密码版本；数据库校验失败的请求不会放行，但可能已更新 TTL。持续请求可持续登录，无绝对过期或 Remember Me；浏览器关闭后 localStorage 仍可保留 Token。升级时旧凭据不再有效，请统一升级所有实例并重新登录。生产环境使用 HTTPS。
+
 ### session
 
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
 | `session.driver` | `redis` | 只允许 `redis`，其他值启动失败 |
 | `session.connection` | `session` | 使用的 Redis 配置组（`redis.<name>`） |
-| `session.lifetime` | `86400`（秒） | 会话与服务端 cookie 有效期 |
+| `session.lifetime` | `86400`（秒） | 业务 Session 与持久化 Cookie 有效期（不控制后台 Token） |
 | `session.expireOnClose` | `false` | 为 `true` 时浏览器会话 cookie（关闭即失效） |
 | `session.path` | `/` | cookie path |
 | `session.domain` | 空 | cookie domain |

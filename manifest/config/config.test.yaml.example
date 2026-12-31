@@ -65,7 +65,7 @@ redis:
     db: 5
     maintNotifications: false  # 禁用维护通知，解决低版本兼容问题
 
-# ===== 登录会话 =====
+# ===== 业务 Session =====
 session:
   driver: "redis"
   lifetime: 86400
@@ -129,6 +129,7 @@ storage:
 # ===== 后台界面（adminx）：标题、密码强度、上传 =====
 adminx:
   login:
+    tokenLifetime: 7200 # 后台 Token 闲置有效期（秒），1～7200
     passwordChange:
       enabled: false # 强制改密总开关
       firstLogin: true # 新建账号或管理员重置密码后，首次登录必须改密

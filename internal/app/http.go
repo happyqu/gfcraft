@@ -58,6 +58,9 @@ func startHTTP(ctx context.Context, options router.Options) (*ghttp.Server, erro
 	if cors != nil {
 		s.BindMiddlewareDefault(cors)
 	}
+	if _, err := appconfig.AdminTokenLifetime(ctx); err != nil {
+		return nil, err
+	}
 	if err := appconfig.ConfigureSession(ctx, s); err != nil {
 		return nil, err
 	}

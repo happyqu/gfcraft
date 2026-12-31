@@ -127,7 +127,7 @@ func configSameSite(ctx context.Context) (string, error) {
 	}
 }
 
-// SessionLifetime 是业务会话及后台登录凭据共用的服务端有效期。
+// SessionLifetime 是业务 Session 的服务端有效期，与后台登录凭据独立。
 func SessionLifetime(ctx context.Context) (time.Duration, error) {
 	return configSeconds(ctx, "session.lifetime", "86400")
 }
