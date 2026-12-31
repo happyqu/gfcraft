@@ -1066,7 +1066,7 @@ func TestInvalidBusinessFieldReferencesFailAtDeclaration(t *testing.T) {
 		"dependency": func() { pageconfig.NewForm().Select("city_id").DependsOn("provinceId") },
 		"range": func() { pageconfig.NewForm().DateRange("period").DateRangeFields("startAt", "end_at") },
 		"layout": func() { pageconfig.NewForm().Tab("base", "Base", "memberId") },
-		"filter": func() { pageconfig.NewFilter().Number("price").Between().RangeParams("minPrice", "max_price") },
+		"filter": func() { pageconfig.NewFilter().DateRange("period").RangeParams("startAt", "end_at") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			defer func() {

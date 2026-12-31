@@ -64,7 +64,7 @@ func selectListColumns(model *gdb.Model, page pageconfig.Page, columns []string)
 	}
 	var excluded []string
 	for _, column := range grid.Columns {
-		if !column.OnDemandValue || slices.Contains(columns, pageconfig.ClientFieldName(column.Name)) {
+		if !column.OnDemandValue || slices.Contains(columns, column.Name) {
 			continue
 		}
 		field := pageconfig.FieldColumn(pageconfig.GridColumnField(column))
