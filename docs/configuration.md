@@ -67,6 +67,19 @@ database:
 
 登录 IP 限制、限流和后台日志默认使用直接连接的地址。配置可信代理时，将实际转发流量的代理地址加入 `server.trustedProxies`，并让代理写入 `X-Forwarded-For`。后端从离自己最近的地址向客户端检查。可信代理未提供有效地址时，登录会失败。
 
+### 跨域访问
+
+默认不开放跨域。前端与 API 位于不同 origin 时配置：
+
+```yaml
+server:
+  cors:
+    allowedOrigins:
+      - "https://admin.example.com"
+```
+
+仅接受完整 HTTP(S) origin（协议、主机及非默认端口），不支持通配符、路径或 `null`。框架处理预检并暴露 Content-Disposition，不开放跨域 Cookie。跨域并非权限校验的替代。
+
 ### session
 
 | 键 | 默认 | 说明 |

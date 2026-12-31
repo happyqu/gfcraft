@@ -51,6 +51,13 @@ func startHTTP(ctx context.Context, options router.Options) (*ghttp.Server, erro
 	if err != nil {
 		return nil, err
 	}
+	cors, err := appconfig.CORSMiddleware(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if cors != nil {
+		s.BindMiddlewareDefault(cors)
+	}
 	if err := appconfig.ConfigureSession(ctx, s); err != nil {
 		return nil, err
 	}
