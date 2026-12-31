@@ -100,6 +100,41 @@ func PageActions(page Page) *Actions {
 	return actionPage.Actions()
 }
 
+// RowActionConditionFields 返回行操作显示条件在客户端求值时依赖的字段。
+func RowActionConditionFields(page Page) []Field {
+	var actions []*Action
+	if grid := page.Grid(); grid != nil {
+		actions = append(actions, grid.RowActions...)
+	}
+	if configured := PageActions(page); configured != nil {
+		for _, action := range configured.RowActions {
+			if action != nil && (action.ScopeValue == "" || action.ScopeValue == ActionScopeRow) {
+				actions = append(actions, action)
+			}
+		}
+	}
+	fields := make([]Field, 0)
+	seen := map[string]bool{}
+	for _, action := range actions {
+		if action == nil {
+			continue
+		}
+		for _, condition := range action.VisibleWhenValue {
+			name := strings.TrimSpace(condition.Field)
+			if name == "" {
+				continue
+			}
+			key := clientFieldName(name)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			fields = append(fields, NewField(name))
+		}
+	}
+	return fields
+}
+
 // FieldMatches 判断字段是否与前端字段名、数据库字段名或别名匹配。
 func FieldMatches(field Field, name string) bool {
 	if name == "" {

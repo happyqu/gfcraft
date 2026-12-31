@@ -187,6 +187,7 @@ form.Image("logo", "Logo").Removable().Cropper(true, 16.0/9.0)
 form.Switch("enabled", "启用").ActiveValue(1).InactiveValue(0)
 form.KeyValue("attrs", "扩展属性")
 form.Confirm("确认保存？")
+form.Tip("请核对号码归属后再提交").Title("提醒：").Type(adminx.TipType.Warning)
 ```
 
 控件一览：`Text`、`Password`、`Email`、`Textarea`、`Number`、`Select`、`Cascader`、`Transfer`、`Area`（省市区三字段）、`Tag`、`Radio`、`Checkbox`、`Switch`、`Date`、`Datetime`、`DateRange`、`DateTimeRange`、`Time`、`TimeRange`、`Month`、`Image`、`Images`、`File`、`Files`、`Divider`、`Hidden`、`Display`、`KeyValue`、`Embeds`、`List`、`Table`、`HasMany`、`HasOne`。
@@ -223,6 +224,22 @@ form.Column(12, func(f *adminx.Form) { ... })     // 24 栅格；也支持 1/2�
 | `form.Tools().DisableList()` / `DisableView()` / `DisabledeleteRecord()` | 隐藏表单内的列表/详情/删除入口 |
 | `form.Footer().DisableReset()` / `DisableSubmit()` | 隐藏按钮 |
 | `form.External(path)` / `form.Iframe(path)` | 用外部页面替换表单 |
+
+表单顶部提示支持按字段条件切换，并可使用 `{{field}}` 读取当前表单值：
+
+```go
+form.Tip("会员 {{memberPin}} 的号码将替换为新号码。").
+	Title("操作后：").
+	Type(adminx.TipType.Info).
+	VisibleWhen("operation", "=", "replace")
+
+form.Tip("转出后当前会员可能自动注销。").
+	Title("注意：").
+	Type(adminx.TipType.Warning).
+	VisibleWhen("operation", "=", "transfer_out")
+```
+
+`.Type(...)` 可使用 `adminx.TipType.Info`、`Success`、`Warning`、`Error`；`.Closable()` 和 `.ShowIcon()` 可按需开启。
 
 ### 复合字段
 
@@ -293,6 +310,8 @@ func (p *ExamplePage) Actions() *adminx.Actions {
 作用域：`Page(name, label)` 页面级、`Row(name, label)` 行级、`Batch(name, label)` 批量。
 
 常用链式：`Type(adminx.ActionType.Danger)`、`Icon(...)`、`Confirm(text)`、`Form(form)`（点击后弹表单单）、`Handler(fn)`、`Access(rule)`、`VisibleWhen(field, op, value)`。
+
+行操作的 `VisibleWhen` 依赖字段会自动加入列表行绑定和响应，即使该字段没有作为普通 Grid 列展示。使用自定义 `Query.Select` 时仍需显式选择这些字段，缺失时会返回配置错误，避免前端静默隐藏操作。
 
 跳转类操作：
 

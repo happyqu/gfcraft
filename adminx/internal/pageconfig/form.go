@@ -10,6 +10,7 @@ import (
 
 type Form struct {
 	Fields        []*FormField
+	Tips          []*FormTip
 	LayoutValue   *FormLayout
 	ToolsValue    *FormTools
 	FooterValue   *FormFooter

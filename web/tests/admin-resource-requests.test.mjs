@@ -53,6 +53,38 @@ test('filter defaults and query initialization support ranges and typed options'
   assert.deepEqual(serializeFilters([], { _scope: 'forged', _search: 'ignored' }, {}), {})
 })
 
+test('form tips switch by model conditions and interpolate selected values', async () => {
+  const { getVisibleFormTips } = await loadComposable('../utils/admin-resource-utils.js', {})
+  const tips = [
+    {
+      type: 'info',
+      title: '操作后：',
+      content: '会员 {{ memberPin }} 的号码将替换为 {{ target.mobile }}',
+      visibleWhen: [{ field: 'operation', operator: '=', value: 'replace' }]
+    },
+    {
+      type: 'warning',
+      content: '转出后当前会员可能自动注销',
+      visibleWhen: [{ field: 'operation', operator: '=', value: 'transferOut' }]
+    }
+  ]
+  const replaceTips = getVisibleFormTips(tips, {
+    operation: 'replace',
+    memberPin: '2557631049',
+    target: { mobile: '' }
+  })
+  assert.deepEqual(replaceTips.map(tip => ({
+    type: tip.type,
+    title: tip.resolvedTitle,
+    content: tip.resolvedContent
+  })), [{
+    type: 'info',
+    title: '操作后：',
+    content: '会员 2557631049 的号码将替换为 '
+  }])
+  assert.equal(getVisibleFormTips(tips, { operation: 'transferOut' })[0].resolvedContent, '转出后当前会员可能自动注销')
+})
+
 test('cascader filters use typed node IDs and serialize multiple values without paths', () => {
   const options = [{ value: 10, label: '商品', children: [{ value: 0, label: '默认' }, { value: 2, label: '数码' }] }]
   const single = { field: 'categoryId', type: 'cascader', options }

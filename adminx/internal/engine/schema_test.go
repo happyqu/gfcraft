@@ -780,6 +780,35 @@ func TestAreaFieldSerializesTargetFields(t *testing.T) {
 	}
 }
 
+func TestFormTipsSerializeConditionsAndOptions(t *testing.T) {
+	form := pageconfig.NewForm()
+	form.Tip("会员 {{memberPin}} 的号码将替换为 {{newMobile}}").
+		Title("操作后：").
+		Type(pageconfig.TipTypeWarning).
+		Closable().
+		ShowIcon().
+		VisibleWhen("operation_type", "=", "replace")
+	form.Tip("仅展示默认说明")
+
+	schema := schemaadmin.BuildFormSchema(form)
+	if len(schema.Tips) != 2 {
+		t.Fatalf("tips length = %d, want 2", len(schema.Tips))
+	}
+	tip := schema.Tips[0]
+	if tip.Type != pageconfig.TipTypeWarning || tip.Title != "操作后：" ||
+		tip.Content != "会员 {{memberPin}} 的号码将替换为 {{newMobile}}" ||
+		!tip.Closable || !tip.ShowIcon {
+		t.Fatalf("tip = %#v", tip)
+	}
+	if len(tip.VisibleWhen) != 1 || tip.VisibleWhen[0].Field != "operationType" ||
+		tip.VisibleWhen[0].Operator != "=" || tip.VisibleWhen[0].Value != "replace" {
+		t.Fatalf("tip condition = %#v", tip.VisibleWhen)
+	}
+	if schema.Tips[1].Type != pageconfig.TipTypeInfo || schema.Tips[1].Closable || schema.Tips[1].ShowIcon {
+		t.Fatalf("default tip = %#v", schema.Tips[1])
+	}
+}
+
 func TestFormLayoutTabsSerializesClientFields(t *testing.T) {
 	form := pageconfig.NewForm()
 	form.Text("name", "名称")

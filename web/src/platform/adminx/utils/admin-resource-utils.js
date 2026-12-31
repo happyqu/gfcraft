@@ -257,6 +257,23 @@ export function isVisibleByConditions(conditions, row) {
   return conditions.every(condition => compareCondition(row[condition.field], condition.operator, condition.value))
 }
 
+export function resolveFormTipText(template, model = {}) {
+  return String(template ?? '').replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (_match, path) => {
+    const value = path.split('.').reduce((current, key) => current == null ? undefined : current[key], model)
+    return value == null ? '' : String(value)
+  })
+}
+
+export function getVisibleFormTips(tips, model = {}) {
+  return (tips || [])
+    .filter(tip => tip && isVisibleByConditions(tip.visibleWhen || [], model))
+    .map(tip => ({
+      ...tip,
+      resolvedTitle: resolveFormTipText(tip.title, model),
+      resolvedContent: resolveFormTipText(tip.content, model)
+    }))
+}
+
 export function compareCondition(actual, operator, expected) {
   const actualValue = normalizeConditionValue(actual)
   const expectedValue = normalizeConditionValue(expected)

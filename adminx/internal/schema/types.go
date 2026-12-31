@@ -64,12 +64,22 @@ type FilterScopeSchema struct {
 
 type FormSchema struct {
 	Fields  []FormFieldSchema   `json:"fields"`
+	Tips    []FormTipSchema     `json:"tips,omitempty"`
 	Layout  *FormLayoutSchema   `json:"layout,omitempty"`
 	View    *ExternalViewSchema `json:"view,omitempty"`
 	Ignored []string            `json:"ignored,omitempty"`
 	Confirm string              `json:"confirm,omitempty"`
 	Tools   FormToolsSchema     `json:"tools"`
 	Footer  FormFooterSchema    `json:"footer"`
+}
+
+type FormTipSchema struct {
+	Type        string                 `json:"type"`
+	Title       string                 `json:"title,omitempty"`
+	Content     string                 `json:"content"`
+	Closable    bool                   `json:"closable,omitempty"`
+	ShowIcon    bool                   `json:"showIcon,omitempty"`
+	VisibleWhen []pageconfig.Condition `json:"visibleWhen,omitempty"`
 }
 
 type DetailSchema struct {

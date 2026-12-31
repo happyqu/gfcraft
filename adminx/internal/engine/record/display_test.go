@@ -16,15 +16,17 @@ import (
 
 type displayTestPage struct {
 	pageconfig.BasePage
-	grid   *pageconfig.Grid
-	form   *pageconfig.Form
-	detail *pageconfig.Detail
+	grid    *pageconfig.Grid
+	form    *pageconfig.Form
+	detail  *pageconfig.Detail
+	actions *pageconfig.Actions
 }
 
-func (p *displayTestPage) Grid() *pageconfig.Grid     { return p.grid }
-func (p *displayTestPage) Filter() *pageconfig.Filter { return nil }
-func (p *displayTestPage) Form() *pageconfig.Form     { return p.form }
-func (p *displayTestPage) Detail() *pageconfig.Detail { return p.detail }
+func (p *displayTestPage) Grid() *pageconfig.Grid       { return p.grid }
+func (p *displayTestPage) Filter() *pageconfig.Filter   { return nil }
+func (p *displayTestPage) Form() *pageconfig.Form       { return p.form }
+func (p *displayTestPage) Detail() *pageconfig.Detail   { return p.detail }
+func (p *displayTestPage) Actions() *pageconfig.Actions { return p.actions }
 
 type exportFieldsTestPage struct {
 	pageconfig.BasePage
@@ -84,6 +86,36 @@ func TestGridDisplayValueCanResolveArrayValue(t *testing.T) {
 	pictures, ok := rows[0]["pictures"].([]string)
 	if !ok || len(pictures) != 2 || pictures[0] != "a.jpg" || pictures[1] != "b.jpg" {
 		t.Fatalf("pictures = %#v, want []string", rows[0]["pictures"])
+	}
+}
+
+func TestListProjectionKeepsRowActionConditionDependencies(t *testing.T) {
+	grid := pageconfig.NewGrid()
+	grid.Column("name")
+	grid.Column("status_label").From("status").DisplayValue(func(value any, _ pageconfig.Row) any {
+		if fmt.Sprint(value) == "1" {
+			return "启用"
+		}
+		return "停用"
+	})
+	actions := pageconfig.NewActions()
+	actions.Row("publish", "发布").VisibleWhen("status", "eq", 1)
+	page := &displayTestPage{grid: grid, actions: actions}
+
+	rows, err := NormalizeRecords(context.Background(), page, []gdb.Record{{
+		"name": gvar.New("文章"), "status": gvar.New(1),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows[0]["statusLabel"] != "启用" || rows[0]["status"] != 1 {
+		t.Fatalf("列表行模型未保留操作条件字段: %#v", rows[0])
+	}
+
+	if _, err := NormalizeRecords(context.Background(), page, []gdb.Record{{
+		"name": gvar.New("文章"),
+	}}); err == nil {
+		t.Fatal("行操作条件字段未加载时应返回配置错误")
 	}
 }
 

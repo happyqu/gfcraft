@@ -10,6 +10,24 @@
     class="admin-resource-form"
     @validate="handleFieldValidation"
   >
+    <div v-if="visibleFormTips.length" class="admin-resource-form-tips">
+      <el-alert
+        v-for="(tip, index) in visibleFormTips"
+        :key="`${tip.type || 'info'}-${index}`"
+        :type="formTipType(tip.type)"
+        effect="dark"
+        :closable="Boolean(tip.closable)"
+        :show-icon="Boolean(tip.showIcon)"
+      >
+        <template #title>
+          <span class="admin-resource-form-tip">
+            <strong v-if="tip.resolvedTitle">{{ tip.resolvedTitle }}</strong>
+            <span>{{ tip.resolvedContent }}</span>
+          </span>
+        </template>
+      </el-alert>
+    </div>
+
     <template v-if="isTabsLayout">
       <el-tabs v-model="activeGroupKey" class="admin-resource-form-tabs">
         <el-tab-pane
@@ -58,6 +76,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import AdminResourceFormFields from './AdminResourceFormFields.vue'
+import { getVisibleFormTips } from '../utils/admin-resource-utils'
 
 const props = defineProps({
   formSchema: Object,
@@ -103,6 +122,7 @@ const submitRules = computed(() => Object.fromEntries(
 ))
 
 const layout = computed(() => props.formSchema?.layout || {})
+const visibleFormTips = computed(() => getVisibleFormTips(props.formSchema?.tips, props.model))
 const layoutType = computed(() => layout.value.type || 'default')
 const isTabsLayout = computed(() => layoutType.value === 'tabs' && visibleGroups.value.length > 0)
 const isStepLayout = computed(() => layoutType.value === 'steps' && visibleGroups.value.length > 0)
@@ -171,6 +191,16 @@ const visibleGroups = computed(() => {
 const currentGroup = computed(() => visibleGroups.value[activeStepIndex.value])
 const canPrevStep = computed(() => isStepLayout.value && activeStepIndex.value > 0)
 const canNextStep = computed(() => isStepLayout.value && activeStepIndex.value < visibleGroups.value.length - 1)
+
+const formTipType = (type) => {
+  if (['success', 'warning', 'error', 'info'].includes(type)) {
+    return type
+  }
+  if (type === 'danger') {
+    return 'error'
+  }
+  return 'info'
+}
 
 const fieldRendererProps = computed(() => ({
   model: props.model,
@@ -349,6 +379,32 @@ defineExpose({
       min-height: 0;
       line-height: 1.4;
     }
+  }
+}
+
+.admin-resource-form-tips {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 18px;
+
+  :deep(.el-alert) {
+    padding: 12px 16px;
+    border-radius: 6px;
+  }
+
+  :deep(.el-alert__title) {
+    font-size: 14px;
+    line-height: 1.65;
+  }
+}
+
+.admin-resource-form-tip {
+  display: inline;
+  white-space: pre-wrap;
+
+  strong {
+    font-weight: 600;
   }
 }
 

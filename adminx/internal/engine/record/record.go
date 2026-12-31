@@ -15,11 +15,13 @@ import (
 
 // NormalizeRecords 将数据库记录转换为列表响应行，并应用字段查看权限。
 func NormalizeRecords(ctx context.Context, page pageconfig.Page, records []gdb.Record) ([]map[string]any, error) {
-	rows, err := NormalizeBatch(ctx, page, records, PageFields(page))
+	conditionFields := pageconfig.RowActionConditionFields(page)
+	rows, err := NormalizeBatch(ctx, page, records, pageFields(page, conditionFields))
 	if err != nil {
 		return nil, err
 	}
 	allowed := map[string]bool{}
+	permissions := access.PagePermissionFields(page)
 	if grid := page.Grid(); grid != nil {
 		restricted := access.GridPermissionFields(grid)
 		for _, column := range grid.Columns {
@@ -29,12 +31,23 @@ func NormalizeRecords(ctx context.Context, page pageconfig.Page, records []gdb.R
 		}
 	}
 	if configured := page.Form(); configured != nil {
-		permissions := access.PagePermissionFields(page)
 		for _, field := range configured.Fields {
 			if field.OptimisticLockValue && access.CanView(ctx, field.Field) && access.QueryFieldVisible(ctx, permissions, field.Name) {
 				allowed[pageconfig.ClientFieldName(field.Name)] = true
 			}
 		}
+	}
+	for _, field := range conditionFields {
+		if !access.QueryFieldVisible(ctx, permissions, field.Name) {
+			continue
+		}
+		name := pageconfig.ClientFieldName(field.Name)
+		for _, row := range rows {
+			if _, ok := row[name]; !ok {
+				return nil, exception.Errorf("行操作显示条件字段 %s 未加载到列表行模型，请检查 Query.Select 或字段映射", field.Name)
+			}
+		}
+		allowed[name] = true
 	}
 	for index, row := range rows {
 		projected := map[string]any{}
@@ -187,19 +200,31 @@ func firstDisplayFieldValue(field *pageconfig.FormField, target map[string]any, 
 
 // PageFields 汇总列表、表单和详情实际需要读取的字段。
 func PageFields(page pageconfig.Page) []pageconfig.Field {
+	return pageFields(page, pageconfig.RowActionConditionFields(page))
+}
+
+func pageFields(page pageconfig.Page, conditionFields []pageconfig.Field) []pageconfig.Field {
 	seen := map[string]bool{}
+	clients := map[string]bool{}
 	fields := []pageconfig.Field{}
 	add := func(field pageconfig.Field) {
 		if pageconfig.IsDisplayOnlyField(field) || seen[field.Name] {
 			return
 		}
 		seen[field.Name] = true
+		clients[pageconfig.ClientFieldName(field.Name)] = true
 		fields = append(fields, field)
 	}
 	if grid := page.Grid(); grid != nil {
 		for _, column := range grid.Columns {
 			add(pageconfig.GridColumnField(column))
 		}
+	}
+	for _, field := range conditionFields {
+		if clients[pageconfig.ClientFieldName(field.Name)] {
+			continue
+		}
+		add(field)
 	}
 	if configured := page.Form(); configured != nil {
 		for _, field := range pageconfig.FormDataFields(configured) {

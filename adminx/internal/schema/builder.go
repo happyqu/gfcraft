@@ -189,9 +189,28 @@ func buildFormSchema(form *pageconfig.Form) FormSchema {
 			Removable:      field.RemovableValue,
 		})
 	}
+	tips := make([]FormTipSchema, 0, len(form.Tips))
+	for _, tip := range form.Tips {
+		if tip == nil {
+			continue
+		}
+		tipType := tip.TypeValue
+		if tipType == "" {
+			tipType = pageconfig.TipTypeInfo
+		}
+		tips = append(tips, FormTipSchema{
+			Type:        tipType,
+			Title:       tip.TitleValue,
+			Content:     tip.ContentValue,
+			Closable:    tip.ClosableValue,
+			ShowIcon:    tip.ShowIconValue,
+			VisibleWhen: buildConditionsSchema(tip.VisibleWhenValue),
+		})
+	}
 
 	return FormSchema{
 		Fields:  fields,
+		Tips:    tips,
 		Layout:  buildFormLayoutSchema(form.LayoutValue),
 		View:    buildExternalViewSchema(form.ViewValue),
 		Ignored: form.IgnoredFields,

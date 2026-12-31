@@ -8,6 +8,7 @@ const (
 	TypeWarning = "warning"
 	TypeDanger  = "danger"
 	TypeInfo    = "info"
+	TypeError   = "error"
 )
 
 // ButtonType* are aliases for action and button type values.
@@ -38,4 +39,12 @@ const (
 	ActionTypeWarning = TypeWarning
 	ActionTypeDanger  = TypeDanger
 	ActionTypeInfo    = TypeInfo
+)
+
+// TipType* are aliases for form notice alert types.
+const (
+	TipTypeInfo    = TypeInfo
+	TipTypeSuccess = TypeSuccess
+	TipTypeWarning = TypeWarning
+	TipTypeError   = TypeError
 )

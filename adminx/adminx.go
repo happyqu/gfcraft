@@ -20,6 +20,7 @@ type (
 	GridColumn    = pageconfig.GridColumn
 	Filter        = pageconfig.Filter
 	Form          = pageconfig.Form
+	FormTip       = pageconfig.FormTip
 	Detail        = pageconfig.Detail
 	Actions       = pageconfig.Actions
 	Action        = pageconfig.Action
