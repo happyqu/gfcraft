@@ -24,7 +24,7 @@ type LoginFunc = adminAuth.LoginFunc
 //	})
 //
 // 推荐通过 FindLoginAccount、CheckLoginRate、CheckLoginIP 和 CompleteLogin
-// 复用默认账号、安全策略及 Session 签发；不必手动写 Session 内部字段。
+// 复用默认账号、安全策略及 Redis Token 签发；不必手动写业务 Session。
 func SetLoginHandler(handler LoginFunc) {
 	adminAuth.LoginHandler = handler
 }

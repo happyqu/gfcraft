@@ -38,9 +38,9 @@
 
 ## 认证与鉴权
 
-- **登录态**：登录接口在 Session 中写入 `token`、`userId`、`passwordVersion`；前端把 `token` 存 localStorage 并随请求发 `X-Token` 头。
+- **登录态**：登录接口生成随机 Token，Redis 以 Token 摘要为键存储账号身份；前端把 Token 存 localStorage 并随请求发 `X-Token` 头，不依赖 Cookie。
 - 登录成功响应在会话写入 Redis 成功后发送。登录 IP 规则、限流和后台日志共用 `server.trustedProxies` 配置解析出的地址。
-- **校验**：每次请求比对 `X-Token` 与 Session，再查用户状态（`status=1`）与密码哈希（`passwordVersion`）。禁用/删除账号、修改密码会立即阻断旧会话（401）。
+- **校验**：每次鉴权原子读取 Token 凭据并按需刷新 TTL，再校验账号状态、冻结状态及密码版本。禁用、冻结、删除、改密或要求强制改密均阻断旧凭据（401）。同一请求复用已验证身份。
 - **权限**：Casbin RBAC，主体命名为 `admin:user:<id>`，角色为 `role:admin:<code>`，超级管理员策略 `role:admin:administrator → admin:*`。策略存 `casbin_rule` 表，通过 Redis 中的策略版本号在实例间广播变更。
 - **敏感授权写入**：用户/角色的增删改、状态及密码管理、角色授权、菜单角色分配在同一权限事务内，先锁定内置超级角色行，再读取完整保存策略和独立的有效策略快照；重新检查操作者账号状态、密码版本、操作权限及授权范围。禁用角色和同事务新授予的权限不能扩大本次操作者权限。普通请求仍使用原有共享执行器和 Redis 版本检查，不对每次读请求加数据库锁。
 - **失败语义**：未登录/过期返回 401；无权限返回 403；业务错误默认 500 + 业务码。
@@ -70,8 +70,9 @@
 
 ## 会话与缓存
 
-- 会话存储：Redis，key 前缀 `redis.prefix + app.env + ":session"`，有效期 `session.lifetime`。
-- Cookie：默认 HttpOnly、SameSite=Lax；生产建议 `session.secure: true` 与固定天 `session.domain`。
+- 后台凭据：Redis `admin-token-v2` 命名空间，默认 7200 秒闲置有效期，读取时限频续期（最多 5 分钟误差），注销原子删除。升级须重新登录，不支持新旧版本混合部署。
+- 业务会话存储：Redis，key 前缀 `redis.prefix + app.env + ":session"`，有效期 `session.lifetime`。
+- Cookie：默认 HttpOnly、SameSite=Lax；生产建议 `session.secure: true` 与合适的 `session.domain`。
 - 缓存：`cache` 包提供带前缀的缓存操作；`cache.Flush` 只清理当前应用环境的默认 `cache:` 命名空间；框架不内置清空缓存的后台业务操作。自定义缓存用途可通过 `cache.Prefix(...)` 显式选择清理范围；禁止空用途批量清理。使用 SCAN + 分批 UNLINK（Redis 4.0+），不会执行 FLUSHDB；清理并非原子快照，并发写入的缓存可能保留。
 - 登录限流使用独立的 `login-rate:` 命名空间，不受普通缓存清理影响。升级时旧限流计数最多保留一分钟，应统一升级所有实例，避免新旧版本分别计数。
 - 分布式锁：`redislock`（租约 ID + Lua 脚本原子释放/续期），默认组 `redis.default`。
