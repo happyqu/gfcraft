@@ -29,7 +29,7 @@ func ConfigureSession(ctx context.Context, s *ghttp.Server) error {
 		return fmt.Errorf("invalid config session.driver=%q, expected redis", driver)
 	}
 
-	lifetime, err := configSeconds(ctx, "session.lifetime", "86400")
+	lifetime, err := SessionLifetime(ctx)
 	if err != nil {
 		return err
 	}
@@ -125,6 +125,11 @@ func configSameSite(ctx context.Context) (string, error) {
 	default:
 		return "", fmt.Errorf("invalid config session.sameSite=%q, expected lax, strict, none or empty", value)
 	}
+}
+
+// SessionLifetime 是业务会话及后台登录凭据共用的服务端有效期。
+func SessionLifetime(ctx context.Context) (time.Duration, error) {
+	return configSeconds(ctx, "session.lifetime", "86400")
 }
 
 func configSeconds(ctx context.Context, key string, defaultValue string) (time.Duration, error) {

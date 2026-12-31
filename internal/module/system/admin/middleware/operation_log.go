@@ -9,6 +9,7 @@ import (
 	"github.com/happyqu/gfcraft/config"
 	"github.com/happyqu/gfcraft/logservice"
 
+	"github.com/happyqu/gfcraft/internal/module/system/service/admin/credential"
 	adminOperationLog "github.com/happyqu/gfcraft/internal/module/system/service/admin/operationlog"
 )
 
@@ -31,9 +32,10 @@ func OperationLog(module, action string) ghttp.HandlerFunc {
 			errorMsg = "请求执行失败"
 		}
 
+		identity := credential.FromContext(r.Context())
 		input := &adminOperationLog.CreateInput{
-			UserId:       r.Session.MustGet("userId").Int(),
-			Username:     r.Session.MustGet("username").String(),
+			UserId:       identity.UserID,
+			Username:     identity.Username,
 			Module:       module,
 			Action:       action,
 			ResourceType: resourceType(module),
