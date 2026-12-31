@@ -623,7 +623,7 @@ func TestDividerFieldsSerializeForFormAndDetail(t *testing.T) {
 		t.Fatalf("form fields length = %d, want 3", len(formSchema.Fields))
 	}
 	divider := formSchema.Fields[1]
-	if divider.Type != pageconfig.FormFieldDivider || divider.Field != "Divider2" || divider.Label != "扩展信息" || divider.Help != "仅用于前端展示分组" {
+	if divider.Type != pageconfig.FormFieldDivider || divider.Field != "__divider_2" || divider.Label != "扩展信息" || divider.Help != "仅用于前端展示分组" {
 		t.Fatalf("form divider = %#v", divider)
 	}
 
@@ -635,7 +635,7 @@ func TestDividerFieldsSerializeForFormAndDetail(t *testing.T) {
 	if len(detailSchema.Fields) != 3 {
 		t.Fatalf("detail fields length = %d, want 3", len(detailSchema.Fields))
 	}
-	if detailSchema.Fields[1].Type != pageconfig.FormFieldDivider || detailSchema.Fields[1].Field != "Divider2" || detailSchema.Fields[1].Label != "更多信息" {
+	if detailSchema.Fields[1].Type != pageconfig.FormFieldDivider || detailSchema.Fields[1].Field != "__divider_2" || detailSchema.Fields[1].Label != "更多信息" {
 		t.Fatalf("detail divider = %#v", detailSchema.Fields[1])
 	}
 }
